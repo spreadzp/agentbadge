@@ -18,6 +18,7 @@ import { createDemoRoutes } from "../routes/demo/demo";
 import { createGatewayDepositRoutes } from "../routes/payments/pay-gateway";
 import { createPaymentsHealthRoutes } from "../routes/payments/payments-health";
 import { createFacilitatorProbe } from "../lib/circle-payments-probe";
+import { probeSluzen } from "../lib/sluzen/probe";
 import { createPaymentAlertSink } from "../lib/payment-alerts";
 import {
   createCrosschainPaymentsStore,
@@ -197,6 +198,13 @@ export function wireCirclePayments(app: Hono, ns: { marketNs: NamespaceRegistry 
             url: circleCfg.gatewayApiUrl,
           }),
           facilitatorTarget: new URL(circleCfg.gatewayApiUrl).host,
+          // EPIC-210: Sluzen pilot rail health (present only when enabled).
+          ...(getConfig().sluzen?.enabled
+            ? {
+              sluzenProbe: () =>
+                probeSluzen(getConfig().sluzen!),
+            }
+            : {}),
         }),
       );
       // Poller only matters when the gateway rail can leave a payment in

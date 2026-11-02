@@ -276,6 +276,7 @@ export interface AppConfig {
   ui: UiConfig;
   analytics: AnalyticsConfig;
   keeperhub?: KeeperHubEnvConfig;
+  sluzen?: import("./sluzen").SluzenEnvConfig;
   passportChain?: PassportChainEnvConfig;
   circlePayments?: CirclePaymentsConfig;
   bstock?: BstockEnvConfig;

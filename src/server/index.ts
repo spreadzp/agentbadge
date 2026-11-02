@@ -9,6 +9,7 @@ import { wireKeeperhubX402 } from "./wiring/keeperhub-x402";
 import { wireX402Gateway } from "./wiring/x402-gateway";
 import { wireScanPacksX402 } from "./wiring/scan-packs-x402";
 import { wireMarketplace } from "./wiring/marketplace-x402";
+import { wireSluzenX402 } from "./wiring/sluzen-x402";
 import { registerMcpNamespaces, wireMcpNamespaceRoutes, registerDefaultMcpTools } from "./wiring/mcp-namespaces";
 import { wireCirclePayments } from "./wiring/circle-payments";
 import { wireEaas } from "./wiring/eaas";
@@ -205,6 +206,8 @@ wireScanPacksX402(app, { runtime: circleRuntime });
 // EPIC-138, SLICE-138-3: marketplace routes — gated by marketplace.enabled.
 // EPIC-140: extracted to wiring/marketplace-x402.ts — gate + mounts inside.
 wireMarketplace(app, { runtime: circleRuntime });
+// EPIC-210: Sluzen XRPL pilot rail — GET /api/sluzen-pilot behind SLUZEN_ENABLED.
+await wireSluzenX402(app);
 // EPIC-140: post-marketplace routes extracted to routes/index.ts
 registerPostMarketplaceRoutes(app);
 

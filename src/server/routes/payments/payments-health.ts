@@ -40,6 +40,8 @@ export interface PaymentsHealthDeps {
   facilitatorProbe: () => Promise<FacilitatorHealth>;
   /** Gauge label value — default "facilitator", wiring passes host */
   facilitatorTarget?: string;
+  /** EPIC-210: optional Sluzen XRPL rail probe (pings {apiBase}/facilitator/supported). */
+  sluzenProbe?: () => Promise<FacilitatorHealth>;
 }
 
 function flag(v: boolean | (() => boolean)): boolean {
@@ -77,10 +79,23 @@ export function createPaymentsHealthRoutes(deps: PaymentsHealthDeps) {
     // Rails: exact + gateway both depend on the facilitator; arc is
     // self-settle → configured counts as healthy. Disabled rails
     // report false but never drag `ok` down.
+    // Optional pilot-rail probe — a throwing impl must never kill /health.
+    const sluzen = deps.sluzenProbe
+      ? await deps.sluzenProbe().catch(
+        (e): FacilitatorHealth => ({
+          status: "down",
+          latencyMs: null,
+          lastError: e instanceof Error ? e.message : String(e),
+        }),
+      )
+      : undefined;
+
     const rails = {
       exact: facUp,
       gateway: deps.gatewayEnabled ? facUp && flag(deps.gatewayProbeUp) : false,
       arc: deps.arcEnabled,
+      // Pilot rail (EPIC-210): reported but never drags `ok` down.
+      ...(sluzen ? { sluzen: sluzen.status === "up" } : {}),
     };
     const ok =
       rails.exact &&
@@ -91,6 +106,7 @@ export function createPaymentsHealthRoutes(deps: PaymentsHealthDeps) {
       ok,
       rails,
       facilitator,
+      ...(sluzen ? { sluzen } : {}),
       gateway: {
         pendingTransfers: pending.length,
         lastSettleAgeSec,

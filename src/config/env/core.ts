@@ -24,6 +24,7 @@ import { loadScanPacks } from "./scan-packs";
 import { loadRequestInbox } from "./request-inbox";
 import { loadIntel } from "./intel";
 import { loadTrust, resetTrustConfigCache } from "./trust";
+import { loadSluzen } from "./sluzen";
 import type {
   AnalyticsConfig,
   AppConfig,
@@ -200,6 +201,7 @@ export function loadConfig(): AppConfig {
   const hedera = chainMode === "hedera" ? loadHederaFields(errors) : {};
 
   // Optional feature sections — accumulate errors.
+  const sluzen = loadSluzen(errors);
   const keeperhub = loadKeeperHub(errors);
   const passportChain = loadPassportChain(errors);
   const circlePayments = loadCirclePayments(errors);
@@ -249,6 +251,7 @@ export function loadConfig(): AppConfig {
     ui: loadUiConfig(chainMode),
     analytics,
     keeperhub,
+    sluzen,
     passportChain,
     circlePayments,
     bstock,
