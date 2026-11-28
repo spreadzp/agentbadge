@@ -34,9 +34,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'eec9c2ce07470875b45614074c3c244a64d271ad91d8eb9fd45ccc2864b0d0b4'>;
+  StorageHashBase<'eb2601abc4ec4f17e449e0e0966202e8f87022c5a3130ff257a00cffcc5c7725'>;
 export type ExecutionHash =
-  ExecutionHashBase<'2440cddea00bafb523a6d4d26eab0c556f59e774190f0d00b70b0a663af5a3e2'>;
+  ExecutionHashBase<'8f8e8384cb599f43c12260540cc666c57f18c356d90b8a2063fe804c15572187'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -1484,6 +1484,28 @@ export type FieldOutputTypes = {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
+    readonly ProcessDemoEvidence: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly dedupeKey: CodecTypes['pg/text@1']['output'];
+      readonly kind: CodecTypes['pg/text@1']['output'];
+      readonly repositoryId: CodecTypes['pg/int8@1']['output'];
+      readonly taskId: CodecTypes['pg/text@1']['output'] | null;
+      readonly executionId: CodecTypes['pg/text@1']['output'] | null;
+      readonly agentId: CodecTypes['pg/text@1']['output'] | null;
+      readonly prNumber: CodecTypes['pg/int4@1']['output'] | null;
+      readonly commitSha: CodecTypes['pg/text@1']['output'] | null;
+      readonly actorLogin: CodecTypes['pg/text@1']['output'] | null;
+      readonly actorMatch: CodecTypes['pg/bool@1']['output'] | null;
+      readonly url: CodecTypes['pg/text@1']['output'] | null;
+      readonly occurredAtMs: CodecTypes['pg/int8@1']['output'];
+      readonly receivedAtMs: CodecTypes['pg/int8@1']['output'];
+      readonly deliveryId: CodecTypes['pg/text@1']['output'];
+      readonly snapshotId: CodecTypes['pg/text@1']['output'] | null;
+      readonly payloadHash: CodecTypes['pg/text@1']['output'];
+      readonly payload: CodecTypes['pg/json@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
     readonly ProcessDemoExecution: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly taskId: CodecTypes['pg/text@1']['output'];
@@ -1506,6 +1528,34 @@ export type FieldOutputTypes = {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
+    readonly ProcessDemoRepository: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly repositoryId: CodecTypes['pg/int8@1']['output'];
+      readonly owner: CodecTypes['pg/text@1']['output'];
+      readonly name: CodecTypes['pg/text@1']['output'];
+      readonly fullName: CodecTypes['pg/text@1']['output'];
+      readonly defaultBranch: CodecTypes['pg/text@1']['output'] | null;
+      readonly status: CodecTypes['pg/text@1']['output'];
+      readonly addedBy: CodecTypes['pg/text@1']['output'] | null;
+      readonly payload: CodecTypes['pg/json@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
+    readonly ProcessDemoSubmissionSnapshot: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly taskId: CodecTypes['pg/text@1']['output'];
+      readonly executionId: CodecTypes['pg/text@1']['output'];
+      readonly iteration: CodecTypes['pg/int4@1']['output'];
+      readonly repositoryId: CodecTypes['pg/int8@1']['output'];
+      readonly prNumber: CodecTypes['pg/int4@1']['output'];
+      readonly headSha: CodecTypes['pg/text@1']['output'];
+      readonly baseSha: CodecTypes['pg/text@1']['output'];
+      readonly submittedAtMs: CodecTypes['pg/int8@1']['output'];
+      readonly recordedBy: CodecTypes['pg/text@1']['output'];
+      readonly payload: CodecTypes['pg/json@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
     readonly ProcessDemoTask: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly projectId: CodecTypes['pg/text@1']['output'];
@@ -1515,6 +1565,22 @@ export type FieldOutputTypes = {
       readonly createdBy: CodecTypes['pg/text@1']['output'] | null;
       readonly createdAtMs: CodecTypes['pg/int8@1']['output'];
       readonly payload: CodecTypes['pg/json@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
+    readonly ProcessDemoWebhookDelivery: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly deliveryId: CodecTypes['pg/text@1']['output'];
+      readonly event: CodecTypes['pg/text@1']['output'];
+      readonly action: CodecTypes['pg/text@1']['output'] | null;
+      readonly repositoryId: CodecTypes['pg/int8@1']['output'] | null;
+      readonly signatureOk: CodecTypes['pg/bool@1']['output'];
+      readonly outcome: CodecTypes['pg/text@1']['output'];
+      readonly error: CodecTypes['pg/text@1']['output'] | null;
+      readonly payloadHash: CodecTypes['pg/text@1']['output'];
+      readonly payload: CodecTypes['pg/json@1']['output'];
+      readonly receivedAtMs: CodecTypes['pg/int8@1']['output'];
+      readonly processedAtMs: CodecTypes['pg/int8@1']['output'] | null;
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
@@ -3011,6 +3077,28 @@ export type FieldInputTypes = {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
+    readonly ProcessDemoEvidence: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly dedupeKey: CodecTypes['pg/text@1']['input'];
+      readonly kind: CodecTypes['pg/text@1']['input'];
+      readonly repositoryId: CodecTypes['pg/int8@1']['input'];
+      readonly taskId: CodecTypes['pg/text@1']['input'] | null;
+      readonly executionId: CodecTypes['pg/text@1']['input'] | null;
+      readonly agentId: CodecTypes['pg/text@1']['input'] | null;
+      readonly prNumber: CodecTypes['pg/int4@1']['input'] | null;
+      readonly commitSha: CodecTypes['pg/text@1']['input'] | null;
+      readonly actorLogin: CodecTypes['pg/text@1']['input'] | null;
+      readonly actorMatch: CodecTypes['pg/bool@1']['input'] | null;
+      readonly url: CodecTypes['pg/text@1']['input'] | null;
+      readonly occurredAtMs: CodecTypes['pg/int8@1']['input'];
+      readonly receivedAtMs: CodecTypes['pg/int8@1']['input'];
+      readonly deliveryId: CodecTypes['pg/text@1']['input'];
+      readonly snapshotId: CodecTypes['pg/text@1']['input'] | null;
+      readonly payloadHash: CodecTypes['pg/text@1']['input'];
+      readonly payload: CodecTypes['pg/json@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
     readonly ProcessDemoExecution: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly taskId: CodecTypes['pg/text@1']['input'];
@@ -3033,6 +3121,34 @@ export type FieldInputTypes = {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
+    readonly ProcessDemoRepository: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly repositoryId: CodecTypes['pg/int8@1']['input'];
+      readonly owner: CodecTypes['pg/text@1']['input'];
+      readonly name: CodecTypes['pg/text@1']['input'];
+      readonly fullName: CodecTypes['pg/text@1']['input'];
+      readonly defaultBranch: CodecTypes['pg/text@1']['input'] | null;
+      readonly status: CodecTypes['pg/text@1']['input'];
+      readonly addedBy: CodecTypes['pg/text@1']['input'] | null;
+      readonly payload: CodecTypes['pg/json@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
+    readonly ProcessDemoSubmissionSnapshot: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly taskId: CodecTypes['pg/text@1']['input'];
+      readonly executionId: CodecTypes['pg/text@1']['input'];
+      readonly iteration: CodecTypes['pg/int4@1']['input'];
+      readonly repositoryId: CodecTypes['pg/int8@1']['input'];
+      readonly prNumber: CodecTypes['pg/int4@1']['input'];
+      readonly headSha: CodecTypes['pg/text@1']['input'];
+      readonly baseSha: CodecTypes['pg/text@1']['input'];
+      readonly submittedAtMs: CodecTypes['pg/int8@1']['input'];
+      readonly recordedBy: CodecTypes['pg/text@1']['input'];
+      readonly payload: CodecTypes['pg/json@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
     readonly ProcessDemoTask: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly projectId: CodecTypes['pg/text@1']['input'];
@@ -3042,6 +3158,22 @@ export type FieldInputTypes = {
       readonly createdBy: CodecTypes['pg/text@1']['input'] | null;
       readonly createdAtMs: CodecTypes['pg/int8@1']['input'];
       readonly payload: CodecTypes['pg/json@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
+    readonly ProcessDemoWebhookDelivery: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly deliveryId: CodecTypes['pg/text@1']['input'];
+      readonly event: CodecTypes['pg/text@1']['input'];
+      readonly action: CodecTypes['pg/text@1']['input'] | null;
+      readonly repositoryId: CodecTypes['pg/int8@1']['input'] | null;
+      readonly signatureOk: CodecTypes['pg/bool@1']['input'];
+      readonly outcome: CodecTypes['pg/text@1']['input'];
+      readonly error: CodecTypes['pg/text@1']['input'] | null;
+      readonly payloadHash: CodecTypes['pg/text@1']['input'];
+      readonly payload: CodecTypes['pg/json@1']['input'];
+      readonly receivedAtMs: CodecTypes['pg/int8@1']['input'];
+      readonly processedAtMs: CodecTypes['pg/int8@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
@@ -4538,6 +4670,28 @@ export type StorageColumnTypes = {
       readonly taskId: CodecTypes['pg/text@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
+    readonly processDemoEvidence: {
+      readonly actorLogin: CodecTypes['pg/text@1']['output'] | null;
+      readonly actorMatch: CodecTypes['pg/bool@1']['output'] | null;
+      readonly agentId: CodecTypes['pg/text@1']['output'] | null;
+      readonly commitSha: CodecTypes['pg/text@1']['output'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly dedupeKey: CodecTypes['pg/text@1']['output'];
+      readonly deliveryId: CodecTypes['pg/text@1']['output'];
+      readonly executionId: CodecTypes['pg/text@1']['output'] | null;
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly kind: CodecTypes['pg/text@1']['output'];
+      readonly occurredAtMs: CodecTypes['pg/int8@1']['output'];
+      readonly payload: CodecTypes['pg/json@1']['output'];
+      readonly payloadHash: CodecTypes['pg/text@1']['output'];
+      readonly prNumber: CodecTypes['pg/int4@1']['output'] | null;
+      readonly receivedAtMs: CodecTypes['pg/int8@1']['output'];
+      readonly repositoryId: CodecTypes['pg/int8@1']['output'];
+      readonly snapshotId: CodecTypes['pg/text@1']['output'] | null;
+      readonly taskId: CodecTypes['pg/text@1']['output'] | null;
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly url: CodecTypes['pg/text@1']['output'] | null;
+    };
     readonly processDemoExecution: {
       readonly agentId: CodecTypes['pg/text@1']['output'];
       readonly assignedWallet: CodecTypes['pg/text@1']['output'];
@@ -4560,6 +4714,34 @@ export type StorageColumnTypes = {
       readonly taskId: CodecTypes['pg/text@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
+    readonly processDemoRepository: {
+      readonly addedBy: CodecTypes['pg/text@1']['output'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly defaultBranch: CodecTypes['pg/text@1']['output'] | null;
+      readonly fullName: CodecTypes['pg/text@1']['output'];
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly name: CodecTypes['pg/text@1']['output'];
+      readonly owner: CodecTypes['pg/text@1']['output'];
+      readonly payload: CodecTypes['pg/json@1']['output'];
+      readonly repositoryId: CodecTypes['pg/int8@1']['output'];
+      readonly status: CodecTypes['pg/text@1']['output'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
+    readonly processDemoSubmissionSnapshot: {
+      readonly baseSha: CodecTypes['pg/text@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly executionId: CodecTypes['pg/text@1']['output'];
+      readonly headSha: CodecTypes['pg/text@1']['output'];
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly iteration: CodecTypes['pg/int4@1']['output'];
+      readonly payload: CodecTypes['pg/json@1']['output'];
+      readonly prNumber: CodecTypes['pg/int4@1']['output'];
+      readonly recordedBy: CodecTypes['pg/text@1']['output'];
+      readonly repositoryId: CodecTypes['pg/int8@1']['output'];
+      readonly submittedAtMs: CodecTypes['pg/int8@1']['output'];
+      readonly taskId: CodecTypes['pg/text@1']['output'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
     readonly processDemoTask: {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly createdAtMs: CodecTypes['pg/int8@1']['output'];
@@ -4570,6 +4752,22 @@ export type StorageColumnTypes = {
       readonly spec: CodecTypes['pg/json@1']['output'] | null;
       readonly status: CodecTypes['pg/text@1']['output'];
       readonly title: CodecTypes['pg/text@1']['output'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
+    readonly processDemoWebhookDelivery: {
+      readonly action: CodecTypes['pg/text@1']['output'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly deliveryId: CodecTypes['pg/text@1']['output'];
+      readonly error: CodecTypes['pg/text@1']['output'] | null;
+      readonly event: CodecTypes['pg/text@1']['output'];
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly outcome: CodecTypes['pg/text@1']['output'];
+      readonly payload: CodecTypes['pg/json@1']['output'];
+      readonly payloadHash: CodecTypes['pg/text@1']['output'];
+      readonly processedAtMs: CodecTypes['pg/int8@1']['output'] | null;
+      readonly receivedAtMs: CodecTypes['pg/int8@1']['output'];
+      readonly repositoryId: CodecTypes['pg/int8@1']['output'] | null;
+      readonly signatureOk: CodecTypes['pg/bool@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
     readonly reconciliationException: {
@@ -6065,6 +6263,28 @@ export type StorageColumnInputTypes = {
       readonly taskId: CodecTypes['pg/text@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
+    readonly processDemoEvidence: {
+      readonly actorLogin: CodecTypes['pg/text@1']['input'] | null;
+      readonly actorMatch: CodecTypes['pg/bool@1']['input'] | null;
+      readonly agentId: CodecTypes['pg/text@1']['input'] | null;
+      readonly commitSha: CodecTypes['pg/text@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly dedupeKey: CodecTypes['pg/text@1']['input'];
+      readonly deliveryId: CodecTypes['pg/text@1']['input'];
+      readonly executionId: CodecTypes['pg/text@1']['input'] | null;
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly kind: CodecTypes['pg/text@1']['input'];
+      readonly occurredAtMs: CodecTypes['pg/int8@1']['input'];
+      readonly payload: CodecTypes['pg/json@1']['input'];
+      readonly payloadHash: CodecTypes['pg/text@1']['input'];
+      readonly prNumber: CodecTypes['pg/int4@1']['input'] | null;
+      readonly receivedAtMs: CodecTypes['pg/int8@1']['input'];
+      readonly repositoryId: CodecTypes['pg/int8@1']['input'];
+      readonly snapshotId: CodecTypes['pg/text@1']['input'] | null;
+      readonly taskId: CodecTypes['pg/text@1']['input'] | null;
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly url: CodecTypes['pg/text@1']['input'] | null;
+    };
     readonly processDemoExecution: {
       readonly agentId: CodecTypes['pg/text@1']['input'];
       readonly assignedWallet: CodecTypes['pg/text@1']['input'];
@@ -6087,6 +6307,34 @@ export type StorageColumnInputTypes = {
       readonly taskId: CodecTypes['pg/text@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
+    readonly processDemoRepository: {
+      readonly addedBy: CodecTypes['pg/text@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly defaultBranch: CodecTypes['pg/text@1']['input'] | null;
+      readonly fullName: CodecTypes['pg/text@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly name: CodecTypes['pg/text@1']['input'];
+      readonly owner: CodecTypes['pg/text@1']['input'];
+      readonly payload: CodecTypes['pg/json@1']['input'];
+      readonly repositoryId: CodecTypes['pg/int8@1']['input'];
+      readonly status: CodecTypes['pg/text@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
+    readonly processDemoSubmissionSnapshot: {
+      readonly baseSha: CodecTypes['pg/text@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly executionId: CodecTypes['pg/text@1']['input'];
+      readonly headSha: CodecTypes['pg/text@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly iteration: CodecTypes['pg/int4@1']['input'];
+      readonly payload: CodecTypes['pg/json@1']['input'];
+      readonly prNumber: CodecTypes['pg/int4@1']['input'];
+      readonly recordedBy: CodecTypes['pg/text@1']['input'];
+      readonly repositoryId: CodecTypes['pg/int8@1']['input'];
+      readonly submittedAtMs: CodecTypes['pg/int8@1']['input'];
+      readonly taskId: CodecTypes['pg/text@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
     readonly processDemoTask: {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly createdAtMs: CodecTypes['pg/int8@1']['input'];
@@ -6097,6 +6345,22 @@ export type StorageColumnInputTypes = {
       readonly spec: CodecTypes['pg/json@1']['input'] | null;
       readonly status: CodecTypes['pg/text@1']['input'];
       readonly title: CodecTypes['pg/text@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
+    readonly processDemoWebhookDelivery: {
+      readonly action: CodecTypes['pg/text@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly deliveryId: CodecTypes['pg/text@1']['input'];
+      readonly error: CodecTypes['pg/text@1']['input'] | null;
+      readonly event: CodecTypes['pg/text@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly outcome: CodecTypes['pg/text@1']['input'];
+      readonly payload: CodecTypes['pg/json@1']['input'];
+      readonly payloadHash: CodecTypes['pg/text@1']['input'];
+      readonly processedAtMs: CodecTypes['pg/int8@1']['input'] | null;
+      readonly receivedAtMs: CodecTypes['pg/int8@1']['input'];
+      readonly repositoryId: CodecTypes['pg/int8@1']['input'] | null;
+      readonly signatureOk: CodecTypes['pg/bool@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
     readonly reconciliationException: {
@@ -7993,6 +8257,76 @@ export namespace Models {
     updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     readonly [RelationKeys]?: never;
   };
+  export type public_ProcessDemoRepository = {
+    id: CodecTypes['pg/text@1']['output'];
+    repositoryId: CodecTypes['pg/int8@1']['output'];
+    owner: CodecTypes['pg/text@1']['output'];
+    name: CodecTypes['pg/text@1']['output'];
+    fullName: CodecTypes['pg/text@1']['output'];
+    defaultBranch: CodecTypes['pg/text@1']['output'] | null;
+    status: CodecTypes['pg/text@1']['output'];
+    addedBy: CodecTypes['pg/text@1']['output'] | null;
+    payload: CodecTypes['pg/json@1']['output'];
+    createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_ProcessDemoWebhookDelivery = {
+    id: CodecTypes['pg/text@1']['output'];
+    deliveryId: CodecTypes['pg/text@1']['output'];
+    event: CodecTypes['pg/text@1']['output'];
+    action: CodecTypes['pg/text@1']['output'] | null;
+    repositoryId: CodecTypes['pg/int8@1']['output'] | null;
+    signatureOk: CodecTypes['pg/bool@1']['output'];
+    outcome: CodecTypes['pg/text@1']['output'];
+    error: CodecTypes['pg/text@1']['output'] | null;
+    payloadHash: CodecTypes['pg/text@1']['output'];
+    payload: CodecTypes['pg/json@1']['output'];
+    receivedAtMs: CodecTypes['pg/int8@1']['output'];
+    processedAtMs: CodecTypes['pg/int8@1']['output'] | null;
+    createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_ProcessDemoEvidence = {
+    id: CodecTypes['pg/text@1']['output'];
+    dedupeKey: CodecTypes['pg/text@1']['output'];
+    kind: CodecTypes['pg/text@1']['output'];
+    repositoryId: CodecTypes['pg/int8@1']['output'];
+    taskId: CodecTypes['pg/text@1']['output'] | null;
+    executionId: CodecTypes['pg/text@1']['output'] | null;
+    agentId: CodecTypes['pg/text@1']['output'] | null;
+    prNumber: CodecTypes['pg/int4@1']['output'] | null;
+    commitSha: CodecTypes['pg/text@1']['output'] | null;
+    actorLogin: CodecTypes['pg/text@1']['output'] | null;
+    actorMatch: CodecTypes['pg/bool@1']['output'] | null;
+    url: CodecTypes['pg/text@1']['output'] | null;
+    occurredAtMs: CodecTypes['pg/int8@1']['output'];
+    receivedAtMs: CodecTypes['pg/int8@1']['output'];
+    deliveryId: CodecTypes['pg/text@1']['output'];
+    snapshotId: CodecTypes['pg/text@1']['output'] | null;
+    payloadHash: CodecTypes['pg/text@1']['output'];
+    payload: CodecTypes['pg/json@1']['output'];
+    createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_ProcessDemoSubmissionSnapshot = {
+    id: CodecTypes['pg/text@1']['output'];
+    taskId: CodecTypes['pg/text@1']['output'];
+    executionId: CodecTypes['pg/text@1']['output'];
+    iteration: CodecTypes['pg/int4@1']['output'];
+    repositoryId: CodecTypes['pg/int8@1']['output'];
+    prNumber: CodecTypes['pg/int4@1']['output'];
+    headSha: CodecTypes['pg/text@1']['output'];
+    baseSha: CodecTypes['pg/text@1']['output'];
+    submittedAtMs: CodecTypes['pg/int8@1']['output'];
+    recordedBy: CodecTypes['pg/text@1']['output'];
+    payload: CodecTypes['pg/json@1']['output'];
+    createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
 }
 
 export declare const models: {
@@ -8117,6 +8451,10 @@ export declare const models: {
     ProcessDemoTask: Models.public_ProcessDemoTask;
     ProcessDemoAssignment: Models.public_ProcessDemoAssignment;
     ProcessDemoExecution: Models.public_ProcessDemoExecution;
+    ProcessDemoRepository: Models.public_ProcessDemoRepository;
+    ProcessDemoWebhookDelivery: Models.public_ProcessDemoWebhookDelivery;
+    ProcessDemoEvidence: Models.public_ProcessDemoEvidence;
+    ProcessDemoSubmissionSnapshot: Models.public_ProcessDemoSubmissionSnapshot;
   };
 };
 
@@ -15784,6 +16122,140 @@ type ContractBase = Omit<
               ];
               foreignKeys: readonly [];
             };
+            readonly processDemoEvidence: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly dedupeKey: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly kind: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly repositoryId: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                };
+                readonly taskId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly executionId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly agentId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly prNumber: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                };
+                readonly commitSha: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly actorLogin: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly actorMatch: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: true;
+                };
+                readonly url: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly occurredAtMs: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                };
+                readonly receivedAtMs: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                };
+                readonly deliveryId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly snapshotId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly payloadHash: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly payload: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+                readonly updatedAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['dedupeKey'] }];
+              indexes: readonly [
+                {
+                  readonly name: 'processDemoEvidence_kind_repositoryId_createdAt_idx_329bd3e2';
+                  readonly prefix: 'processDemoEvidence_kind_repositoryId_createdAt_idx';
+                  readonly columns: readonly ['kind', 'repositoryId', 'createdAt'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'processDemoEvidence_executionId_kind_idx_b16b4338';
+                  readonly prefix: 'processDemoEvidence_executionId_kind_idx';
+                  readonly columns: readonly ['executionId', 'kind'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'processDemoEvidence_taskId_kind_idx_01ccd7ec';
+                  readonly prefix: 'processDemoEvidence_taskId_kind_idx';
+                  readonly columns: readonly ['taskId', 'kind'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'processDemoEvidence_repositoryId_prNumber_kind_idx_f81d778b';
+                  readonly prefix: 'processDemoEvidence_repositoryId_prNumber_kind_idx';
+                  readonly columns: readonly ['repositoryId', 'prNumber', 'kind'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
             readonly processDemoExecution: {
               columns: {
                 readonly id: {
@@ -15916,6 +16388,167 @@ type ContractBase = Omit<
               ];
               foreignKeys: readonly [];
             };
+            readonly processDemoRepository: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly repositoryId: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                };
+                readonly owner: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly name: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly fullName: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly defaultBranch: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly status: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly addedBy: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly payload: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+                readonly updatedAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['repositoryId'] }];
+              indexes: readonly [
+                {
+                  readonly name: 'processDemoRepository_status_idx_e98638ab';
+                  readonly prefix: 'processDemoRepository_status_idx';
+                  readonly columns: readonly ['status'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'processDemoRepository_fullName_idx_08c13ff8';
+                  readonly prefix: 'processDemoRepository_fullName_idx';
+                  readonly columns: readonly ['fullName'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
+            readonly processDemoSubmissionSnapshot: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly taskId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly executionId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly iteration: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly repositoryId: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                };
+                readonly prNumber: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly headSha: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly baseSha: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly submittedAtMs: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                };
+                readonly recordedBy: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly payload: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+                readonly updatedAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [
+                { readonly columns: readonly ['executionId', 'iteration'] },
+                { readonly columns: readonly ['executionId', 'headSha'] },
+              ];
+              indexes: readonly [
+                {
+                  readonly name: 'processDemoSubmissionSnapshot_taskId_createdAt_idx_f41547ff';
+                  readonly prefix: 'processDemoSubmissionSnapshot_taskId_createdAt_idx';
+                  readonly columns: readonly ['taskId', 'createdAt'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
             readonly processDemoTask: {
               columns: {
                 readonly id: {
@@ -15983,6 +16616,98 @@ type ContractBase = Omit<
                   readonly name: 'processDemoTask_status_createdAt_idx_58610442';
                   readonly prefix: 'processDemoTask_status_createdAt_idx';
                   readonly columns: readonly ['status', 'createdAt'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
+            readonly processDemoWebhookDelivery: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly deliveryId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly event: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly action: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly repositoryId: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: true;
+                };
+                readonly signatureOk: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                };
+                readonly outcome: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly error: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly payloadHash: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly payload: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly receivedAtMs: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                };
+                readonly processedAtMs: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: true;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+                readonly updatedAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['deliveryId'] }];
+              indexes: readonly [
+                {
+                  readonly name: 'processDemoWebhookDelivery_event_createdAt_idx_3fbd860a';
+                  readonly prefix: 'processDemoWebhookDelivery_event_createdAt_idx';
+                  readonly columns: readonly ['event', 'createdAt'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'processDemoWebhookDelivery_repositoryId_idx_dce7a8ba';
+                  readonly prefix: 'processDemoWebhookDelivery_repositoryId_idx';
+                  readonly columns: readonly ['repositoryId'];
                   readonly unique: false;
                 },
               ];
@@ -17969,6 +18694,22 @@ type ContractBase = Omit<
     readonly processDemoExecution: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'ProcessDemoExecution';
+    };
+    readonly processDemoRepository: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'ProcessDemoRepository';
+    };
+    readonly processDemoWebhookDelivery: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'ProcessDemoWebhookDelivery';
+    };
+    readonly processDemoEvidence: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'ProcessDemoEvidence';
+    };
+    readonly processDemoSubmissionSnapshot: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'ProcessDemoSubmissionSnapshot';
     };
   };
   readonly domain: {
@@ -24875,6 +25616,123 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly ProcessDemoEvidence: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly dedupeKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly kind: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly repositoryId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly taskId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly executionId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly agentId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly prNumber: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly commitSha: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly actorLogin: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly actorMatch: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly url: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly occurredAtMs: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly receivedAtMs: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly deliveryId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly snapshotId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly payloadHash: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly payload: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'processDemoEvidence';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly dedupeKey: { readonly column: 'dedupeKey' };
+                readonly kind: { readonly column: 'kind' };
+                readonly repositoryId: { readonly column: 'repositoryId' };
+                readonly taskId: { readonly column: 'taskId' };
+                readonly executionId: { readonly column: 'executionId' };
+                readonly agentId: { readonly column: 'agentId' };
+                readonly prNumber: { readonly column: 'prNumber' };
+                readonly commitSha: { readonly column: 'commitSha' };
+                readonly actorLogin: { readonly column: 'actorLogin' };
+                readonly actorMatch: { readonly column: 'actorMatch' };
+                readonly url: { readonly column: 'url' };
+                readonly occurredAtMs: { readonly column: 'occurredAtMs' };
+                readonly receivedAtMs: { readonly column: 'receivedAtMs' };
+                readonly deliveryId: { readonly column: 'deliveryId' };
+                readonly snapshotId: { readonly column: 'snapshotId' };
+                readonly payloadHash: { readonly column: 'payloadHash' };
+                readonly payload: { readonly column: 'payload' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
           readonly ProcessDemoExecution: {
             readonly fields: {
               readonly id: {
@@ -24992,6 +25850,160 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly ProcessDemoRepository: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly repositoryId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly owner: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly name: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly fullName: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly defaultBranch: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly status: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly addedBy: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly payload: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'processDemoRepository';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly repositoryId: { readonly column: 'repositoryId' };
+                readonly owner: { readonly column: 'owner' };
+                readonly name: { readonly column: 'name' };
+                readonly fullName: { readonly column: 'fullName' };
+                readonly defaultBranch: { readonly column: 'defaultBranch' };
+                readonly status: { readonly column: 'status' };
+                readonly addedBy: { readonly column: 'addedBy' };
+                readonly payload: { readonly column: 'payload' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
+          readonly ProcessDemoSubmissionSnapshot: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly taskId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly executionId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly iteration: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly repositoryId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly prNumber: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly headSha: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly baseSha: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly submittedAtMs: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly recordedBy: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly payload: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'processDemoSubmissionSnapshot';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly taskId: { readonly column: 'taskId' };
+                readonly executionId: { readonly column: 'executionId' };
+                readonly iteration: { readonly column: 'iteration' };
+                readonly repositoryId: { readonly column: 'repositoryId' };
+                readonly prNumber: { readonly column: 'prNumber' };
+                readonly headSha: { readonly column: 'headSha' };
+                readonly baseSha: { readonly column: 'baseSha' };
+                readonly submittedAtMs: { readonly column: 'submittedAtMs' };
+                readonly recordedBy: { readonly column: 'recordedBy' };
+                readonly payload: { readonly column: 'payload' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
           readonly ProcessDemoTask: {
             readonly fields: {
               readonly id: {
@@ -25054,6 +26066,93 @@ type ContractBase = Omit<
                 readonly createdBy: { readonly column: 'createdBy' };
                 readonly createdAtMs: { readonly column: 'createdAtMs' };
                 readonly payload: { readonly column: 'payload' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
+          readonly ProcessDemoWebhookDelivery: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly deliveryId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly event: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly action: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly repositoryId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly signatureOk: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly outcome: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly error: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly payloadHash: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly payload: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly receivedAtMs: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly processedAtMs: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'processDemoWebhookDelivery';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly deliveryId: { readonly column: 'deliveryId' };
+                readonly event: { readonly column: 'event' };
+                readonly action: { readonly column: 'action' };
+                readonly repositoryId: { readonly column: 'repositoryId' };
+                readonly signatureOk: { readonly column: 'signatureOk' };
+                readonly outcome: { readonly column: 'outcome' };
+                readonly error: { readonly column: 'error' };
+                readonly payloadHash: { readonly column: 'payloadHash' };
+                readonly payload: { readonly column: 'payload' };
+                readonly receivedAtMs: { readonly column: 'receivedAtMs' };
+                readonly processedAtMs: { readonly column: 'processedAtMs' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
               };
@@ -27455,6 +28554,23 @@ type ContractBase = Omit<
         {
           readonly ref: {
             readonly namespace: 'public';
+            readonly table: 'processDemoEvidence';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'processDemoEvidence';
+            readonly column: 'updatedAt';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
+          readonly onUpdate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
             readonly table: 'processDemoExecution';
             readonly column: 'id';
           };
@@ -27472,6 +28588,40 @@ type ContractBase = Omit<
         {
           readonly ref: {
             readonly namespace: 'public';
+            readonly table: 'processDemoRepository';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'processDemoRepository';
+            readonly column: 'updatedAt';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
+          readonly onUpdate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'processDemoSubmissionSnapshot';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'processDemoSubmissionSnapshot';
+            readonly column: 'updatedAt';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
+          readonly onUpdate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
             readonly table: 'processDemoTask';
             readonly column: 'id';
           };
@@ -27481,6 +28631,23 @@ type ContractBase = Omit<
           readonly ref: {
             readonly namespace: 'public';
             readonly table: 'processDemoTask';
+            readonly column: 'updatedAt';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
+          readonly onUpdate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'processDemoWebhookDelivery';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'processDemoWebhookDelivery';
             readonly column: 'updatedAt';
           };
           readonly onCreate: { readonly kind: 'generator'; readonly id: 'timestampNow' };

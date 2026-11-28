@@ -12,6 +12,7 @@ import type { Database } from "@agentbadge/database";
 import type { OperatorStore } from "../../lib/operators";
 import { getAgentRegistrationStore } from "../../lib/agent-registration/store";
 import { errorResponse } from "../../lib/error-response";
+import { githubWebhookSecret } from "../../lib/process-demo/github/sign";
 import type { ProcessDemoDeps } from "../../lib/process-demo/service";
 import { ProcessDemoError } from "../../lib/process-demo/service";
 import type { AgentRegistrationStore } from "../../lib/agent-registration/store";
@@ -26,6 +27,9 @@ export interface ProcessDemoRouteDeps {
   registrations?: AgentRegistrationStore | null;
   /** Test seam — prod self-resolves via econLedgerOrNull(). */
   ledger?: ProcessDemoDeps["ledger"];
+  /** GitHub webhook secret — prod resolves PD_GITHUB_WEBHOOK_SECRET
+   *  via `githubWebhookSecret()` when absent (S2). */
+  webhookSecret?: string;
   now?: () => number;
 }
 
@@ -35,6 +39,9 @@ export const rowSchema = () =>
 export interface RouteCtx {
   getDb: () => Database;
   domain: () => ProcessDemoDeps;
+  /** Resolved webhook secret — undefined when unconfigured (the
+   *  intake 503s, honest surface-absent). */
+  webhookSecret: () => string | undefined;
   fail: (c: Context, err: unknown) => Response;
   badBody: (c: Context, msg: string) => Response;
 }
@@ -72,5 +79,11 @@ export function makeRouteCtx(deps: ProcessDemoRouteDeps): RouteCtx {
   };
   const badBody = (c: Context, msg: string): Response =>
     errorResponse(c, 400, "INVALID_INPUT", msg);
-  return { getDb, domain, fail, badBody };
+  return {
+    getDb,
+    domain,
+    webhookSecret: () => deps.webhookSecret ?? githubWebhookSecret(),
+    fail,
+    badBody,
+  };
 }

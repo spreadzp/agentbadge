@@ -2520,3 +2520,117 @@ model ProcessDemoExecution {
   @@index([agentId, state])
   @@index([state, createdAt])
 }
+
+// ─── EPIC-260 / SLICE-260-2: GitHub evidence layer (D-260-3/7/8) ──
+
+// Demo-repo allowlist: the ONLY GitHub repositories the collector
+// accepts webhooks for — arbitrary repos reject (D-260-20.3 dedicated
+// demo repo). Matched on repositoryId (numeric — survives renames);
+// owner/name are denormalized display fields.
+model ProcessDemoRepository {
+  id            String            @id @default(uuid())
+  repositoryId  BigInt            @unique // GitHub repo id — stable across renames
+  owner         String
+  name          String
+  fullName      String // owner/name
+  defaultBranch String?
+  status        String // active|disabled
+  addedBy       String? // operator principal
+  payload       Json
+  createdAt     TimestamptzString @default(now())
+  updatedAt     temporal.updatedAtString()
+
+  @@index([status])
+  @@index([fullName])
+}
+
+// One row per X-GitHub-Delivery GUID — receipt dedupe + forensic
+// record. signatureOk is always true: bad-signature deliveries are
+// 401'd BEFORE this row exists — a forged deliveryId must never be
+// able to squat the dedupe key. payload = raw untrusted body
+// (D-260-20.4) — forensics only, never interpreted as instructions.
+model ProcessDemoWebhookDelivery {
+  id            String            @id @default(uuid())
+  deliveryId    String            @unique // X-GitHub-Delivery
+  event         String // X-GitHub-Event
+  action        String?
+  repositoryId  BigInt?
+  signatureOk   Boolean
+  outcome       String // received|duplicate|repo_not_allowed|
+  //                     ignored_unsupported|recorded|error
+  error         String?
+  payloadHash   String // sha256 hex of raw body
+  payload       Json
+  receivedAtMs  BigInt
+  processedAtMs BigInt?
+  createdAt     TimestamptzString @default(now())
+  updatedAt     temporal.updatedAtString()
+
+  @@index([event, createdAt])
+  @@index([repositoryId])
+}
+
+// Normalized evidence artifact (D-260-7 work/process evidence — the
+// evidence layer, NOT the financial ledger). dedupeKey is
+// deterministic per logical fact — webhook redeliveries and repeat
+// observations converge, never duplicate (G30). executionId/taskId/
+// agentId are the BINDING: set from the branch convention
+// (pd/<executionId>) at collect time, or retro-bound when a
+// submission snapshot pins the PR. actorMatch records whether the GH
+// actor login equals the bound execution's githubIdentity — an
+// accountability link, never proof of authorship (D-260-6).
+// payload carries ONLY normalized bounded fields (sha, pr#, url,
+// login, timestamps, state) — free text stays in the delivery row.
+model ProcessDemoEvidence {
+  id            String            @id @default(uuid())
+  dedupeKey     String            @unique
+  kind          String // COMMIT_CREATED|PULL_REQUEST_OPENED|
+  //                     REVIEW_SUBMITTED|CI_STARTED|CI_COMPLETED
+  repositoryId  BigInt
+  taskId        String?
+  executionId   String?
+  agentId       String?
+  prNumber      Int?
+  commitSha     String?
+  actorLogin    String?
+  actorMatch    Boolean?
+  url           String?
+  occurredAtMs  BigInt
+  receivedAtMs  BigInt
+  deliveryId    String // → ProcessDemoWebhookDelivery.deliveryId
+  snapshotId    String? // → snapshot that retro-bound this row
+  payloadHash   String
+  payload       Json
+  createdAt     TimestamptzString @default(now())
+  updatedAt     temporal.updatedAtString()
+
+  @@index([kind, repositoryId, createdAt])
+  @@index([executionId, kind])
+  @@index([taskId, kind])
+  @@index([repositoryId, prNumber, kind])
+}
+
+// Immutable submission snapshot (D-260-8): pinned at submit —
+// task/execution/iteration/pr/head/base/ts. A new commit after a
+// verdict = a NEW row (iteration+1); a verdict never migrates across
+// snapshots. (executionId, headSha) unique: a same-SHA re-submit is
+// an idempotent replay, not a new revision.
+model ProcessDemoSubmissionSnapshot {
+  id            String            @id @default(uuid())
+  taskId        String
+  executionId   String
+  iteration     Int
+  repositoryId  BigInt
+  prNumber      Int
+  headSha       String
+  baseSha       String
+  submittedAtMs BigInt
+  recordedBy    String // operator/agent principal that pinned it
+  payload       Json
+  createdAt     TimestamptzString @default(now())
+  updatedAt     temporal.updatedAtString()
+
+  @@unique([executionId, iteration])
+  @@unique([executionId, headSha])
+  @@index([taskId, createdAt])
+}

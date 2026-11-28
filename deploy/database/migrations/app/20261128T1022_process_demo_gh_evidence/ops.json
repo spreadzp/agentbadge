@@ -1,0 +1,719 @@
+[
+  {
+    "id": "table.processDemoEvidence",
+    "label": "Create table \"processDemoEvidence\"",
+    "summary": "Creates table \"processDemoEvidence\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "processDemoEvidence"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"processDemoEvidence\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEvidence\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"processDemoEvidence\"",
+        "sql": "CREATE TABLE \"public\".\"processDemoEvidence\" (\n  \"actorLogin\" text,\n  \"actorMatch\" bool,\n  \"agentId\" text,\n  \"commitSha\" text,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"dedupeKey\" text NOT NULL,\n  \"deliveryId\" text NOT NULL,\n  \"executionId\" text,\n  \"id\" text NOT NULL,\n  \"kind\" text NOT NULL,\n  \"occurredAtMs\" int8 NOT NULL,\n  \"payload\" json NOT NULL,\n  \"payloadHash\" text NOT NULL,\n  \"prNumber\" int4,\n  \"receivedAtMs\" int8 NOT NULL,\n  \"repositoryId\" int8 NOT NULL,\n  \"snapshotId\" text,\n  \"taskId\" text,\n  \"updatedAt\" timestamptz NOT NULL,\n  \"url\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"processDemoEvidence\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEvidence\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.processDemoRepository",
+    "label": "Create table \"processDemoRepository\"",
+    "summary": "Creates table \"processDemoRepository\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "processDemoRepository"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"processDemoRepository\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoRepository\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"processDemoRepository\"",
+        "sql": "CREATE TABLE \"public\".\"processDemoRepository\" (\n  \"addedBy\" text,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"defaultBranch\" text,\n  \"fullName\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"name\" text NOT NULL,\n  \"owner\" text NOT NULL,\n  \"payload\" json NOT NULL,\n  \"repositoryId\" int8 NOT NULL,\n  \"status\" text NOT NULL,\n  \"updatedAt\" timestamptz NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"processDemoRepository\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoRepository\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.processDemoSubmissionSnapshot",
+    "label": "Create table \"processDemoSubmissionSnapshot\"",
+    "summary": "Creates table \"processDemoSubmissionSnapshot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "processDemoSubmissionSnapshot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"processDemoSubmissionSnapshot\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoSubmissionSnapshot\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"processDemoSubmissionSnapshot\"",
+        "sql": "CREATE TABLE \"public\".\"processDemoSubmissionSnapshot\" (\n  \"baseSha\" text NOT NULL,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"executionId\" text NOT NULL,\n  \"headSha\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"iteration\" int4 NOT NULL,\n  \"payload\" json NOT NULL,\n  \"prNumber\" int4 NOT NULL,\n  \"recordedBy\" text NOT NULL,\n  \"repositoryId\" int8 NOT NULL,\n  \"submittedAtMs\" int8 NOT NULL,\n  \"taskId\" text NOT NULL,\n  \"updatedAt\" timestamptz NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"processDemoSubmissionSnapshot\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoSubmissionSnapshot\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.processDemoWebhookDelivery",
+    "label": "Create table \"processDemoWebhookDelivery\"",
+    "summary": "Creates table \"processDemoWebhookDelivery\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "processDemoWebhookDelivery"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"processDemoWebhookDelivery\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoWebhookDelivery\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"processDemoWebhookDelivery\"",
+        "sql": "CREATE TABLE \"public\".\"processDemoWebhookDelivery\" (\n  \"action\" text,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"deliveryId\" text NOT NULL,\n  \"error\" text,\n  \"event\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"outcome\" text NOT NULL,\n  \"payload\" json NOT NULL,\n  \"payloadHash\" text NOT NULL,\n  \"processedAtMs\" int8,\n  \"receivedAtMs\" int8 NOT NULL,\n  \"repositoryId\" int8,\n  \"signatureOk\" bool NOT NULL,\n  \"updatedAt\" timestamptz NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"processDemoWebhookDelivery\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoWebhookDelivery\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.processDemoEvidence.processDemoEvidence_dedupeKey_key",
+    "label": "Add unique constraint on \"processDemoEvidence\" (dedupeKey)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "processDemoEvidence_dedupeKey_key",
+        "table": "processDemoEvidence"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"processDemoEvidence_dedupeKey_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoEvidence_dedupeKey_key",
+          "public",
+          "\"public\".\"processDemoEvidence\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"processDemoEvidence_dedupeKey_key\"",
+        "sql": "ALTER TABLE \"public\".\"processDemoEvidence\" ADD CONSTRAINT \"processDemoEvidence_dedupeKey_key\" UNIQUE (\"dedupeKey\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"processDemoEvidence_dedupeKey_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoEvidence_dedupeKey_key",
+          "public",
+          "\"public\".\"processDemoEvidence\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.processDemoRepository.processDemoRepository_repositoryId_key",
+    "label": "Add unique constraint on \"processDemoRepository\" (repositoryId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "processDemoRepository_repositoryId_key",
+        "table": "processDemoRepository"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"processDemoRepository_repositoryId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoRepository_repositoryId_key",
+          "public",
+          "\"public\".\"processDemoRepository\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"processDemoRepository_repositoryId_key\"",
+        "sql": "ALTER TABLE \"public\".\"processDemoRepository\" ADD CONSTRAINT \"processDemoRepository_repositoryId_key\" UNIQUE (\"repositoryId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"processDemoRepository_repositoryId_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoRepository_repositoryId_key",
+          "public",
+          "\"public\".\"processDemoRepository\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.processDemoSubmissionSnapshot.processDemoSubmissionSnapshot_executionId_iteration_key",
+    "label": "Add unique constraint on \"processDemoSubmissionSnapshot\" (executionId, iteration)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "processDemoSubmissionSnapshot_executionId_iteration_key",
+        "table": "processDemoSubmissionSnapshot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"processDemoSubmissionSnapshot_executionId_iteration_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoSubmissionSnapshot_executionId_iteration_key",
+          "public",
+          "\"public\".\"processDemoSubmissionSnapshot\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"processDemoSubmissionSnapshot_executionId_iteration_key\"",
+        "sql": "ALTER TABLE \"public\".\"processDemoSubmissionSnapshot\" ADD CONSTRAINT \"processDemoSubmissionSnapshot_executionId_iteration_key\" UNIQUE (\"executionId\", \"iteration\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"processDemoSubmissionSnapshot_executionId_iteration_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoSubmissionSnapshot_executionId_iteration_key",
+          "public",
+          "\"public\".\"processDemoSubmissionSnapshot\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.processDemoSubmissionSnapshot.processDemoSubmissionSnapshot_executionId_headSha_key",
+    "label": "Add unique constraint on \"processDemoSubmissionSnapshot\" (executionId, headSha)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "processDemoSubmissionSnapshot_executionId_headSha_key",
+        "table": "processDemoSubmissionSnapshot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"processDemoSubmissionSnapshot_executionId_headSha_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoSubmissionSnapshot_executionId_headSha_key",
+          "public",
+          "\"public\".\"processDemoSubmissionSnapshot\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"processDemoSubmissionSnapshot_executionId_headSha_key\"",
+        "sql": "ALTER TABLE \"public\".\"processDemoSubmissionSnapshot\" ADD CONSTRAINT \"processDemoSubmissionSnapshot_executionId_headSha_key\" UNIQUE (\"executionId\", \"headSha\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"processDemoSubmissionSnapshot_executionId_headSha_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoSubmissionSnapshot_executionId_headSha_key",
+          "public",
+          "\"public\".\"processDemoSubmissionSnapshot\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.processDemoWebhookDelivery.processDemoWebhookDelivery_deliveryId_key",
+    "label": "Add unique constraint on \"processDemoWebhookDelivery\" (deliveryId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "processDemoWebhookDelivery_deliveryId_key",
+        "table": "processDemoWebhookDelivery"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"processDemoWebhookDelivery_deliveryId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoWebhookDelivery_deliveryId_key",
+          "public",
+          "\"public\".\"processDemoWebhookDelivery\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"processDemoWebhookDelivery_deliveryId_key\"",
+        "sql": "ALTER TABLE \"public\".\"processDemoWebhookDelivery\" ADD CONSTRAINT \"processDemoWebhookDelivery_deliveryId_key\" UNIQUE (\"deliveryId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"processDemoWebhookDelivery_deliveryId_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoWebhookDelivery_deliveryId_key",
+          "public",
+          "\"public\".\"processDemoWebhookDelivery\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoEvidence.processDemoEvidence_executionId_kind_idx_b16b4338",
+    "label": "Create index \"processDemoEvidence_executionId_kind_idx_b16b4338\" on \"processDemoEvidence\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoEvidence_executionId_kind_idx_b16b4338",
+        "table": "processDemoEvidence"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoEvidence_executionId_kind_idx_b16b4338\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEvidence_executionId_kind_idx_b16b4338\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoEvidence_executionId_kind_idx_b16b4338\"",
+        "sql": "CREATE INDEX \"processDemoEvidence_executionId_kind_idx_b16b4338\" ON \"public\".\"processDemoEvidence\" (\"executionId\", \"kind\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoEvidence_executionId_kind_idx_b16b4338\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEvidence_executionId_kind_idx_b16b4338\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoEvidence.processDemoEvidence_kind_repositoryId_createdAt_idx_329bd3e2",
+    "label": "Create index \"processDemoEvidence_kind_repositoryId_createdAt_idx_329bd3e2\" on \"processDemoEvidence\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoEvidence_kind_repositoryId_createdAt_idx_329bd3e2",
+        "table": "processDemoEvidence"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoEvidence_kind_repositoryId_createdAt_idx_329bd3e2\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEvidence_kind_repositoryId_createdAt_idx_329bd3e2\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoEvidence_kind_repositoryId_createdAt_idx_329bd3e2\"",
+        "sql": "CREATE INDEX \"processDemoEvidence_kind_repositoryId_createdAt_idx_329bd3e2\" ON \"public\".\"processDemoEvidence\" (\"kind\", \"repositoryId\", \"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoEvidence_kind_repositoryId_createdAt_idx_329bd3e2\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEvidence_kind_repositoryId_createdAt_idx_329bd3e2\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoEvidence.processDemoEvidence_repositoryId_prNumber_kind_idx_f81d778b",
+    "label": "Create index \"processDemoEvidence_repositoryId_prNumber_kind_idx_f81d778b\" on \"processDemoEvidence\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoEvidence_repositoryId_prNumber_kind_idx_f81d778b",
+        "table": "processDemoEvidence"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoEvidence_repositoryId_prNumber_kind_idx_f81d778b\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEvidence_repositoryId_prNumber_kind_idx_f81d778b\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoEvidence_repositoryId_prNumber_kind_idx_f81d778b\"",
+        "sql": "CREATE INDEX \"processDemoEvidence_repositoryId_prNumber_kind_idx_f81d778b\" ON \"public\".\"processDemoEvidence\" (\"repositoryId\", \"prNumber\", \"kind\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoEvidence_repositoryId_prNumber_kind_idx_f81d778b\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEvidence_repositoryId_prNumber_kind_idx_f81d778b\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoEvidence.processDemoEvidence_taskId_kind_idx_01ccd7ec",
+    "label": "Create index \"processDemoEvidence_taskId_kind_idx_01ccd7ec\" on \"processDemoEvidence\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoEvidence_taskId_kind_idx_01ccd7ec",
+        "table": "processDemoEvidence"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoEvidence_taskId_kind_idx_01ccd7ec\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEvidence_taskId_kind_idx_01ccd7ec\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoEvidence_taskId_kind_idx_01ccd7ec\"",
+        "sql": "CREATE INDEX \"processDemoEvidence_taskId_kind_idx_01ccd7ec\" ON \"public\".\"processDemoEvidence\" (\"taskId\", \"kind\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoEvidence_taskId_kind_idx_01ccd7ec\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEvidence_taskId_kind_idx_01ccd7ec\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoRepository.processDemoRepository_fullName_idx_08c13ff8",
+    "label": "Create index \"processDemoRepository_fullName_idx_08c13ff8\" on \"processDemoRepository\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoRepository_fullName_idx_08c13ff8",
+        "table": "processDemoRepository"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoRepository_fullName_idx_08c13ff8\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoRepository_fullName_idx_08c13ff8\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoRepository_fullName_idx_08c13ff8\"",
+        "sql": "CREATE INDEX \"processDemoRepository_fullName_idx_08c13ff8\" ON \"public\".\"processDemoRepository\" (\"fullName\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoRepository_fullName_idx_08c13ff8\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoRepository_fullName_idx_08c13ff8\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoRepository.processDemoRepository_status_idx_e98638ab",
+    "label": "Create index \"processDemoRepository_status_idx_e98638ab\" on \"processDemoRepository\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoRepository_status_idx_e98638ab",
+        "table": "processDemoRepository"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoRepository_status_idx_e98638ab\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoRepository_status_idx_e98638ab\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoRepository_status_idx_e98638ab\"",
+        "sql": "CREATE INDEX \"processDemoRepository_status_idx_e98638ab\" ON \"public\".\"processDemoRepository\" (\"status\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoRepository_status_idx_e98638ab\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoRepository_status_idx_e98638ab\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoSubmissionSnapshot.processDemoSubmissionSnapshot_taskId_createdAt_idx_f41547ff",
+    "label": "Create index \"processDemoSubmissionSnapshot_taskId_createdAt_idx_f41547ff\" on \"processDemoSubmissionSnapshot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoSubmissionSnapshot_taskId_createdAt_idx_f41547ff",
+        "table": "processDemoSubmissionSnapshot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoSubmissionSnapshot_taskId_createdAt_idx_f41547ff\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoSubmissionSnapshot_taskId_createdAt_idx_f41547ff\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoSubmissionSnapshot_taskId_createdAt_idx_f41547ff\"",
+        "sql": "CREATE INDEX \"processDemoSubmissionSnapshot_taskId_createdAt_idx_f41547ff\" ON \"public\".\"processDemoSubmissionSnapshot\" (\"taskId\", \"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoSubmissionSnapshot_taskId_createdAt_idx_f41547ff\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoSubmissionSnapshot_taskId_createdAt_idx_f41547ff\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoWebhookDelivery.processDemoWebhookDelivery_event_createdAt_idx_3fbd860a",
+    "label": "Create index \"processDemoWebhookDelivery_event_createdAt_idx_3fbd860a\" on \"processDemoWebhookDelivery\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoWebhookDelivery_event_createdAt_idx_3fbd860a",
+        "table": "processDemoWebhookDelivery"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoWebhookDelivery_event_createdAt_idx_3fbd860a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoWebhookDelivery_event_createdAt_idx_3fbd860a\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoWebhookDelivery_event_createdAt_idx_3fbd860a\"",
+        "sql": "CREATE INDEX \"processDemoWebhookDelivery_event_createdAt_idx_3fbd860a\" ON \"public\".\"processDemoWebhookDelivery\" (\"event\", \"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoWebhookDelivery_event_createdAt_idx_3fbd860a\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoWebhookDelivery_event_createdAt_idx_3fbd860a\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoWebhookDelivery.processDemoWebhookDelivery_repositoryId_idx_dce7a8ba",
+    "label": "Create index \"processDemoWebhookDelivery_repositoryId_idx_dce7a8ba\" on \"processDemoWebhookDelivery\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoWebhookDelivery_repositoryId_idx_dce7a8ba",
+        "table": "processDemoWebhookDelivery"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoWebhookDelivery_repositoryId_idx_dce7a8ba\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoWebhookDelivery_repositoryId_idx_dce7a8ba\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoWebhookDelivery_repositoryId_idx_dce7a8ba\"",
+        "sql": "CREATE INDEX \"processDemoWebhookDelivery_repositoryId_idx_dce7a8ba\" ON \"public\".\"processDemoWebhookDelivery\" (\"repositoryId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoWebhookDelivery_repositoryId_idx_dce7a8ba\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoWebhookDelivery_repositoryId_idx_dce7a8ba\""
+        ]
+      }
+    ]
+  }
+]
