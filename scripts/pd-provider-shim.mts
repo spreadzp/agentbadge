@@ -64,7 +64,10 @@ const flag = (k: string) => argv.includes(`--${k}`);
 const NAME = arg("name") ?? "devin";
 const MODE = arg("mode") ?? "devin";
 const PORT = Number(arg("port") ?? 5611);
-const TOKEN = arg("token") ?? process.env[`PD_${NAME.toUpperCase()}_TOKEN`];
+const TOKENS = (arg("token") ?? process.env[`PD_${NAME.toUpperCase()}_TOKEN`] ?? "")
+  .split(",")
+  .map((t) => t.trim())
+  .filter(Boolean);
 const STORE_PATH =
   arg("store") ?? join(process.cwd(), ".data", `pd-provider-shim-${NAME}.json`);
 
@@ -421,14 +424,35 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 async function serve(): Promise<void> {
-  if (!TOKEN) console.warn("[shim] WARNING: no --token — accepting unauthenticated requests");
+  if (!TOKENS.length) console.warn("[shim] WARNING: no --token — accepting unauthenticated requests");
   Bun.serve({
     port: PORT,
     async fetch(req) {
-      if (TOKEN && req.headers.get("authorization") !== `Bearer ${TOKEN}`) {
+      if (
+        TOKENS.length &&
+        !TOKENS.some((t) => req.headers.get("authorization") === `Bearer ${t}`)
+      ) {
         return json({ error: "unauthorized" }, 401);
       }
       const url = new URL(req.url);
+      // Verifier seam (PD_VERIFIER_ENDPOINT): POST /verify with the
+      // VerifierCheckInput — honest rule, approve iff both factors pass.
+      if (req.method === "POST" && url.pathname === "/verify") {
+        try {
+          const body = (await req.json()) as {
+            reviewerVerdict?: string;
+            ciVerdict?: string;
+          };
+          const ok =
+            body.reviewerVerdict === "APPROVED" && body.ciVerdict === "PASSED";
+          console.log(
+            `[shim] /verify reviewer=${body.reviewerVerdict} ci=${body.ciVerdict} → ${ok ? "APPROVE" : "REJECT"}`,
+          );
+          return json({ outcome: ok ? "APPROVE" : "REJECT" });
+        } catch {
+          return json({ error: "bad verify body" }, 400);
+        }
+      }
       const m = /^\/sessions(?:\/([^/]+))?$/.exec(url.pathname);
       if (!m) return json({ error: "not found" }, 404);
       try {

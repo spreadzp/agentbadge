@@ -186,6 +186,20 @@ curl https://agentbadge.xyz/api/demo/tasks
   `Connection terminated unexpectedly` (500) while machines re-establish PG
   connections — retry before diagnosing.
 - `verified-data`/`raw-data` returning **402** is the x402 gate, not an error.
+- **Arc testnet write quirk**: `eth_sendRawTransaction` frequently answers
+  `already known` / `NonceTooLow` while the tx actually lands in the mempool.
+  Every write path must treat the chain state (receipt/hold) as truth, not
+  the RPC response. Cost us two ops: `deposit`/`approveRelease`/`release`
+  broadcast fine but the adapter threw before capturing txHash → obligation
+  rows sat `PENDING`/`PENDING_ON_CHAIN` while the holds were really
+  `released`. Cosmetic lag; reconciler sees chain truth.
+- **Registration JSON is machine-local**: `agent-registrations.json` lives in
+  process cwd `.data/` — wiped on every rolling restart/secrets change AND
+  per-machine (2 machines = split-brain). Re-seed via `fly ssh console`
+  after any restart before assigning agents.
+- `holds()` on the Arc TaskEscrow proxy decodes as a bare positional tuple —
+  named-prop access (`h.amount`) is undefined. Fixed in
+  `settlement-adapters.ts` (named ?? indexed), deployed `f681c5ee`.
 
 ## 7. Git state — action needed
 

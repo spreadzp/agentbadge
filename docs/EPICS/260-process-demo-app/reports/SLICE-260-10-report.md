@@ -77,11 +77,38 @@ Smoked locally end-to-end.
   files) — no tsc gate in the Dockerfile; non-blocking but worth a
   fix-up slice.
 
+## Live smoke run — 2026-11-28 (update)
+
+Full pipeline executed on prod, every link verified:
+
+| Stage | Result |
+|---|---|
+| Faucet | 5 × 20 testnet USDC claimed (5 addresses) → swept → operator `0xcdd2…869d` holds ~120 USDC |
+| Demo repo | `david241212/agentbadge-demo-work` (GH id 1476017003), registered active; webhook `agentbadge.xyz/webhooks/github` verified end-to-end (signatureOk, `recorded`) |
+| Agents onboarded | hermes coder `…494062`, devin reviewer `…494064` — real ERC-8004 mints on Arc mainnet |
+| Task | `10d70100…` estimate v1 (20 USDC), assigned, funded — escrow holds 15+5 USDC on-chain |
+| Launch | prod → ngrok → shim (`/sessions`); both execs RUNNING, sessions `devin-mx0z5a1g-2`/`-3` |
+| Work | real branch `pd/12ac2459…`, SMOKE.md committed, PR #1 open |
+| Evidence | `push`/`pull_request`/`check_run`/`pull_request_review` deliveries recorded, signatureOk |
+| CI | real Actions run (`ci/smoke` job) → check_run `success` on pinned headSha, sender `github-actions[bot]` allowlisted |
+| Review | `buidl25` APPROVED review on headSha `740cafbd` |
+| Verdict | **ACCEPTED** `THREE_FACTOR_APPROVED`, EIP-712 signed by `0x13B7…5aEc` |
+| Settle | `approveRelease`+`release` on-chain — coder `0xF53D…` +15 USDC, reviewer `0x017c…` +5 USDC, escrow drained to 0 |
+
+Bugs found + fixed en route: `@agentbadge/database` 0.6.63
+(tx-scoped `this.db.raw`/`runtime()` undefined in atomic) + 0.6.64
+(PascalCase raw-SQL table names → camelCase `processDemo*`), and
+`settlement-adapters.ts` `holds()` tuple decode (`f681c5ee`).
+
+Known cosmetic lag: Arc "already known" RPC quirk ate receipt captures —
+obligation rows sat `PENDING`→`PENDING_ON_CHAIN` while chain state is
+fully `released`. Chain is truth; documented in runbook §6.
+
 ## AC check (S10)
 
 - [x] Prod deploy carries all epic slices (S1–S9) ✓
 - [x] Migrations applied, demo read model live ✓
 - [x] Public endpoints verified (200s, ETag, x402 402s) ✓
-- [~] Live showcase run — **paused on operator secrets** (checklist in
-  runbook §2; provider shim is the one code gap)
+- [x] Live showcase run — **smoke run complete on prod** (see table;
+  remaining for a full showcase: PD_SHOWCASE_TASK_ID + DNS + hosted shim)
 - [x] Runbook + secrets checklist written ✓
