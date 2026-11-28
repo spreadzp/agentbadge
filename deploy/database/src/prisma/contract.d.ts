@@ -34,7 +34,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'1dd9d1e3310831bde09be55c7a11e688b07c4519769bbce9c3c403978cb2ad6f'>;
+  StorageHashBase<'077ff8e4a4dd94b8e8611798b57effdebe3d3e7afb3c22cab110b1d3aa67ae71'>;
 export type ExecutionHash =
   ExecutionHashBase<'a32c2f081efafb8675b4fdde60ebc88b9b0b3da166e5ed3d7688097fc312ffec'>;
 export type ProfileHash =
@@ -17037,6 +17037,13 @@ type ContractBase = Omit<
                   readonly columns: readonly ['agentId', 'status'];
                   readonly unique: false;
                 },
+                {
+                  readonly name: 'processDemoAssignment_one_active_role_df1bfa6b';
+                  readonly prefix: 'processDemoAssignment_one_active_role';
+                  readonly columns: readonly ['taskId', 'role'];
+                  readonly where: "(status = 'ACTIVE')";
+                  readonly unique: true;
+                },
               ];
               foreignKeys: readonly [];
             };
@@ -17529,6 +17536,13 @@ type ContractBase = Omit<
                   readonly prefix: 'processDemoExecution_state_createdAt_idx';
                   readonly columns: readonly ['state', 'createdAt'];
                   readonly unique: false;
+                },
+                {
+                  readonly name: 'processDemoExecution_one_live_role_27e55f8c';
+                  readonly prefix: 'processDemoExecution_one_live_role';
+                  readonly columns: readonly ['taskId', 'role'];
+                  readonly where: "(state NOT IN ('ACCEPTED','REJECTED','CANCELLED','AGENT_NOT_STARTED','AGENT_STALLED','SUBMISSION_MISSING','CI_STALLED','REVIEW_INCOMPLETE','VERIFIER_UNAVAILABLE'))";
+                  readonly unique: true;
                 },
               ];
               foreignKeys: readonly [];

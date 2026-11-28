@@ -49,7 +49,22 @@ export interface ProcessDemoRouteDeps {
   /** S4 verdict signature seam — PD_VERDICT_SIGNER_KEY /
    *  ARC_RECEIPT_SIGNER_KEY (absent → unsigned verdicts). */
   verdictSigner?: ProcessDemoDeps["verdictSigner"];
+  /** S9/H5 — prod resolves PD_CI_ALLOWLIST (comma-separated logins);
+   *  absent ⇒ no CI sender trusted (fail-closed). */
+  ciAllowlist?: ProcessDemoDeps["ciAllowlist"];
   now?: () => number;
+}
+
+/** `PD_CI_ALLOWLIST=github-actions[bot],ci-bot` → login list; unset
+ *  or empty ⇒ undefined (the deps default — fail-closed). */
+function ciAllowlistFromEnv(): string[] | undefined {
+  const raw = process.env.PD_CI_ALLOWLIST;
+  if (!raw) return undefined;
+  const list = raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return list.length > 0 ? list : undefined;
 }
 
 export const rowSchema = () =>
@@ -93,6 +108,10 @@ export function makeRouteCtx(deps: ProcessDemoRouteDeps): RouteCtx {
         deps.verdictSigner !== undefined
           ? deps.verdictSigner
           : defaultVerdictSigner(process.env),
+      ciAllowlist:
+        deps.ciAllowlist !== undefined
+          ? deps.ciAllowlist
+          : ciAllowlistFromEnv(),
       now: deps.now,
     };
   };

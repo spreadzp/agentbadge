@@ -26102,6 +26102,16 @@
                 {
                   "columns": [
                     "taskId",
+                    "role"
+                  ],
+                  "name": "processDemoAssignment_one_active_role_df1bfa6b",
+                  "prefix": "processDemoAssignment_one_active_role",
+                  "unique": true,
+                  "where": "(status = 'ACTIVE')"
+                },
+                {
+                  "columns": [
+                    "taskId",
                     "role",
                     "status"
                   ],
@@ -26669,6 +26679,16 @@
                   "name": "processDemoExecution_agentId_state_idx_a157e7fb",
                   "prefix": "processDemoExecution_agentId_state_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "taskId",
+                    "role"
+                  ],
+                  "name": "processDemoExecution_one_live_role_27e55f8c",
+                  "prefix": "processDemoExecution_one_live_role",
+                  "unique": true,
+                  "where": "(state NOT IN ('ACCEPTED','REJECTED','CANCELLED','AGENT_NOT_STARTED','AGENT_STALLED','SUBMISSION_MISSING','CI_STALLED','REVIEW_INCOMPLETE','VERIFIER_UNAVAILABLE'))"
                 },
                 {
                   "columns": [
@@ -29554,7 +29574,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "1dd9d1e3310831bde09be55c7a11e688b07c4519769bbce9c3c403978cb2ad6f"
+    "storageHash": "077ff8e4a4dd94b8e8611798b57effdebe3d3e7afb3c22cab110b1d3aa67ae71"
   },
   "execution": {
     "executionHash": "a32c2f081efafb8675b4fdde60ebc88b9b0b3da166e5ed3d7688097fc312ffec",

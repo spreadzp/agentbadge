@@ -101,7 +101,11 @@ export async function submitVerdict(
     reviewer?.githubIdentity ?? null,
     exec.githubIdentity ?? null,
   );
-  const ciFactor = resolveCiFactor({ headSha: snapshot.headSha }, bound);
+  const ciFactor = resolveCiFactor(
+    { headSha: snapshot.headSha },
+    bound,
+    deps.ciAllowlist,
+  );
 
   // Independent verifier (O8): unreachable seam → typed terminal.
   const verifier = deps.verifier;

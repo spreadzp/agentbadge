@@ -2480,6 +2480,14 @@ model ProcessDemoAssignment {
 
   @@index([taskId, role, status])
   @@index([agentId, status])
+  // S9/M13: the ACTIVE-seat invariant was code-level only — a raced
+  // createAssignment pair could both insert. DB-level truth.
+  @@index(
+    [taskId, role],
+    unique: true,
+    where: "(status = 'ACTIVE')",
+    name: "processDemoAssignment_one_active_role"
+  )
 }
 
 // Execution record = binding (D-260-6) + state machine (D-260-13).
@@ -2521,6 +2529,14 @@ model ProcessDemoExecution {
   @@index([taskId, state])
   @@index([agentId, state])
   @@index([state, createdAt])
+  // S9/M13: one live execution per (taskId, role) — HOLD states count
+  // as live (a parked exec still occupies the role seat).
+  @@index(
+    [taskId, role],
+    unique: true,
+    where: "(state NOT IN ('ACCEPTED','REJECTED','CANCELLED','AGENT_NOT_STARTED','AGENT_STALLED','SUBMISSION_MISSING','CI_STALLED','REVIEW_INCOMPLETE','VERIFIER_UNAVAILABLE'))",
+    name: "processDemoExecution_one_live_role"
+  )
 }
 
 // ─── EPIC-260 / SLICE-260-2: GitHub evidence layer (D-260-3/7/8) ──

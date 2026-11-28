@@ -157,7 +157,9 @@ export async function pinSubmissionSnapshot(
   const iteration =
     (await deps.stores.snapshots.listByExecution(executionId)).length + 1;
 
-  return deps.stores.atomic(async (s) => {
+  // S9/M12: the deliver-emit fires AFTER commit — inside the atomic a
+  // rollback would leave a phantom ledger row.
+  const result = await deps.stores.atomic(async (s) => {
     const snapshot = await s.snapshots.create({
       id: randomUUID(),
       taskId: exec.taskId,
@@ -212,6 +214,14 @@ export async function pinSubmissionSnapshot(
       );
     }
 
+    return {
+      snapshot,
+      execution,
+      replayed: false,
+      bound: bound.length,
+    };
+  });
+  if (!result.replayed) {
     emitOf(
       deps,
       exec,
@@ -223,18 +233,12 @@ export async function pinSubmissionSnapshot(
         attempt: iteration,
         evidenceRefs: [
           `gh:${repositoryId}:pr:${input.prNumber}`,
-          snapshot.id,
+          result.snapshot.id,
           ...(repo.fullName ? [`https://github.com/${repo.fullName}/pull/${input.prNumber}`] : []),
         ],
       },
       operator,
     );
-
-    return {
-      snapshot,
-      execution,
-      replayed: false,
-      bound: bound.length,
-    };
-  });
+  }
+  return result;
 }

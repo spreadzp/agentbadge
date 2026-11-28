@@ -26,6 +26,7 @@ import type {
   ProcessDemoSessionRow,
 } from "@agentbadge/database";
 
+import { ciSenderTrusted } from "./acceptance-factors";
 import { transitionExecution } from "./lifecycle";
 import {
   DEFAULT_TIMEOUTS,
@@ -157,13 +158,19 @@ async function judgeReview(
     to: `skipped:${why}`,
   });
   // CI health first — a wedged pipeline is the more specific failure.
-  const ciStarted = await deps.stores.evidence.listByExecution(exec.id, {
-    kind: "CI_STARTED",
-  });
+  // S9/H5: only allowlisted senders count — a forged CI_STARTED
+  // cannot park an execution in CI_STALLED.
+  const ciStarted = (
+    await deps.stores.evidence.listByExecution(exec.id, {
+      kind: "CI_STARTED",
+    })
+  ).filter((r) => ciSenderTrusted(r, deps.ciAllowlist));
   if (ciStarted.length > 0) {
-    const ciDone = await deps.stores.evidence.listByExecution(exec.id, {
-      kind: "CI_COMPLETED",
-    });
+    const ciDone = (
+      await deps.stores.evidence.listByExecution(exec.id, {
+        kind: "CI_COMPLETED",
+      })
+    ).filter((r) => ciSenderTrusted(r, deps.ciAllowlist));
     if (ciDone.length === 0 && elapsed(exec, now) > t.ciMs) {
       const to = "CI_STALLED" as const;
       await transitionExecution(exec.id, to, deps, operator,
