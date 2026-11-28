@@ -30,6 +30,8 @@
  *   POST|GET …/executions/:id/{estimate,estimates}    S5 slice estimate
  *   POST|GET …/executions/:id/usage                   S5 token metering
  *   POST …/executions/:id/overrun                     S5 classification
+ *   GET  …/demo/reconcile                             S6 projection audit
+ *                                                       (G23/G24)
  *   POST /webhooks/github                             GH intake — auth
  *                                                       is the HMAC
  *                                                       signature, NOT
@@ -52,6 +54,7 @@ import {
   type ProcessDemoRouteDeps,
 } from "./ctx";
 import { registerAgentRoutes } from "./agents";
+import { registerDemoRoutes } from "./demo";
 import { registerTaskRoutes } from "./tasks";
 import { registerExecutionRoutes } from "./executions";
 import { registerGithubRoutes } from "./github";
@@ -84,5 +87,6 @@ export function createProcessDemoRoutes(
   registerSettlementRoutes(r, ctx);
   registerEconomicsRoutes(r, ctx);
   registerMeteringRoutes(r, ctx);
+  registerDemoRoutes(r, ctx);
   return r;
 }
