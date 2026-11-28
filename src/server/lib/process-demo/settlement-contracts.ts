@@ -1,14 +1,11 @@
 /**
  * EPIC-260 / SLICE-260-4 — acceptance & settlement contracts
  * (D-260-2 stable interfaces).
- *
- *   EscrowAdapter    — TaskEscrow lifecycle seam (deposit →
- *                      approveRelease → release | reclaim — the ONLY
- *                      contract lifecycle used; no invented refund)
+ *   EscrowAdapter    — TaskEscrow lifecycle seam (deposit → approve
+ *                      → release | reclaim — the ONLY lifecycle used)
  *   VerifierAdapter  — independent-verifier seam (O8: operator-run
  *                      verifier service in v1)
  *   VerdictSigner    — signs the canonical verdict body
- *
  * The public settlement status is a DERIVED matrix value (r2:
  * ledger-fact × on-chain receipt) — `deriveSettlementStatus` is the
  * single authority, never a freeform status write.
@@ -65,8 +62,7 @@ export interface SettlementFacts {
  * "no data" with "negative result": confirmed receipt settles first;
  * reclaimed hold → RECLAIMED; released hold the ledger never settled
  * → INCONSISTENT; initiated → PENDING/PENDING_ON_CHAIN/CONFIRMED/
- * INCONSISTENT/UNVERIFIED by receipt; no settle event and no
- * confirmed tx → NOT_SETTLED.
+ * INCONSISTENT/UNVERIFIED by receipt; else NOT_SETTLED.
  */
 export function deriveSettlementStatus(f: SettlementFacts): SettlementStatus {
   // A confirmed payout receipt settles the question first — the chain
@@ -111,7 +107,7 @@ export const PAYABLE_ROLES = ["coder", "reviewer"] as const;
 export type PayableRole = (typeof PAYABLE_ROLES)[number];
 
 /** Deterministic bytes32 hold slot — a retried deposit hits the SAME
- *  slot, never a second escrow (replay-safe by construction). */
+ *  slot, never a second escrow (replay-safe). */
 export function obligationJobRef(taskId: string, role: string): string {
   return keccak256(toBytes(`pd260:${taskId}:${role}`));
 }
@@ -155,8 +151,7 @@ export type VerdictDecision = (typeof VERDICT_DECISIONS)[number];
 /**
  * r3 matrix — reviewer + CI@SHA + independent verifier. reasonCodes
  * collect EVERY applicable code (diagnosis is the point), then:
- *   CI failed on the pinned sha → REJECTED (hard technical fact —
- *   the pinned revision is broken regardless of other factors);
+ *   CI failed on the pinned sha → REJECTED (hard technical fact);
  *   any missing/dissenting factor → HOLD (never an auto-pay);
  *   all three affirm → ACCEPTED.
  */
@@ -186,10 +181,15 @@ export interface EscrowTxRef {
 
 export interface EscrowHoldView {
   state: EscrowState;
-  /** poster consent recorded on-chain (completedAt set). */
+  /** Poster consent on-chain (completedAt set). */
   approved: boolean;
+  /** EOA that deposited — deposit() is permissionless, so the squat
+   *  check needs it (S8/C2: only OUR poster's hold resumes). */
+  poster?: string;
   claimer?: string;
   amountAtomic?: string;
+  /** reclaim deadline (epoch seconds, contract uint64). */
+  timeoutAt?: number;
 }
 
 export interface EscrowReceiptView {
@@ -198,9 +198,9 @@ export interface EscrowReceiptView {
   confirmations?: number;
 }
 
-/** TaskEscrow lifecycle — deposit → approveRelease → release |
- *  reclaim. The adapter is the ONLY writer of chain facts; the
- *  obligation row records txHash + receipts for replay recovery. */
+/** TaskEscrow lifecycle — deposit → approve → release | reclaim.
+ *  The adapter is the ONLY writer of chain facts; the obligation row
+ *  records txHash + receipts for replay recovery. */
 export interface EscrowAdapter {
   deposit(input: {
     jobRef: string;
@@ -212,11 +212,14 @@ export interface EscrowAdapter {
   reclaim(input: { jobRef: string }): Promise<EscrowTxRef>;
   /** Read the on-chain hold — reconcile/resume reads this first. */
   hold(jobRef: string): Promise<EscrowHoldView>;
-  /** Fetch a tx receipt — null = verifier/rpc unavailable
-   *  (UNVERIFIED, never conflated with "failed"). */
+  /** Fetch a tx receipt — null = rpc unavailable (UNVERIFIED,
+   *  never conflated with "failed"). */
   receipt(txHash: string): Promise<EscrowReceiptView | null>;
   /** Chain id the adapter writes to — recorded on receipts. */
   chainId(): string;
+  /** The EOA this adapter deposits/approves from — the only poster
+   *  whose hold fundTask may adopt (S8/C2). */
+  posterAddress(): string | null;
 }
 
 export interface VerifierCheckInput {
@@ -261,9 +264,8 @@ export interface VerdictSigner {
 
 export const fundTaskInputSchema = z.object({
   /** Per-role funding. Absent → defaults from the latest TaskEstimate
-   *  `roleBudgets` (D-260-15 — the estimate seeds the funding plan);
-   *  no estimate → ESTIMATE_REQUIRED. Verifier is never payable
-   *  (D-260-12). */
+   *  `roleBudgets` (D-260-15); no estimate → ESTIMATE_REQUIRED.
+   *  Verifier is never payable (D-260-12). */
   obligations: z
     .array(
       z.object({
@@ -276,7 +278,8 @@ export const fundTaskInputSchema = z.object({
     .min(1)
     .max(4)
     .optional(),
-  currency: z.string().min(1).max(8).default("USDC"),
+  /** Escrow is USDC-denominated — no other currency is honest. */
+  currency: z.literal("USDC").default("USDC"),
 });
 export type FundTaskInput = z.infer<typeof fundTaskInputSchema>;
 

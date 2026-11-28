@@ -23,7 +23,8 @@ import { principalId } from "../../middleware/operatorAuth";
 import { readBody, rejectOperatorField } from "../finops/helpers";
 import { jsonBody } from "../commerce/schemas";
 import { fundTaskInputSchema } from "../../lib/process-demo/settlement-contracts";
-import { fundTask, settleTask } from "../../lib/process-demo/settlement";
+import { fundTask } from "../../lib/process-demo/settlement";
+import { settleTask } from "../../lib/process-demo/settlement-settle";
 import {
   reclaimObligation,
   reconcileTask,

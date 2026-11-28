@@ -1,24 +1,17 @@
 /**
  * EPIC-260 / SLICE-260-4 — production settlement adapters.
- *
- *   ViemEscrowAdapter   — TaskEscrow over viem: deposit /
- *     approveRelease / release / reclaim + holds(jobRef) reads +
- *     tx receipts. Same-chain holds only (bytes32 keyspace — the
- *     xHolds/uint256 cross-chain space is out of scope for the demo).
- *   HttpVerifierAdapter — the operator-side verifier service (O8):
- *     POST {endpoint}/verify with the check input → signed outcome.
- *   createVerdictSigner — EIP-712 signer seam over the shared
- *     AgentBadgeReceipt domain (same EOA family as EPIC-227 receipts).
- *
- * Env wiring (all optional — absent ⇒ null ⇒ the routes answer the
- * honest *_UNCONFIGURED, never a silent fake):
- *   PD_ESCROW_ADDRESS       TaskEscrow contract (required)
- *   PD_ESCROW_RPC_URL       RPC (default BASE_RPC_URL)
- *   PD_ESCROW_CHAIN_ID      decimal chain id (default BASE_CHAIN_ID)
- *   PD_ESCROW_OPERATOR_KEY  poster/operator EOA (default BASE_OPERATOR_KEY)
- *   PD_VERIFIER_ENDPOINT    verifier service base URL (+ _TOKEN)
- *   PD_VERDICT_SIGNER_KEY   fallback verdict-signing key (default
- *                           ARC_RECEIPT_SIGNER_KEY)
+ *   ViemEscrowAdapter   — TaskEscrow over viem: deposit/approve/
+ *     release/reclaim + holds(jobRef) + receipts. Same-chain holds
+ *     only (xHolds/uint256 cross-chain is out of scope for the demo).
+ *   HttpVerifierAdapter — operator-side verifier (O8): POST
+ *     {endpoint}/verify with the check input → signed outcome.
+ *   createVerdictSigner — EIP-712 over the AgentBadgeReceipt domain
+ *     (same EOA family as EPIC-227 receipts).
+ * Env wiring (all optional — absent ⇒ null ⇒ honest *_UNCONFIGURED):
+ *   PD_ESCROW_ADDRESS contract · PD_ESCROW_RPC_URL (≈BASE_RPC_URL) ·
+ *   PD_ESCROW_CHAIN_ID (≈BASE_CHAIN_ID) · PD_ESCROW_OPERATOR_KEY
+ *   (≈BASE_OPERATOR_KEY) · PD_VERIFIER_ENDPOINT (+_TOKEN) ·
+ *   PD_VERDICT_SIGNER_KEY (≈ARC_RECEIPT_SIGNER_KEY)
  */
 
 import { ethers } from "ethers";
@@ -54,14 +47,10 @@ const TASK_ESCROW_ABI = parseAbi([
   "function holds(bytes32 taskId) view returns (address poster, address claimer, uint256 amount, uint64 timeoutAt, uint64 completedAt, uint8 state)",
 ]);
 
-/** Solidity enum EscrowState → wire value. Cancelled(4) folds into
+/** Solidity enum EscrowState → wire; Cancelled(4) folds into
  *  reclaimed — both mean "closed without payout". */
 const HOLD_STATES: readonly EscrowState[] = [
-  "none",
-  "held",
-  "released",
-  "reclaimed",
-  "reclaimed",
+  "none", "held", "released", "reclaimed", "reclaimed",
 ];
 
 interface ViemClients {
@@ -94,6 +83,7 @@ export class ViemEscrowAdapter implements EscrowAdapter {
     private readonly client: ViemClients,
     private readonly contract: `0x${string}`,
     private readonly chainLabel: string,
+    private readonly poster: string,
   ) {}
 
   private async write(
@@ -158,8 +148,10 @@ export class ViemEscrowAdapter implements EscrowAdapter {
     return {
       state,
       approved: h.completedAt > 0n,
+      poster: h.poster,
       claimer: h.claimer,
       amountAtomic: h.amount.toString(),
+      timeoutAt: Number(h.timeoutAt),
     };
   }
 
@@ -184,6 +176,10 @@ export class ViemEscrowAdapter implements EscrowAdapter {
 
   chainId(): string {
     return this.chainLabel;
+  }
+
+  posterAddress(): string | null {
+    return this.poster;
   }
 }
 
@@ -217,6 +213,7 @@ export function defaultEscrowAdapter(
     client,
     address as `0x${string}`,
     chainLabel,
+    account.address,
   );
 }
 
@@ -229,6 +226,8 @@ export class HttpVerifierAdapter implements VerifierAdapter {
   ) {}
 
   async verify(input: VerifierCheckInput): Promise<VerifierCheckResult> {
+    // S8/M15: an unbounded fetch hangs the verdict forever — same
+    // 15s cap as the provider adapters.
     const res = await fetch(`${this.endpoint}/verify`, {
       method: "POST",
       headers: {
@@ -236,6 +235,7 @@ export class HttpVerifierAdapter implements VerifierAdapter {
         ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
       },
       body: JSON.stringify(input),
+      signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) {
       throw new Error(`verifier responded ${res.status}`);
