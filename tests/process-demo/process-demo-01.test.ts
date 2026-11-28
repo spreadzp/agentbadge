@@ -33,11 +33,15 @@ const WALLET_A = `0x${"1".repeat(40)}`;
 const WALLET_B = `0x${"2".repeat(40)}`;
 const WALLET_NEW = `0x${"3".repeat(40)}`;
 
-const AGENT_BODY = (agentId: string, wallet: string) => ({
+const AGENT_BODY = (
+  agentId: string,
+  wallet: string,
+  gh = "hermes-bot",
+) => ({
   agentId,
   provider: "hermes",
   runtime: "hermes-cloud-1",
-  githubIdentity: "hermes-bot",
+  githubIdentity: gh,
   payoutWallet: wallet,
   capabilities: ["coder"],
 });
@@ -110,9 +114,9 @@ const ledgerEvents = async (executionId: string) => {
 };
 
 /** Agent profile registered + platform registration ACTIVE. */
-async function seedAgent(agentId: string, wallet: string) {
+async function seedAgent(agentId: string, wallet: string, gh?: string) {
   await seedRegistration(agentId);
-  const r = await ok("POST", "/admin/process-demo/agents", AGENT_BODY(agentId, wallet));
+  const r = await ok("POST", "/admin/process-demo/agents", AGENT_BODY(agentId, wallet, gh));
   expect(r.status).toBe(200);
   return r.body.agent;
 }
@@ -252,12 +256,24 @@ describe("AC-3 role independence", () => {
 
   it("different agent, free role → 200 (coder + reviewer coexist)", async () => {
     await seedAgent(AGENT_A, WALLET_A);
-    await seedAgent(AGENT_B, WALLET_B);
+    await seedAgent(AGENT_B, WALLET_B, "devin-bot");
     const task = await seedTask();
     expect((await assign(task.id, AGENT_A, "coder")).status).toBe(200);
     expect((await assign(task.id, AGENT_B, "reviewer")).status).toBe(200);
     const t = await ok("GET", `/admin/process-demo/tasks/${task.id}`);
     expect(t.body.executions).toHaveLength(2);
+  });
+
+  it("S8/H3: same GH identity under a different agentId → ROLE_CONFLICT", async () => {
+    await seedAgent(AGENT_A, WALLET_A);
+    // Two agentIds sharing one GH login = one actor — self-review
+    // must fail at assignment, not just at the verdict factor.
+    await seedAgent(AGENT_C, `0x${"4".repeat(40)}`);
+    const task = await seedTask();
+    expect((await assign(task.id, AGENT_A, "coder")).status).toBe(200);
+    const r = await assign(task.id, AGENT_C, "reviewer");
+    expect(r.status).toBe(409);
+    expect(r.body.code).toBe("ROLE_CONFLICT");
   });
 });
 
