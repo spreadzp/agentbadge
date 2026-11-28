@@ -204,6 +204,7 @@ beforeEach(async () => {
     registrations,
     ledger: db.econLedger,
     webhookSecret: SECRET,
+    ciAllowlist: ["github-actions[bot]", "ci-bot"],
     providers: {
       hermes: new FakeProviderAdapter("hermes"),
       devin: new FakeProviderAdapter("devin"),
@@ -397,6 +398,205 @@ describe("M7 reviewer detectSubmission", () => {
       stores: db.processDemo,
     } as never);
     expect(coderFound?.kind).toBe("PULL_REQUEST_OPENED");
+  });
+});
+
+// ─── S9 residuals: H5 CI allowlist / M12 emit-commit / M13 DB seat ─
+
+const checkRunEvent = (sha: string, sender = "github-actions[bot]") =>
+  JSON.stringify({
+    action: "completed",
+    check_run: {
+      id: 919191,
+      name: "build",
+      head_sha: sha,
+      status: "completed",
+      conclusion: "success",
+      pull_requests: [{ number: 7 }],
+    },
+    repository: REPO,
+    sender: { login: sender },
+  });
+
+describe("H5 CI-sender allowlist", () => {
+  it("a green check_run from a non-allowlisted sender → CI_MISSING HOLD", async () => {
+    await seedAgents();
+    const task = await seedTask();
+    const coder = await assign(task.id, CODER, "coder");
+    const reviewer = await assign(task.id, REVIEWER, "reviewer");
+    for (const id of [coder.id, reviewer.id]) {
+      await req("POST", `/admin/process-demo/executions/${id}/launch`, {});
+    }
+    await gh(prEvent(executionBranch(coder.id), SHA1), "pull_request");
+    // Mallory's app posts a signed green check on the pinned sha — the
+    // signature is valid, the SENDER is not the CI.
+    await gh(checkRunEvent(SHA1, "mallory-ci"), "check_run");
+    await req("POST", `/admin/process-demo/executions/${coder.id}/submissions`, {
+      prNumber: 7, headSha: SHA1, baseSha: BASE_SHA,
+    });
+    for (const to of ["SUBMITTED", "REVIEW"]) {
+      await req(
+        "POST",
+        `/admin/process-demo/executions/${coder.id}/transition`,
+        { to },
+      );
+    }
+    await gh(
+      reviewEvent("devin-bot", executionBranch(coder.id), SHA1),
+      "pull_request_review",
+    );
+    const v = await req(
+      "POST",
+      `/admin/process-demo/executions/${coder.id}/verdict`,
+      {},
+    );
+    expect(v.body.verdict.decision).toBe("HOLD");
+    expect(v.body.verdict.reasonCodes).toContain("CI_MISSING_ON_PINNED_SHA");
+    // The forged row stays bound as an audit trail — it just never
+    // feeds the verdict.
+    const bound = await db.processDemo.evidence.listByExecution(coder.id);
+    expect(bound.some((r) => r.kind === "CI_COMPLETED")).toBe(true);
+  });
+
+  it("allowlisted sender green → ACCEPTED (control case)", async () => {
+    await seedAgents();
+    const task = await seedTask();
+    const coder = await assign(task.id, CODER, "coder");
+    const reviewer = await assign(task.id, REVIEWER, "reviewer");
+    for (const id of [coder.id, reviewer.id]) {
+      await req("POST", `/admin/process-demo/executions/${id}/launch`, {});
+    }
+    await gh(prEvent(executionBranch(coder.id), SHA1), "pull_request");
+    await gh(checkRunEvent(SHA1, "ci-bot"), "check_run");
+    await req("POST", `/admin/process-demo/executions/${coder.id}/submissions`, {
+      prNumber: 7, headSha: SHA1, baseSha: BASE_SHA,
+    });
+    for (const to of ["SUBMITTED", "REVIEW"]) {
+      await req(
+        "POST",
+        `/admin/process-demo/executions/${coder.id}/transition`,
+        { to },
+      );
+    }
+    await gh(
+      reviewEvent("devin-bot", executionBranch(coder.id), SHA1),
+      "pull_request_review",
+    );
+    const v = await req(
+      "POST",
+      `/admin/process-demo/executions/${coder.id}/verdict`,
+      {},
+    );
+    expect(v.body.verdict.decision).toBe("ACCEPTED");
+    expect(v.body.verdict.ciVerdict).toBe("PASSED");
+  });
+});
+
+describe("M12 emit-after-commit", () => {
+  it("ledger append never fires inside stores.atomic", async () => {
+    await seedAgents();
+    const task = await seedTask();
+    // Wrap the atomic boundary + the ledger append: an emit inside
+    // the tx would observe inAtomic === true.
+    let inAtomic = false;
+    let emittedInside = false;
+    let emitted = false;
+    const stores = db.processDemo as unknown as {
+      atomic: <T>(fn: (s: unknown) => Promise<T>) => Promise<T>;
+    };
+    const origAtomic = stores.atomic.bind(stores);
+    stores.atomic = async (fn) => {
+      inAtomic = true;
+      try {
+        return await origAtomic(fn);
+      } finally {
+        inAtomic = false;
+      }
+    };
+    const ledger = db.econLedger as unknown as {
+      append: (e: unknown) => Promise<unknown>;
+    };
+    const origAppend = ledger.append.bind(ledger);
+    ledger.append = async (e) => {
+      emitted = true;
+      if (inAtomic) emittedInside = true;
+      return origAppend(e);
+    };
+    const r = await req("POST", "/admin/process-demo/assignments", {
+      taskId: task.id,
+      agentId: CODER,
+      role: "coder",
+    });
+    expect(r.status).toBe(200);
+    expect(emitted).toBe(true);
+    expect(emittedInside).toBe(false);
+  });
+});
+
+describe("M13 role-seat uniqueness (store parity)", () => {
+  it("a second live execution per (taskId, role) can never exist", async () => {
+    const base = {
+      taskId: "t1",
+      assignmentId: "a1",
+      agentId: CODER,
+      role: "coder",
+      provider: "hermes",
+      githubIdentity: "hermes-bot",
+      assignedWallet: CODER_WALLET,
+      state: "ASSIGNED",
+      createdAtMs: NOW,
+      payload: {},
+    };
+    const first = await db.processDemo.executions.create({
+      id: "e1",
+      ...base,
+    });
+    expect(first).not.toBeNull();
+    const dup = await db.processDemo.executions.create({
+      id: "e2",
+      ...base,
+      assignmentId: "a2",
+    });
+    expect(dup).toBeNull();
+    // Terminal frees the seat — a re-execution may now exist.
+    await db.processDemo.executions.applyState("e1", "ASSIGNED", "CANCELLED", {});
+    const reexec = await db.processDemo.executions.create({
+      id: "e3",
+      ...base,
+      assignmentId: "a3",
+    });
+    expect(reexec).not.toBeNull();
+    // HOLD states stay live — a parked exec still occupies the seat.
+    await db.processDemo.executions.applyState("e3", "ASSIGNED", "HOLD", {});
+    const parkedDup = await db.processDemo.executions.create({
+      id: "e4",
+      ...base,
+      assignmentId: "a4",
+    });
+    expect(parkedDup).toBeNull();
+  });
+
+  it("a second ACTIVE assignment per (taskId, role) can never exist", async () => {
+    const base = {
+      taskId: "t1",
+      agentId: CODER,
+      role: "coder",
+      assignedBy: "op",
+      assignedAtMs: NOW,
+      status: "ACTIVE",
+      idempotencyKey: null,
+      payload: {},
+    };
+    const first = await db.processDemo.assignments.create({
+      id: "a1",
+      ...base,
+    });
+    expect(first).not.toBeNull();
+    const dup = await db.processDemo.assignments.create({
+      id: "a2",
+      ...base,
+    });
+    expect(dup).toBeNull();
   });
 });
 

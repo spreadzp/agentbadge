@@ -242,6 +242,7 @@ beforeEach(async () => {
       registrations,
       ledger: db.econLedger,
       webhookSecret: SECRET,
+      ciAllowlist: ["github-actions[bot]", "ci-bot"],
     }),
   );
 });
