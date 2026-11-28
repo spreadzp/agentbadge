@@ -1,0 +1,63 @@
+/**
+ * SLICE-237-5 / D-237-Q3: manual reanimate of a commitment anchor —
+ * `bun scripts/process-anchor-retry.ts <commitmentId>` resets a
+ * pending/failed_final row's attempt budget and runs ONE send attempt
+ * inline via the ops authority (ARC_OPS_KEY → mkEoaSend, same seam as
+ * the EaaS anchorer). Further failures leave the row pending for the
+ * scheduled chain / next resumePending — never a silent infinite loop.
+ *
+ * Stores default to the prod JSON files (.data/process-commitments.json
+ * + .data/process-commitment-anchors.json); memo/chain from the venue
+ * network env — same resolution as the server wiring.
+ */
+import { resolveVenueNetwork, publicClient } from "../src/server/lib/venue/chain";
+import { arcChainFor } from "../src/server/lib/marketplace/chain";
+import { getConfig } from "../src/config/env";
+import { keyWallet, opsKey } from "../src/server/lib/eaas/keys";
+import { mkEoaSend } from "../src/server/lib/eaas/anchor";
+import { createJsonCommitmentStore } from "../src/server/lib/process/commitment/store";
+import { createJsonCommitmentAnchorStore } from "../src/server/lib/process/commitment/anchor-store";
+import { createCommitmentAnchorer } from "../src/server/lib/process/commitment/anchor-outbox";
+
+const commitmentId = process.argv[2];
+if (!commitmentId) {
+  console.error("usage: bun scripts/process-anchor-retry.ts <commitmentId>");
+  process.exit(1);
+}
+
+const net = resolveVenueNetwork();
+const chain = arcChainFor(
+  getConfig().bstock?.arcNetwork ?? net.chain.caip2,
+);
+const read = publicClient(net);
+const ops = keyWallet(opsKey(), chain, net.chain.rpcUrl);
+if (!ops.wallet || !ops.account) {
+  console.error("ARC_OPS_KEY missing — ops authority required for anchors");
+  process.exit(1);
+}
+const send = mkEoaSend({
+  wallet: ops.wallet,
+  account: ops.account,
+  read,
+  chain,
+});
+
+const anchors = createJsonCommitmentAnchorStore();
+const commitments = createJsonCommitmentStore();
+const anchorer = createCommitmentAnchorer({
+  store: anchors,
+  artifacts: commitments,
+  memo: net.memo,
+  selfAddress: ops.account.address,
+  send,
+});
+
+const res = await anchorer.retry(commitmentId);
+console.log(
+  JSON.stringify(
+    { commitmentId, network: net.name, ...res },
+    null,
+    2,
+  ),
+);
+if (!res.ok) process.exit(2);

@@ -196,6 +196,11 @@ export interface CommitmentStorePort {
 export interface CreateCommitmentDeps {
   signer: CommitmentSigner;
   store: CommitmentStorePort;
+  /** 237-5 outbox seam — invoked synchronously right after the artifact
+   *  put when created (D-237-Q2: anchor job "одной транзакцией" with
+   *  commitment creation; for file stores the synchronous call IS the
+   *  transaction boundary). Dedup hits do not re-enqueue. */
+  anchors?: { enqueue(artifact: StateTransitionCommitment): void };
 }
 
 export type CreateCommitmentResult =
@@ -277,5 +282,6 @@ export async function createCommitment(
     artifact: artifact.data,
     storedAt: new Date().toISOString(),
   });
+  deps.anchors?.enqueue(artifact.data);
   return { ok: true, artifact: artifact.data, created: true };
 }
