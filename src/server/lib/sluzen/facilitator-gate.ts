@@ -15,6 +15,12 @@
  * The gate is a pure factory: apiBase/resource/timeout/handler/fetchFn are
  * injected so tests mock the network via fetchFn and the handler is a plain
  * function (Hono next() does not return a body).
+ *
+ * CONSTRAINT (review 210-5): the handler runs BEFORE the settle submit —
+ * a future non-idempotent handler (mint, write) would commit its side
+ * effect even if settle later fails (402/5xx/timeout). Keep handlers
+ * pure/idempotent until the ordering is revisited; payment is bound to
+ * `resource` only, not to query parameters.
  */
 
 import type { Context, MiddlewareHandler } from "hono";
@@ -36,24 +42,70 @@ export interface SluzenGateOptions {
   handler: (c: Context) => unknown | Promise<unknown>;
   /** Network injection point for tests. */
   fetchFn?: typeof fetch;
+  /**
+   * Expected CAIP-2 network of the settled payment (e.g. "xrpl:1").
+   * When set, a settlement reporting a different network fails closed —
+   * a payment on the wrong rail is never a success.
+   */
+  expectedNetwork?: string;
 }
 
-/** fetchFn wrapped with an AbortController timeout — fail-closed budget. */
+/** Max PAYMENT-SIGNATURE bytes accepted — bigger never reaches upstream. */
+const MAX_SIGNATURE_LEN = 16_384;
+
+/**
+ * fetchFn wrapped with an AbortController timeout — fail-closed budget.
+ * The timer stays armed through the body read (audit H1): fetch resolves
+ * on headers, so a stalled/trickled body must hit the same budget as a
+ * stalled connect. Body is buffered (facilitator payloads are small JSON)
+ * and re-materialized so callers see an ordinary Response.
+ * redirect:"error" — a cross-origin redirect must never forward
+ * PAYMENT-SIGNATURE (undici strips only Authorization).
+ */
 function withTimeout(base: typeof fetch, timeoutMs: number): typeof fetch {
   const wrapped = (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     const upstream = init?.signal;
+    const onUpstreamAbort = () => ctrl.abort();
     if (upstream) {
       if (upstream.aborted) ctrl.abort();
-      else upstream.addEventListener("abort", () => ctrl.abort(), {
+      else upstream.addEventListener("abort", onUpstreamAbort, {
         once: true,
       });
     }
     // .then(...) defers base() so a synchronous throw still hits .finally.
     return Promise.resolve()
-      .then(() => base(input, { ...init, signal: ctrl.signal }))
-      .finally(() => clearTimeout(timer));
+      .then(async () => {
+        const res = await base(input, {
+          ...init,
+          signal: ctrl.signal,
+          redirect: "error",
+        });
+        // Race the body read against the abort directly — real undici aborts
+        // an in-flight body download, but an uncooperative fetchFn could
+        // return a stream that never honours the signal; the race still
+        // fails closed on the timer.
+        const body = await Promise.race([
+          res.arrayBuffer(),
+          new Promise<never>((_, reject) => {
+            ctrl.signal.addEventListener(
+              "abort",
+              () => reject(new DOMException("Body read timed out", "TimeoutError")),
+              { once: true },
+            );
+          }),
+        ]);
+        return new Response(body, {
+          status: res.status,
+          statusText: res.statusText,
+          headers: res.headers,
+        });
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        upstream?.removeEventListener("abort", onUpstreamAbort);
+      });
   };
   return wrapped as typeof fetch;
 }
@@ -63,7 +115,7 @@ function unavailable(c: Context, callId?: string, cause?: string): Response {
   return c.json(
     { error: "sluzen_unavailable", ...(callId ? { callId } : {}) },
     503,
-    { "Retry-After": "30" },
+    { "Retry-After": "30", "Cache-Control": "no-store" },
   );
 }
 
@@ -72,8 +124,19 @@ export function createSluzenGate(opts: SluzenGateOptions): MiddlewareHandler {
   const fetchFn = withTimeout(opts.fetchFn ?? fetch, timeoutMs);
 
   return async (c) => {
+    // Hono routes HEAD to the GET handler — a signed HEAD would settle a
+    // payment and discard the body. Paid surface is GET-only.
+    if (c.req.method !== "GET") {
+      return c.json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
+    }
     const call = { apiBase: opts.apiBase, resource: opts.resource, fetchFn };
     const paymentSignature = c.req.header("PAYMENT-SIGNATURE");
+    const noStore = { "Cache-Control": "no-store" };
+
+    // Oversized/junk signatures never reach the facilitator (audit M1).
+    if (paymentSignature && paymentSignature.length > MAX_SIGNATURE_LEN) {
+      return c.json({ error: "payment_invalid" }, 402, noStore);
+    }
 
     if (!paymentSignature) {
       try {
@@ -82,57 +145,108 @@ export function createSluzenGate(opts: SluzenGateOptions): MiddlewareHandler {
         return c.json(
           { error: "payment_required", ...(ch.callId ? { callId: ch.callId } : {}) },
           402,
-          { "PAYMENT-REQUIRED": ch.paymentRequired },
+          { "PAYMENT-REQUIRED": ch.paymentRequired, ...noStore },
         );
       } catch (e) {
         const status = e instanceof FacilitatorRequestError ? e.status : 0;
         const callId = e instanceof FacilitatorRequestError ? e.callId : undefined;
+        if (!(e instanceof FacilitatorRequestError)) {
+          logger.warn("sluzen gate: challenge transport error", { error: String(e) });
+        }
         return unavailable(c, callId, `challenge status ${status}`);
       }
     }
 
+    // handlerFailed distinguishes a real handler throw (pre-submit, caller
+    // not charged per terms §2.1) from a mid-settle transport failure where
+    // the ledger state is unknown (audit H2).
+    let handlerFailed = false;
     try {
       const settled = await facilitatorSettle({
         ...call,
         paymentSignature,
-        handler: () => opts.handler(c),
+        handler: async () => {
+          try {
+            return await opts.handler(c);
+          } catch (e) {
+            handlerFailed = true;
+            throw e;
+          }
+        },
       });
+      if (opts.expectedNetwork && settled.network !== opts.expectedNetwork) {
+        logger.error("sluzen gate: settled on wrong network — refusing", {
+          expected: opts.expectedNetwork,
+          got: settled.network,
+          callId: settled.callId,
+          txHash: settled.txHash,
+        });
+        return unavailable(c, settled.callId, `network ${settled.network} != ${opts.expectedNetwork}`);
+      }
       logger.info("sluzen gate: settled", {
         callId: settled.callId,
         txHash: settled.txHash,
         network: settled.network,
       });
       return c.json(settled.body as Record<string, unknown>, 200, {
+        // success/transaction/network mirror the x402 settlement-response
+        // shape; callId/txHash are the Sluzen-native names.
         "PAYMENT-RESPONSE": Buffer.from(
           JSON.stringify({
-            callId: settled.callId,
+            success: true,
+            transaction: settled.txHash,
             txHash: settled.txHash,
             network: settled.network,
+            callId: settled.callId,
           }),
         ).toString("base64"),
+        ...noStore,
       });
     } catch (e) {
+      if (handlerFailed) {
+        // Handler threw before the SDK POSTed — nothing was submitted, so
+        // the caller was never charged (Sluzen terms §2.1).
+        logger.error("sluzen gate: handler failed pre-settle", { error: String(e) });
+        return c.json({ error: "resource_unavailable" }, 503, { "Retry-After": "10", ...noStore });
+      }
       if (e instanceof FacilitatorRequestError) {
         const callId = e.callId ? { callId: e.callId } : {};
+        // Operator faults (bad issuer creds, unregistered resource) are OUR
+        // problem, not the payer's — log loudly, answer 503 (audit M4).
+        if (e.status === 401 || e.status === 403 || e.status === 404) {
+          logger.error("sluzen gate: operator fault", {
+            status: e.status,
+            reason: e.reason,
+            callId: e.callId,
+          });
+          return unavailable(c, e.callId, `operator fault ${e.status}`);
+        }
         // Replay of an already-settled payment — honest signal to the caller.
+        // Raw 409 reaching us means settled under a different call, or a
+        // cross-process/restart retry the SDK cache could not absorb.
         if (e.status === 409) {
           logger.info("sluzen gate: replay rejected", { reason: e.reason, callId: e.callId });
-          return c.json({ error: "payment_already_settled", reason: e.reason, ...callId }, 409);
+          return c.json({ error: "payment_already_settled", ...callId }, 409, noStore);
         }
-        // Challenge-level reject (invalid payment) → fresh 402 via caller retry.
-        if (e.status === 402) {
-          return c.json({ error: "payment_invalid", reason: e.reason, ...callId }, 402);
-        }
-        // Other 4xx (400 missing/malformed signature, 404 unknown resource)
-        // are CLIENT faults — never blame the facilitator with 503.
+        // Remaining 4xx = client faults (malformed/invalid payment) → 402.
+        // Raw facilitator reason strings stay server-side (audit M5).
         if (e.status >= 400 && e.status < 500 && e.status !== 429) {
-          return c.json({ error: "payment_invalid", reason: e.reason, ...callId }, 402);
+          logger.info("sluzen gate: payment rejected", { status: e.status, reason: e.reason, callId: e.callId });
+          return c.json({ error: "payment_invalid", ...callId }, 402, noStore);
         }
         return unavailable(c, e.callId, `settle status ${e.status} ${e.reason}`);
       }
-      // Handler threw — SDK never submitted → caller not charged (terms §2.1).
-      logger.error("sluzen gate: handler failed pre-settle", { error: String(e) });
-      return c.json({ error: "resource_unavailable" }, 503, { "Retry-After": "10" });
+      // Non-SDK throw after the signature was presented (timeout abort,
+      // transport error, parse failure): the ledger state is UNKNOWN — the
+      // facilitator may already have submitted. settlement_unknown is a
+      // distinct honest code (audit H2): caller must NOT blind-retry with a
+      // fresh payment — query callId/txHash first.
+      logger.error("sluzen gate: settle transport failure — ledger state unknown", { error: String(e) });
+      return c.json(
+        { error: "settlement_unknown", hint: "payment may have settled; check callId before retrying" },
+        503,
+        { "Retry-After": "30", ...noStore },
+      );
     }
   };
 }

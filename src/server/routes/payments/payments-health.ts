@@ -53,7 +53,20 @@ export function createPaymentsHealthRoutes(deps: PaymentsHealthDeps) {
   const target = deps.facilitatorTarget ?? "facilitator";
 
   app.get("/api/payments/health", opsBearerAuth(), async (c) => {
-    const facilitator = await deps.facilitatorProbe();
+    // Promise.resolve().then(...) so a synchronously-throwing impl is
+    // treated the same as a rejecting one — /health must never die on a
+    // bad probe (review 210-5 nit).
+    const probe = (fn: () => Promise<FacilitatorHealth>) =>
+      Promise.resolve()
+        .then(fn)
+        .catch(
+          (e): FacilitatorHealth => ({
+            status: "down",
+            latencyMs: null,
+            lastError: e instanceof Error ? e.message : String(e),
+          }),
+        );
+    const facilitator = await probe(deps.facilitatorProbe);
     const facUp = facilitator.status === "up";
     facilitatorUp.set({ target }, facUp ? 1 : 0);
 
@@ -62,9 +75,10 @@ export function createPaymentsHealthRoutes(deps: PaymentsHealthDeps) {
     const settledAts = (deps.crosschainStore?.list() ?? [])
       .map((e) => e.settledAt)
       .filter((t): t is number => typeof t === "number");
+    // reduce, not Math.max(...arr) — spread throws RangeError on large ledgers.
     const lastSettleAgeSec =
       settledAts.length > 0
-        ? Math.max(0, Math.floor((Date.now() - Math.max(...settledAts)) / 1000))
+        ? Math.max(0, Math.floor((Date.now() - settledAts.reduce((a, b) => Math.max(a, b))) / 1000))
         : null;
 
     const entries = await deps.failureStore.list();
@@ -74,21 +88,13 @@ export function createPaymentsHealthRoutes(deps: PaymentsHealthDeps) {
       .filter((t) => !Number.isNaN(t));
     const last24h = ats.filter((t) => t >= cutoff).length;
     const lastFailure =
-      ats.length > 0 ? new Date(Math.max(...ats)).toISOString() : null;
+      ats.length > 0 ? new Date(ats.reduce((a, b) => Math.max(a, b))).toISOString() : null;
 
     // Rails: exact + gateway both depend on the facilitator; arc is
     // self-settle → configured counts as healthy. Disabled rails
     // report false but never drag `ok` down.
     // Optional pilot-rail probe — a throwing impl must never kill /health.
-    const sluzen = deps.sluzenProbe
-      ? await deps.sluzenProbe().catch(
-        (e): FacilitatorHealth => ({
-          status: "down",
-          latencyMs: null,
-          lastError: e instanceof Error ? e.message : String(e),
-        }),
-      )
-      : undefined;
+    const sluzen = deps.sluzenProbe ? await probe(deps.sluzenProbe) : undefined;
 
     const rails = {
       exact: facUp,

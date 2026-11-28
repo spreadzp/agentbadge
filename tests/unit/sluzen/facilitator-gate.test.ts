@@ -196,4 +196,74 @@ describe("sluzen facilitator gate", () => {
       .request("/api/sluzen-pilot");
     expect(res.status).toBe(503);
   });
+
+  it("oversized PAYMENT-SIGNATURE → 402 without touching upstream (review M1)", async () => {
+    const { fn, calls } = mockFetch({ "/facilitator/settle": settleOk() });
+    const res = await app({ apiBase: API_BASE, resource: RESOURCE, handler: okHandler, fetchFn: fn })
+      .request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "x".repeat(20_000) } });
+    expect(res.status).toBe(402);
+    expect((await res.json()).error).toBe("payment_invalid");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("settle 404 (unregistered resource) → 503 operator fault, NOT 402 (review M4)", async () => {
+    // A 404 on settle means OUR route registration is broken — mapping it to
+    // payment_invalid would blame the payer for operator misconfig.
+    const { fn } = mockFetch({
+      "/facilitator/settle": () =>
+        new Response(JSON.stringify({ cause: "resource_not_found" }), { status: 404 }),
+    });
+    const res = await app({ apiBase: API_BASE, resource: RESOURCE, handler: okHandler, fetchFn: fn })
+      .request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig-404" } });
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe("sluzen_unavailable");
+  });
+
+  it("settle transport error → 503 settlement_unknown (ledger state unknown), NOT resource_unavailable (review H2)", async () => {
+    // fetch throwing mid-settle is NOT a handler fault — the facilitator may
+    // already have submitted the payment, so the caller must not read this as
+    // "not charged", and must not blind-retry with a fresh payment.
+    const { fn } = mockFetch({
+      "/facilitator/settle": () => {
+        throw new TypeError("fetch failed");
+      },
+    });
+    const res = await app({ apiBase: API_BASE, resource: RESOURCE, handler: okHandler, fetchFn: fn })
+      .request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig-transport" } });
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe("settlement_unknown");
+  });
+
+  it("signed HEAD → 405 (Hono routes HEAD to GET; a settle must not fire)", async () => {
+    const { fn, calls } = mockFetch({ "/facilitator/settle": settleOk() });
+    const res = await app({ apiBase: API_BASE, resource: RESOURCE, handler: okHandler, fetchFn: fn })
+      .request("/api/sluzen-pilot", { method: "HEAD", headers: { "PAYMENT-SIGNATURE": "sig-head" } });
+    expect(res.status).toBe(405);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("settled on wrong network → 503 fail-closed (expectedNetwork)", async () => {
+    const { fn } = mockFetch({
+      "/facilitator/settle": () =>
+        new Response(JSON.stringify({ success: true, txHash: "TXW", network: "xrpl:0", callId: "c-w" }), { status: 200 }),
+    });
+    const res = await app({
+      apiBase: API_BASE, resource: RESOURCE, handler: okHandler, fetchFn: fn, expectedNetwork: "xrpl:1",
+    }).request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig-wrongnet" } });
+    expect(res.status).toBe(503);
+  });
+
+  it("stalled response body → timeout still fires → 503 (review H1)", async () => {
+    // fetch resolves on headers but the body stream never produces a byte —
+    // the fail-closed budget must cover the body read, not just connect.
+    const { fn } = mockFetch({
+      "/facilitator/challenge": () =>
+        new Response(new ReadableStream({ start() { /* never emits */ } }), { status: 402 }),
+    });
+    const res = await app({
+      apiBase: API_BASE, resource: RESOURCE, handler: okHandler, fetchFn: fn, timeoutMs: 50,
+    }).request("/api/sluzen-pilot");
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe("sluzen_unavailable");
+  });
 });

@@ -30,6 +30,16 @@ export interface SluzenEnvConfig {
 }
 
 const DEFAULT_TIMEOUT_MS = 8000;
+const MIN_TIMEOUT_MS = 1000;
+const MAX_TIMEOUT_MS = 30_000;
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+// Network numeral is derived ONLY for hosts we actually know (audit M3 —
+// no substring matching); anything else requires explicit SLUZEN_NETWORK.
+const KNOWN_HOST_NETWORKS: Record<string, string> = {
+  "api.sluzen.network": "xrpl:0",
+  "api-testnet.sluzen.network": "xrpl:1",
+};
 
 export function loadSluzen(errors: string[]): SluzenEnvConfig | undefined {
   if (!booleanFlag("SLUZEN_ENABLED")) return undefined;
@@ -38,12 +48,42 @@ export function loadSluzen(errors: string[]): SluzenEnvConfig | undefined {
     process.env.SLUZEN_API_BASE ?? "https://api.sluzen.network";
   const resourceUrl = requiredUrl("SLUZEN_RESOURCE_URL", errors);
 
+  // apiBase must be plain https (an http facilitator lets a network-position
+  // attacker rewrite payTo in the challenge). http:// allowed only for
+  // loopback facilitator mocks in tests/local dev.
+  let apiHost = "";
+  try {
+    const u = new URL(apiBase);
+    apiHost = u.hostname;
+    const loopback = LOOPBACK_HOSTS.has(u.hostname) || LOOPBACK_HOSTS.has(u.host);
+    if ((u.protocol !== "https:" && !(u.protocol === "http:" && loopback)) ||
+        u.username || u.password) {
+      errors.push(
+        `Invalid SLUZEN_API_BASE: must be https without userinfo (http allowed on loopback only), got "${apiBase}"`,
+      );
+    }
+  } catch {
+    errors.push(`Invalid SLUZEN_API_BASE: not a URL, got "${apiBase}"`);
+  }
+
   const timeoutRaw = process.env.SLUZEN_TIMEOUT_MS;
   const timeoutMs = timeoutRaw ? Number(timeoutRaw) : DEFAULT_TIMEOUT_MS;
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+  // Clamp range (audit M6): values >2^31 silently become ~1ms in runtimes,
+  // and a sub-second budget makes the rail permanently 503 either way.
+  if (!Number.isInteger(timeoutMs) || timeoutMs < MIN_TIMEOUT_MS || timeoutMs > MAX_TIMEOUT_MS) {
     errors.push(
-      `Invalid SLUZEN_TIMEOUT_MS: expected positive number, got "${timeoutRaw}"`,
+      `Invalid SLUZEN_TIMEOUT_MS: expected integer ${MIN_TIMEOUT_MS}..${MAX_TIMEOUT_MS}, got "${timeoutRaw}"`,
     );
+  }
+
+  const networkRaw = process.env.SLUZEN_NETWORK;
+  const network = networkRaw ?? KNOWN_HOST_NETWORKS[apiHost];
+  if (!network) {
+    errors.push(
+      `SLUZEN_NETWORK required for unrecognized SLUZEN_API_BASE host "${apiHost}" (CAIP-2 xrpl:N numeral)`,
+    );
+  } else if (!/^xrpl:\d+$/.test(network)) {
+    errors.push(`Invalid SLUZEN_NETWORK: expected xrpl:N, got "${network}"`);
   }
 
   return {
@@ -54,8 +94,6 @@ export function loadSluzen(errors: string[]): SluzenEnvConfig | undefined {
     apiKey: process.env.SLUZEN_API_KEY,
     /** Fail-closed budget for challenge/verify/settle calls. */
     timeoutMs,
-    network:
-      process.env.SLUZEN_NETWORK ??
-      (apiBase.includes("testnet") ? "xrpl:1" : "xrpl:0"),
+    network: network ?? "",
   };
 }

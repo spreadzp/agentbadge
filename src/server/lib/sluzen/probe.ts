@@ -10,17 +10,19 @@ import type { FacilitatorHealth } from "../circle-payments-probe";
 
 const CACHE_TTL_MS = 30_000;
 const PROBE_TIMEOUT_MS = 3_000;
+const MAX_BODY_BYTES = 64 * 1024;
 
-let cached: { at: number; health: FacilitatorHealth } | undefined;
+// Keyed by apiBase (audit nit: a singleton ignored cfg, first config won)
+// + in-flight dedupe so concurrent callers share one probe on cache expiry.
+const cachedByBase = new Map<string, { at: number; health: FacilitatorHealth }>();
+const inflight = new Map<string, Promise<FacilitatorHealth>>();
 
-export async function probeSluzen(cfg: SluzenEnvConfig): Promise<FacilitatorHealth> {
-  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.health;
+async function doProbe(base: string): Promise<FacilitatorHealth> {
   const started = Date.now();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), PROBE_TIMEOUT_MS);
   let health: FacilitatorHealth;
   try {
-    const base = cfg.apiBase.replace(/\/+$/, "");
     const res = await fetch(`${base}/facilitator/supported`, {
       signal: ctrl.signal,
     });
@@ -28,8 +30,12 @@ export async function probeSluzen(cfg: SluzenEnvConfig): Promise<FacilitatorHeal
     if (!res.ok) {
       health = { status: "down", latencyMs, lastError: `http ${res.status}` };
     } else {
-      // 200 with a malformed body is still a degraded facilitator.
-      const body = (await res.json().catch(() => null)) as { kinds?: unknown } | null;
+      // 200 with a malformed/oversized body is still a degraded facilitator.
+      const declared = Number(res.headers.get("content-length") ?? 0);
+      const body =
+        declared > MAX_BODY_BYTES
+          ? null
+          : ((await res.json().catch(() => null)) as { kinds?: unknown } | null);
       health = Array.isArray(body?.kinds)
         ? { status: "up", latencyMs, lastError: null }
         : { status: "down", latencyMs, lastError: "malformed /supported payload" };
@@ -43,6 +49,23 @@ export async function probeSluzen(cfg: SluzenEnvConfig): Promise<FacilitatorHeal
   } finally {
     clearTimeout(timer);
   }
-  cached = { at: Date.now(), health };
   return health;
+}
+
+export async function probeSluzen(cfg: SluzenEnvConfig): Promise<FacilitatorHealth> {
+  const base = cfg.apiBase.replace(/\/+$/, "");
+  const hit = cachedByBase.get(base);
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.health;
+  const pending = inflight.get(base);
+  if (pending) return pending;
+  const p = doProbe(base).then((health) => {
+    cachedByBase.set(base, { at: Date.now(), health });
+    return health;
+  });
+  inflight.set(base, p);
+  try {
+    return await p;
+  } finally {
+    inflight.delete(base);
+  }
 }

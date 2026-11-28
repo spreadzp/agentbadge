@@ -27,7 +27,7 @@ function pilotPayload(network: string) {
     rail: "sluzen/xrpl",
     pilot: true,
     network,
-    message: "AgentBadge Sluzen pilot — this resource was paid with testnet XRP",
+    message: `AgentBadge Sluzen pilot — this resource was paid with XRP on ${network}`,
     uptimeSec: Math.floor((Date.now() - STARTED_AT) / 1000),
   };
 }
@@ -53,6 +53,7 @@ export async function wireSluzenX402(app: Hono): Promise<boolean> {
       resource: cfg.resourceUrl,
       timeoutMs: cfg.timeoutMs,
       handler: () => pilotPayload(cfg.network),
+      expectedNetwork: cfg.network,
     }),
   );
 

@@ -26,6 +26,8 @@ describe("wireSluzenX402", () => {
       SLUZEN_RESOURCE_URL: undefined,
       SLUZEN_API_BASE: undefined,
       SLUZEN_TIMEOUT_MS: undefined,
+      SLUZEN_NETWORK: undefined,
+      SLUZEN_API_KEY: undefined,
     });
   });
 
@@ -49,8 +51,11 @@ describe("wireSluzenX402", () => {
       SLUZEN_ENABLED: "true",
       SLUZEN_RESOURCE_URL: RESOURCE,
       // Facilitator unreachable → gate 503 proves wiring is live (fail-closed).
+      // Loopback http is the only allowed non-https apiBase (local mocks);
+      // unknown hosts require an explicit network numeral (review fix 210-5).
       SLUZEN_API_BASE: "http://127.0.0.1:1",
-      SLUZEN_TIMEOUT_MS: "500",
+      SLUZEN_NETWORK: "xrpl:1",
+      SLUZEN_TIMEOUT_MS: "1000",
       METRICS_BEARER_TOKEN: "test-ops-token",
     });
     const app = new Hono();
