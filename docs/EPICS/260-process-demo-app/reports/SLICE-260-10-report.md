@@ -56,8 +56,11 @@ The `PD_*` provider contract is a thin REST shape
   operator-manual mode) — the evidence pipeline never trusts provider
   claims anyway.
 
-**New code needed for the live run**: `pd-provider-shim` (~150 lines,
-spec in runbook §3c) — candidate follow-up slice.
+**New code needed for the live run**: `pd-provider-shim` — **implemented**
+(`scripts/pd-provider-shim.mts`, ~360 lines): devin mode → real Devin v1
+API (session_id/status_enum mapping, structured_output for pr/sha,
+best-effort cancel), manual mode → operator task sheets + `--status` CLI.
+Smoked locally end-to-end.
 
 ## Footguns for whoever deploys next
 

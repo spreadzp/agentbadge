@@ -61,9 +61,9 @@ TaskSpec carries `executionId`, `taskId`, `role`, `repositoryFullName`,
 binds), `instructions`, `budget {amount, "USDC"}`, `allowedActions`
 (`read_task|branch_work|commit|open_pr`), optional `reworkContext`.
 
-**Neither real runtime speaks this shape natively. A shim is required.** Until a
-shim runs, `start()` answers `PROVIDER_UNCONFIGURED` → exec → `AGENT_NOT_STARTED`
-— honest failure, not a fake success.
+**Neither real runtime speaks this shape natively — the shim in §3c bridges
+it.** Without it, `start()` answers `PROVIDER_UNCONFIGURED` → exec →
+`AGENT_NOT_STARTED` — honest failure, not a fake success.
 
 ### 3a. Devin cloud → shim mapping (reviewer)
 
@@ -102,19 +102,41 @@ branch → PR**. Options, in increasing cost:
 Recommended for the demo: option 3 (or 1). The evidence pipeline never trusts
 provider claims anyway — what matters is real branches/PRs/CI on the demo repo.
 
-### 3c. Shim spec (gap, ~150 lines of bun)
+### 3c. Shim — implemented: `scripts/pd-provider-shim.mts`
 
-```
-pd-provider-shim : PORT env
-  POST /sessions        → validate TaskSpec → create real session → store {ref→provider-id} → {sessionRef,status:"starting"}
-  GET  /sessions/{ref}  → query provider → map status → {status,prNumber?,headSha?}
-  DELETE /sessions/{ref}→ provider cancel/archive → 200
-  Auth: static bearer token = PD_<NAME>_TOKEN (shared with server env)
+One bun script, two modes, file-backed session store
+(`.data/pd-provider-shim-<name>.json`, survives restarts):
+
+```bash
+# devin role → real Devin v1 API (env DEVIN_API_KEY; optional
+# DEVIN_BASE_URL, DEVIN_ORG_ID+DEVIN_V3_TOKEN for archive-on-cancel)
+bun scripts/pd-provider-shim.mts --serve --name devin --mode devin \
+  --port 5611 --token <shared-secret>
+
+# hermes role → operator-manual: POST prints a task sheet to
+# .data/pd-shim-task-<ref>.md; operator advances state by CLI
+bun scripts/pd-provider-shim.mts --serve --name hermes --mode manual \
+  --port 5610 --token <shared-secret>
+bun scripts/pd-provider-shim.mts --name hermes --list
+bun scripts/pd-provider-shim.mts --name hermes --status <ref> completed --pr 42 --sha abc123
+
+# server side
+fly secrets set PD_DEVIN_ENDPOINT=http://<shim-host>:5611 \
+  PD_DEVIN_TOKEN=<shared-secret> PD_HERMES_ENDPOINT=http://<shim-host>:5610 \
+  PD_HERMES_TOKEN=<shared-secret>
 ```
 
-A single shim instance can serve both names on different ports. This is the
-**one piece of new code** the live run needs beyond secrets — candidate for a
-fast follow-up slice or a script in this repo (`scripts/pd-provider-shim.mts`).
+Devin mode maps §3a verbatim: TaskSpec → prompt markdown (branch rules +
+budget + rework context), `session_id`→`sessionRef`, `status_enum`→phase
+(`blocked`→running, `finished`→completed, `expired`/suspend→cancelled),
+`pr_number`/`head_sha` from Devin `structured_output` (schema passed at
+create) with a `pull_request_url` fallback parse. v1 has no cancel →
+best-effort stop-message, or v3 archive when `DEVIN_ORG_ID`+`DEVIN_V3_TOKEN`
+set. Sessions poll lazily (GET refreshes state; the server's sweep drives
+timing). `--token` unset ⇒ no auth check — local dev only, warning printed.
+
+Smoked locally: manual POST→GET→`--status`→DELETE + 401 + 400 on malformed
+spec; devin mode fails honestly without `DEVIN_API_KEY`.
 
 ## 4. Onboard sequence (once secrets + shim exist)
 
