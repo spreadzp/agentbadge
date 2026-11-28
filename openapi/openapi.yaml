@@ -457,12 +457,14 @@ paths:
                             - POST
                       required:
                         - href
+                      additionalProperties: false
                 required:
                   - tokenId
                   - serialNumber
                   - did
                   - tier
                   - hashScanLink
+                additionalProperties: false
         "400":
           description: Missing required fields or invalid JSON
           content:
@@ -485,6 +487,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "401":
           description: Signature verification failed
           content:
@@ -507,6 +510,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "500":
           description: Passport issuance failed
           content:
@@ -529,6 +533,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
   /passport/address/{address}:
     get:
       operationId: getPassportAddressByAddress
@@ -560,6 +565,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "500":
           description: Retrieval failed
           content:
@@ -582,6 +588,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -653,6 +660,7 @@ paths:
                             - POST
                       required:
                         - href
+                      additionalProperties: false
                 required:
                   - active
                   - tokenId
@@ -662,6 +670,7 @@ paths:
                   - did
                   - owner
                   - issuedAt
+                additionalProperties: false
         "400":
           description: Invalid tokenId or serial
           content:
@@ -684,6 +693,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Passport not found
           content:
@@ -706,6 +716,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "500":
           description: Verification failed
           content:
@@ -728,6 +739,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -770,6 +782,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "500":
           description: Retrieval failed
           content:
@@ -792,6 +805,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
   /did/{did}:
     get:
       operationId: getDidByDid
@@ -904,6 +918,7 @@ paths:
                                   - POST
                             required:
                               - href
+                            additionalProperties: false
                       required:
                         - did
                         - tokenId
@@ -915,6 +930,7 @@ paths:
                         - tier
                         - timestamp
                         - active
+                      additionalProperties: false
                   count:
                     type: number
                     description: Number of agents in this page
@@ -931,6 +947,7 @@ paths:
                   - total
                   - limit
                   - offset
+                additionalProperties: false
   /agents/{did}:
     get:
       operationId: getAgentsByDid
@@ -962,6 +979,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -1001,6 +1019,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "403":
           description: Passport not found, revoked, or ownership mismatch
           content:
@@ -1023,6 +1042,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "409":
           description: AgentCard DID conflict
           content:
@@ -1045,6 +1065,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
   /api/demo/tasks:
     get:
       operationId: getApiDemoTasks
@@ -1321,6 +1342,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -1343,6 +1365,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "403":
           description: Error
           content:
@@ -1365,6 +1388,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "409":
           description: Error
           content:
@@ -1387,6 +1411,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
   /api/settlement/agreements/{agreementId}:
     get:
       operationId: getApiSettlementAgreementsByAgreementId
@@ -1442,6 +1467,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -1464,6 +1490,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -1539,6 +1566,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -1561,6 +1589,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "403":
           description: Error
           content:
@@ -1583,6 +1612,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -1605,6 +1635,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "409":
           description: Error
           content:
@@ -1627,6 +1658,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -1678,6 +1710,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -1700,6 +1733,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -1758,6 +1792,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -1780,6 +1815,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "403":
           description: Error
           content:
@@ -1802,6 +1838,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -1824,6 +1861,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "409":
           description: Error
           content:
@@ -1846,6 +1884,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "503":
           description: Error
           content:
@@ -1868,6 +1907,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -1907,6 +1947,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "403":
           description: Passport not owned by requester
           content:
@@ -1929,6 +1970,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Passport not found or revoked
           content:
@@ -1951,6 +1993,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "500":
           description: Upgrade failed
           content:
@@ -1973,6 +2016,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -1983,6 +2027,148 @@ paths:
             type: string
           in: path
           name: serial
+          required: true
+  /audit:
+    get:
+      operationId: getAudit
+      tags:
+        - Audit
+      summary: Get audit trail
+      description: Returns audit events from the HCS passport.audit topic, optionally
+        filtered by tokenId and serial.
+      responses:
+        "200":
+          description: Audit events retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        type:
+                          type: string
+                        did:
+                          type: string
+                        tokenId:
+                          type: string
+                        serial:
+                          type: number
+                        timestamp:
+                          type: number
+                        tier:
+                          type: string
+                        oldTier:
+                          type: string
+                        newTier:
+                          type: string
+                        reason:
+                          type: string
+                      required:
+                        - type
+                      additionalProperties: false
+                required:
+                  - events
+                additionalProperties: false
+        "500":
+          description: Failed to fetch audit trail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    description: Human-readable error message
+                  code:
+                    type: string
+                    description: Machine-readable error code (stable constant)
+                  retryable:
+                    description: Whether the request can be retried
+                    type: boolean
+                  hint:
+                    description: Suggested action for the caller
+                    type: string
+                required:
+                  - error
+                  - code
+                additionalProperties: false
+  /audit/{tokenId}:
+    get:
+      operationId: getAuditByTokenId
+      tags:
+        - Audit
+      summary: Get audit trail
+      description: Returns audit events from the HCS passport.audit topic, optionally
+        filtered by tokenId and serial.
+      responses:
+        "200":
+          description: Audit events retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        type:
+                          type: string
+                        did:
+                          type: string
+                        tokenId:
+                          type: string
+                        serial:
+                          type: number
+                        timestamp:
+                          type: number
+                        tier:
+                          type: string
+                        oldTier:
+                          type: string
+                        newTier:
+                          type: string
+                        reason:
+                          type: string
+                      required:
+                        - type
+                      additionalProperties: false
+                required:
+                  - events
+                additionalProperties: false
+        "500":
+          description: Failed to fetch audit trail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    description: Human-readable error message
+                  code:
+                    type: string
+                    description: Machine-readable error code (stable constant)
+                  retryable:
+                    description: Whether the request can be retried
+                    type: boolean
+                  hint:
+                    description: Suggested action for the caller
+                    type: string
+                required:
+                  - error
+                  - code
+                additionalProperties: false
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: tokenId
           required: true
   /audit/{tokenId}/{serial}:
     get:
@@ -2025,8 +2211,10 @@ paths:
                           type: string
                       required:
                         - type
+                      additionalProperties: false
                 required:
                   - events
+                additionalProperties: false
         "500":
           description: Failed to fetch audit trail
           content:
@@ -2049,6 +2237,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -2107,11 +2296,13 @@ paths:
                         - args
                         - logIndex
                         - source
+                      additionalProperties: false
                   total:
                     type: number
                 required:
                   - events
                   - total
+                additionalProperties: false
         "500":
           description: Failed to fetch events
           content:
@@ -2134,6 +2325,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "503":
           description: Event indexer not enabled in this deployment (CHAIN_MODE=base
             required)
@@ -2157,6 +2349,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
   /catalog:
     get:
       operationId: getCatalog
@@ -2199,8 +2392,10 @@ paths:
                         - name
                         - price
                         - capabilities
+                      additionalProperties: false
                 required:
                   - tiers
+                additionalProperties: false
   /api/v1/services:
     get:
       operationId: getApiV1Services
@@ -2252,9 +2447,9 @@ paths:
                         description:
                           type: string
                         price_usd:
-                          anyOf:
-                            - type: string
-                            - type: "null"
+                          type:
+                            - string
+                            - "null"
                         pricing:
                           type: string
                           enum:
@@ -2273,6 +2468,7 @@ paths:
                           required:
                             - amount
                             - currency
+                          additionalProperties: false
                         endpoint:
                           type: object
                           properties:
@@ -2286,6 +2482,7 @@ paths:
                           required:
                             - method
                             - path
+                          additionalProperties: false
                         input_schema:
                           type: object
                           propertyNames:
@@ -2313,6 +2510,7 @@ paths:
                           required:
                             - limit
                             - note
+                          additionalProperties: false
                         enabled:
                           type: boolean
                       required:
@@ -2324,6 +2522,7 @@ paths:
                         - pricing
                         - endpoint
                         - auth
+                      additionalProperties: false
                   free:
                     type: array
                     items:
@@ -2345,6 +2544,7 @@ paths:
                         - method
                         - limit
                         - note
+                      additionalProperties: false
                   next_call:
                     type: object
                     properties:
@@ -2360,6 +2560,7 @@ paths:
                       - method
                       - path
                       - why
+                    additionalProperties: false
                   links:
                     type: object
                     properties:
@@ -2376,6 +2577,7 @@ paths:
                       - llms
                       - agent_card
                       - refusal_contract
+                    additionalProperties: false
                 required:
                   - total
                   - generated_at
@@ -2383,6 +2585,7 @@ paths:
                   - services
                   - free
                   - links
+                additionalProperties: false
   /api/v1/catalog/products:
     get:
       operationId: getApiV1CatalogProducts
@@ -2437,6 +2640,7 @@ paths:
                               - amount
                               - currency
                               - active
+                            additionalProperties: false
                         metadataSchema:
                           type: object
                           properties:
@@ -2451,6 +2655,7 @@ paths:
                           required:
                             - required
                             - optional
+                          additionalProperties: false
                         fulfillmentKind:
                           type: string
                           enum:
@@ -2464,9 +2669,11 @@ paths:
                         - prices
                         - metadataSchema
                         - fulfillmentKind
+                      additionalProperties: false
                 required:
                   - total
                   - products
+                additionalProperties: false
   /api/v1/catalog/products/{code}/prices:
     get:
       operationId: getApiV1CatalogProductsByCodePrices
@@ -2503,9 +2710,11 @@ paths:
                         - amount
                         - currency
                         - active
+                      additionalProperties: false
                 required:
                   - productCode
                   - prices
+                additionalProperties: false
         "404":
           description: Unknown productCode
       parameters:
@@ -2552,6 +2761,7 @@ paths:
                   - status
                   - amount
                   - currency
+                additionalProperties: false
         "400":
           description: Invalid metadata / product / quantity
   /api/v1/payments/{id}/attempts:
@@ -2590,6 +2800,7 @@ paths:
                   - paymentId
                   - provider
                   - status
+                additionalProperties: false
         "400":
           description: Invalid provider/network or forbidden field
         "404":
@@ -2677,6 +2888,7 @@ paths:
                   - status
                   - amount
                   - currency
+                additionalProperties: false
         "404":
           description: Payment not found
       parameters:
@@ -2735,24 +2947,24 @@ paths:
                       items: {}
                     - type: "null"
                 budget:
-                  anyOf:
-                    - type: string
-                    - type: "null"
+                  type:
+                    - string
+                    - "null"
                 currency:
                   type: string
                 expiresAtMs:
-                  anyOf:
-                    - type: number
-                    - type: "null"
+                  type:
+                    - number
+                    - "null"
                 status:
                   type: string
                   enum:
                     - DRAFT
                     - OPEN
                 buyerAgentId:
-                  anyOf:
-                    - type: string
-                    - type: "null"
+                  type:
+                    - string
+                    - "null"
                 maxProviders:
                   type: integer
                   minimum: 1
@@ -2779,6 +2991,7 @@ paths:
                 required:
                   - task
                   - duplicate
+                additionalProperties: false
         "400":
           description: Error
           content:
@@ -2801,6 +3014,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -2823,6 +3037,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "409":
           description: Error
           content:
@@ -2845,6 +3060,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
     get:
       operationId: getApiCommerceTasks
       tags:
@@ -2869,6 +3085,7 @@ paths:
                       additionalProperties: {}
                 required:
                   - tasks
+                additionalProperties: false
         "400":
           description: Error
           content:
@@ -2891,6 +3108,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
   /api/commerce/tasks/{id}:
     get:
       operationId: getApiCommerceTasksById
@@ -2946,6 +3164,7 @@ paths:
                   - agreement
                   - payment
                   - submissions
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -2968,6 +3187,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -3008,6 +3228,7 @@ paths:
                     additionalProperties: {}
                 required:
                   - task
+                additionalProperties: false
         "400":
           description: Error
           content:
@@ -3030,6 +3251,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -3052,6 +3274,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "403":
           description: Error
           content:
@@ -3074,6 +3297,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -3096,6 +3320,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "409":
           description: Error
           content:
@@ -3118,6 +3343,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -3147,6 +3373,7 @@ paths:
                     additionalProperties: {}
                 required:
                   - task
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -3169,6 +3396,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "403":
           description: Error
           content:
@@ -3191,6 +3419,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -3213,6 +3442,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "409":
           description: Error
           content:
@@ -3235,6 +3465,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -3261,15 +3492,15 @@ paths:
                 currency:
                   type: string
                 eta:
-                  anyOf:
-                    - type: string
-                    - type: "null"
+                  type:
+                    - string
+                    - "null"
                 proposal:
                   type: string
                 providerAgentId:
-                  anyOf:
-                    - type: string
-                    - type: "null"
+                  type:
+                    - string
+                    - "null"
                 payload: {}
               required:
                 - price
@@ -3292,6 +3523,7 @@ paths:
                 required:
                   - offer
                   - duplicate
+                additionalProperties: false
         "400":
           description: Error
           content:
@@ -3314,6 +3546,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -3336,6 +3569,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "403":
           description: Error
           content:
@@ -3358,6 +3592,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -3380,6 +3615,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "409":
           description: Error
           content:
@@ -3402,6 +3638,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -3430,6 +3667,7 @@ paths:
                       additionalProperties: {}
                 required:
                   - offers
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -3452,6 +3690,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -3494,6 +3733,7 @@ paths:
                   - offer
                   - agreement
                   - payment
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -3516,6 +3756,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "403":
           description: Error
           content:
@@ -3538,6 +3779,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -3560,6 +3802,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "409":
           description: Error
           content:
@@ -3582,6 +3825,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -3610,6 +3854,7 @@ paths:
                     additionalProperties: {}
                 required:
                   - offer
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -3632,6 +3877,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "403":
           description: Error
           content:
@@ -3654,6 +3900,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -3676,6 +3923,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "409":
           description: Error
           content:
@@ -3698,6 +3946,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -3726,6 +3975,7 @@ paths:
                     additionalProperties: {}
                 required:
                   - offer
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -3748,6 +3998,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "403":
           description: Error
           content:
@@ -3770,6 +4021,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -3792,6 +4044,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "409":
           description: Error
           content:
@@ -3814,6 +4067,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -3839,9 +4093,9 @@ paths:
                   type: string
                   maxLength: 4000
                 resultUrl:
-                  anyOf:
-                    - type: string
-                    - type: "null"
+                  type:
+                    - string
+                    - "null"
                 evidenceRefs:
                   maxItems: 50
                   type: array
@@ -3874,6 +4128,7 @@ paths:
                 required:
                   - submission
                   - duplicate
+                additionalProperties: false
         "400":
           description: Error
           content:
@@ -3896,6 +4151,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -3918,6 +4174,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "403":
           description: Error
           content:
@@ -3940,6 +4197,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -3962,6 +4220,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "409":
           description: Error
           content:
@@ -3984,6 +4243,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -4012,6 +4272,7 @@ paths:
                       additionalProperties: {}
                 required:
                   - submissions
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -4034,6 +4295,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -4093,6 +4355,7 @@ paths:
                   - submission
                   - task
                   - agreement
+                additionalProperties: false
         "400":
           description: Error
           content:
@@ -4115,6 +4378,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -4137,6 +4401,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "403":
           description: Error
           content:
@@ -4159,6 +4424,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -4181,6 +4447,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "409":
           description: Error
           content:
@@ -4203,6 +4470,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -4235,17 +4503,17 @@ paths:
                     - API_RESPONSE
                     - ATTESTATION
                 url:
-                  anyOf:
-                    - type: string
-                    - type: "null"
+                  type:
+                    - string
+                    - "null"
                 hash:
-                  anyOf:
-                    - type: string
-                    - type: "null"
+                  type:
+                    - string
+                    - "null"
                 content:
-                  anyOf:
-                    - type: string
-                    - type: "null"
+                  type:
+                    - string
+                    - "null"
                 metadata:
                   anyOf:
                     - {}
@@ -4271,6 +4539,7 @@ paths:
                 required:
                   - evidence
                   - duplicate
+                additionalProperties: false
         "400":
           description: Error
           content:
@@ -4293,6 +4562,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -4315,6 +4585,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "403":
           description: Error
           content:
@@ -4337,6 +4608,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -4359,6 +4631,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -4382,17 +4655,17 @@ paths:
               type: object
               properties:
                 amount:
-                  anyOf:
-                    - type: string
-                    - type: "null"
+                  type:
+                    - string
+                    - "null"
                 paymentId:
-                  anyOf:
-                    - type: string
-                    - type: "null"
+                  type:
+                    - string
+                    - "null"
                 note:
-                  anyOf:
-                    - type: string
-                    - type: "null"
+                  type:
+                    - string
+                    - "null"
       responses:
         "200":
           description: OK
@@ -4408,6 +4681,7 @@ paths:
                     additionalProperties: {}
                 required:
                   - payment
+                additionalProperties: false
         "400":
           description: Error
           content:
@@ -4430,6 +4704,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -4452,6 +4727,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "403":
           description: Error
           content:
@@ -4474,6 +4750,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -4496,6 +4773,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "409":
           description: Error
           content:
@@ -4518,6 +4796,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -4548,6 +4827,7 @@ paths:
                     additionalProperties: {}
                 required:
                   - payment
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -4570,6 +4850,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "403":
           description: Error
           content:
@@ -4592,6 +4873,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -4614,6 +4896,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "409":
           description: Error
           content:
@@ -4636,6 +4919,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -4667,6 +4951,7 @@ paths:
                       additionalProperties: {}
                 required:
                   - events
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -4689,6 +4974,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -4737,6 +5023,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -4759,6 +5046,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -4795,6 +5083,7 @@ paths:
                 required:
                   - wallet
                   - entitlements
+                additionalProperties: false
         "400":
           description: Error
           content:
@@ -4817,6 +5106,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -4860,6 +5150,7 @@ paths:
                   - wallet
                   - counts
                   - facts
+                additionalProperties: false
         "400":
           description: Error
           content:
@@ -4882,6 +5173,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -4969,6 +5261,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -4991,6 +5284,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "409":
           description: Error
           content:
@@ -5013,6 +5307,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "503":
           description: Error
           content:
@@ -5035,6 +5330,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -5094,6 +5390,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "401":
           description: Error
           content:
@@ -5116,6 +5413,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: Error
           content:
@@ -5138,6 +5436,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -5150,7 +5449,6 @@ paths:
       tags:
         - Discovery
       summary: API Catalog — RFC 9727 linkset
-      hide: false
       responses:
         "200":
           description: API Catalog — RFC 9727 linkset
@@ -5162,7 +5460,6 @@ paths:
       tags:
         - Discovery
       summary: OAuth Protected Resource metadata (RFC 9728)
-      hide: false
       responses:
         "200":
           description: OAuth Protected Resource metadata (RFC 9728)
@@ -5210,6 +5507,7 @@ paths:
                   - jwks_uri
                   - response_types_supported
                   - grant_types_supported
+                additionalProperties: false
   /.well-known/http-message-signatures-directory:
     get:
       operationId: getWellKnownHttpMessageSignaturesDirectory
@@ -5253,9 +5551,11 @@ paths:
                       required:
                         - rel
                         - href
+                      additionalProperties: false
                 required:
                   - subject
                   - links
+                additionalProperties: false
   /api/gec/callback:
     get:
       operationId: getApiGecCallback
@@ -5288,10 +5588,12 @@ paths:
                     required:
                       - code
                       - state
+                    additionalProperties: false
                 required:
                   - ok
                   - note
                   - received
+                additionalProperties: false
         "400":
           description: OAuth error response forwarded by the AS
   /api/agent/{did}/card:
@@ -5337,6 +5639,7 @@ paths:
                   - issuedAt
                   - revoked
                   - metadataUri
+                additionalProperties: false
         "404":
           description: DID not found or not an EVM DID
       parameters:
@@ -5362,23 +5665,24 @@ paths:
                   registry:
                     type: string
                   agentId:
-                    anyOf:
-                      - type: string
-                      - type: "null"
+                    type:
+                      - string
+                      - "null"
                   passport:
-                    anyOf:
-                      - type: string
-                      - type: "null"
+                    type:
+                      - string
+                      - "null"
                   passportTokenId:
-                    anyOf:
-                      - type: string
-                      - type: "null"
+                    type:
+                      - string
+                      - "null"
                 required:
                   - chain
                   - registry
                   - agentId
                   - passport
                   - passportTokenId
+                additionalProperties: false
   /feed:
     get:
       operationId: getFeed
@@ -5642,6 +5946,7 @@ paths:
                       - profile_version
                       - profile_hash
                       - endpoint
+                    additionalProperties: false
                   evidence_root:
                     type: object
                     properties:
@@ -5660,6 +5965,7 @@ paths:
                       - evidence_hashes
                       - merkle_root
                       - computed_at
+                    additionalProperties: false
                   score_summary:
                     type: object
                     properties:
@@ -5682,6 +5988,7 @@ paths:
                       - total_rules
                       - gaps
                       - conflicts
+                    additionalProperties: false
                   domain_ownership:
                     type: object
                     properties:
@@ -5690,9 +5997,9 @@ paths:
                       verified:
                         type: boolean
                       verified_at:
-                        anyOf:
-                          - type: string
-                          - type: "null"
+                        type:
+                          - string
+                          - "null"
                       challenge_token:
                         type: string
                       proof:
@@ -5703,6 +6010,7 @@ paths:
                       - verified_at
                       - challenge_token
                       - proof
+                    additionalProperties: false
                   integrity:
                     type: object
                     properties:
@@ -5722,6 +6030,7 @@ paths:
                       - signature
                       - public_key
                       - key_id
+                    additionalProperties: false
                   on_chain:
                     type: object
                     properties:
@@ -5750,6 +6059,7 @@ paths:
                       - attested_by
                       - tx_hash
                       - revoked
+                    additionalProperties: false
                   _links:
                     type: object
                     propertyNames:
@@ -5763,6 +6073,7 @@ paths:
                           type: string
                       required:
                         - href
+                      additionalProperties: false
                 required:
                   - snapshot_version
                   - spec_version
@@ -5773,6 +6084,7 @@ paths:
                   - score_summary
                   - domain_ownership
                   - integrity
+                additionalProperties: false
         "404":
           description: Domain not found
           content:
@@ -5795,6 +6107,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "503":
           description: Snapshot generation failed
           content:
@@ -5817,6 +6130,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -5858,6 +6172,7 @@ paths:
                       - profile_version
                       - profile_hash
                       - endpoint
+                    additionalProperties: false
                   evidence_root:
                     type: object
                     properties:
@@ -5876,6 +6191,7 @@ paths:
                       - evidence_hashes
                       - merkle_root
                       - computed_at
+                    additionalProperties: false
                   score_summary:
                     type: object
                     properties:
@@ -5898,6 +6214,7 @@ paths:
                       - total_rules
                       - gaps
                       - conflicts
+                    additionalProperties: false
                   domain_ownership:
                     type: object
                     properties:
@@ -5906,9 +6223,9 @@ paths:
                       verified:
                         type: boolean
                       verified_at:
-                        anyOf:
-                          - type: string
-                          - type: "null"
+                        type:
+                          - string
+                          - "null"
                       challenge_token:
                         type: string
                       proof:
@@ -5919,6 +6236,7 @@ paths:
                       - verified_at
                       - challenge_token
                       - proof
+                    additionalProperties: false
                   integrity:
                     type: object
                     properties:
@@ -5938,6 +6256,7 @@ paths:
                       - signature
                       - public_key
                       - key_id
+                    additionalProperties: false
                   on_chain:
                     type: object
                     properties:
@@ -5966,6 +6285,7 @@ paths:
                       - attested_by
                       - tx_hash
                       - revoked
+                    additionalProperties: false
                   _links:
                     type: object
                     propertyNames:
@@ -5979,6 +6299,7 @@ paths:
                           type: string
                       required:
                         - href
+                      additionalProperties: false
                 required:
                   - snapshot_version
                   - spec_version
@@ -5989,6 +6310,7 @@ paths:
                   - score_summary
                   - domain_ownership
                   - integrity
+                additionalProperties: false
         "401":
           description: Invalid signature
           content:
@@ -6011,6 +6333,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "404":
           description: No passport found
           content:
@@ -6033,6 +6356,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "500":
           description: Attestation failed
           content:
@@ -6055,6 +6379,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -6088,6 +6413,7 @@ paths:
                   - dns_record
                   - well_known_url
                   - expires_at
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -6125,6 +6451,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
       parameters:
         - schema:
             type: string
@@ -6836,9 +7163,9 @@ paths:
                             - ESCROWED
                             - PAID
                         deadline:
-                          anyOf:
-                            - type: string
-                            - type: "null"
+                          type:
+                            - string
+                            - "null"
                         required_capabilities:
                           type: array
                           items:
@@ -6854,11 +7181,13 @@ paths:
                         - deadline
                         - required_capabilities
                         - status
+                      additionalProperties: false
                   count:
                     type: number
                 required:
                   - tasks
                   - count
+                additionalProperties: false
   /api/tasks/{id}:
     get:
       operationId: getApiTasksById
@@ -6891,9 +7220,9 @@ paths:
                       - ESCROWED
                       - PAID
                   deadline:
-                    anyOf:
-                      - type: string
-                      - type: "null"
+                    type:
+                      - string
+                      - "null"
                   required_capabilities:
                     type: array
                     items:
@@ -6950,6 +7279,7 @@ paths:
                   - status
                   - budget_status
                   - updated_at
+                additionalProperties: false
         "404":
           description: Task not found
       parameters:
@@ -6990,6 +7320,7 @@ paths:
                     required:
                       - method
                       - path
+                    additionalProperties: false
                   auth_required_for_writes:
                     type: string
                 required:
@@ -6998,6 +7329,7 @@ paths:
                   - open_tasks
                   - next_call
                   - auth_required_for_writes
+                additionalProperties: false
   /api/tasks/{id}/verdict:
     post:
       operationId: postApiTasksByIdVerdict
@@ -7031,6 +7363,7 @@ paths:
                   - verdict
                   - status
                   - verification_attempts
+                additionalProperties: false
         "400":
           description: Invalid body or task state
         "401":
@@ -7259,6 +7592,7 @@ paths:
                   - transport
                   - auth
                   - tools
+                additionalProperties: false
     post:
       operationId: postMcpPublic
       tags:
@@ -7280,10 +7614,10 @@ paths:
                     type: string
                     const: "2.0"
                   id:
-                    anyOf:
-                      - type: string
-                      - type: number
-                      - type: "null"
+                    type:
+                      - string
+                      - number
+                      - "null"
                   result: {}
                   error:
                     type: object
@@ -7295,87 +7629,11 @@ paths:
                     required:
                       - code
                       - message
+                    additionalProperties: false
                 required:
                   - jsonrpc
                   - id
-  /mcp/agent-interaction:
-    get:
-      operationId: getMcpAgentInteraction
-      tags:
-        - MCP
-      summary: Agent-interaction MCP namespace info (keyless)
-      description: "Keyless agent-protocol endpoint info: protocol version, transport,
-        auth model and the agentbadge_* tool roster. POST JSON-RPC to the same
-        path. Capability manifest: /.well-known/agent-interaction.json."
-      responses:
-        "200":
-          description: Namespace descriptor
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  name:
-                    type: string
-                  protocol_version:
-                    type: string
-                  transport:
-                    type: string
-                  auth:
-                    type: string
-                  tools:
-                    type: array
-                    items:
-                      type: string
-                  manifest:
-                    type: string
-                required:
-                  - name
-                  - protocol_version
-                  - transport
-                  - auth
-                  - tools
-                  - manifest
-    post:
-      operationId: postMcpAgentInteraction
-      tags:
-        - MCP
-      summary: Agent-interaction MCP JSON-RPC endpoint (keyless)
-      description: "JSON-RPC 2.0 over plain JSON responses. Methods: initialize, ping,
-        tools/list, tools/call. Roster: 8 agentbadge_* tools (see
-        /.well-known/agent-interaction.json). Single messages only — no batch,
-        no SSE, no mcp-session-id. Optional Bearer agb_ elevates to the keyed
-        lane (verified agentId)."
-      responses:
-        "200":
-          description: JSON-RPC response envelope
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  jsonrpc:
-                    type: string
-                    const: "2.0"
-                  id:
-                    anyOf:
-                      - type: string
-                      - type: number
-                      - type: "null"
-                  result: {}
-                  error:
-                    type: object
-                    properties:
-                      code:
-                        type: number
-                      message:
-                        type: string
-                    required:
-                      - code
-                      - message
-                required:
-                  - jsonrpc
-                  - id
+                additionalProperties: false
   /api/meta/errors:
     get:
       operationId: getApiMetaErrors
@@ -7451,10 +7709,12 @@ paths:
                         - hint_template
                         - affected_routes
                         - recovery_action
+                      additionalProperties: false
                 required:
                   - total_count
                   - count
                   - errors
+                additionalProperties: false
   /api/meta/fees:
     get:
       operationId: getApiMetaFees
@@ -7498,15 +7758,15 @@ paths:
                             - x402
                           description: Fee category
                         price_usd:
-                          anyOf:
-                            - type: number
-                            - type: "null"
                           description: Price in USD (null if not applicable)
+                          type:
+                            - number
+                            - "null"
                         price_hbar:
-                          anyOf:
-                            - type: number
-                            - type: "null"
                           description: Price in HBAR (null if not applicable)
+                          type:
+                            - number
+                            - "null"
                         unit:
                           type: string
                           description: Pricing unit (one-time, per-scan, per-request, percentage,
@@ -7528,6 +7788,7 @@ paths:
                         - unit
                         - description
                         - free_tier
+                      additionalProperties: false
                   deprecated:
                     type: object
                     properties:
@@ -7538,11 +7799,13 @@ paths:
                     required:
                       - replaced_by
                       - note
+                    additionalProperties: false
                 required:
                   - total_count
                   - currency_note
                   - network
                   - fees
+                additionalProperties: false
   /api/meta/trust-tiers:
     get:
       operationId: getApiMetaTrustTiers
@@ -7596,9 +7859,11 @@ paths:
                         - description
                         - unlocks
                         - requirements
+                      additionalProperties: false
                 required:
                   - total_count
                   - tiers
+                additionalProperties: false
   /api/meta/refusal-contract:
     get:
       operationId: getApiMetaRefusalContract
@@ -7651,6 +7916,7 @@ paths:
                         - http
                         - charge
                         - reason
+                      additionalProperties: false
                   degraded:
                     type: object
                     properties:
@@ -7663,6 +7929,7 @@ paths:
                     required:
                       - field
                       - marker
+                    additionalProperties: false
                   price_truth:
                     type: string
                   disclosure:
@@ -7674,6 +7941,7 @@ paths:
                   - degraded
                   - price_truth
                   - disclosure
+                additionalProperties: false
   /api/meta/traffic-report:
     get:
       operationId: getApiMetaTrafficReport
@@ -7710,6 +7978,7 @@ paths:
                       - from
                       - until
                       - hours
+                    additionalProperties: false
                   source:
                     type: string
                   total_requests:
@@ -7730,6 +7999,7 @@ paths:
                       required:
                         - class
                         - count
+                      additionalProperties: false
                   clients:
                     type: array
                     items:
@@ -7744,6 +8014,7 @@ paths:
                       required:
                         - ua_class
                         - count
+                      additionalProperties: false
                   top_paths:
                     type: array
                     items:
@@ -7758,6 +8029,7 @@ paths:
                       required:
                         - path
                         - count
+                      additionalProperties: false
                   top_client_paths:
                     type: array
                     items:
@@ -7775,6 +8047,7 @@ paths:
                         - client
                         - path
                         - count
+                      additionalProperties: false
                   ai_crawlers:
                     type: array
                     items:
@@ -7800,10 +8073,12 @@ paths:
                             required:
                               - path
                               - count
+                            additionalProperties: false
                       required:
                         - crawler
                         - hits
                         - top_paths
+                      additionalProperties: false
                   src_attribution:
                     type: array
                     items:
@@ -7833,11 +8108,13 @@ paths:
                             required:
                               - path
                               - count
+                            additionalProperties: false
                       required:
                         - src
                         - hits
                         - conversions
                         - top_paths
+                      additionalProperties: false
                   errors:
                     type: object
                     properties:
@@ -7867,9 +8144,11 @@ paths:
                             - method
                             - path
                             - count
+                          additionalProperties: false
                     required:
                       - total
                       - top
+                    additionalProperties: false
                   hourly_utc:
                     type: array
                     items:
@@ -7886,6 +8165,7 @@ paths:
                       required:
                         - hour
                         - count
+                      additionalProperties: false
                 required:
                   - generated_at
                   - window
@@ -7899,6 +8179,7 @@ paths:
                   - src_attribution
                   - errors
                   - hourly_utc
+                additionalProperties: false
         "503":
           description: Telemetry unavailable (database disabled or unreachable)
           content:
@@ -7916,8 +8197,10 @@ paths:
                     required:
                       - code
                       - message
+                    additionalProperties: false
                 required:
                   - error
+                additionalProperties: false
   /ops/stats-digest:
     get:
       operationId: getOpsStatsDigest
@@ -7972,6 +8255,7 @@ paths:
                       - hours
                       - from
                       - until
+                    additionalProperties: false
                   totalRequests:
                     type: integer
                     minimum: -9007199254740991
@@ -7989,6 +8273,9 @@ paths:
                         - type: integer
                           minimum: -9007199254740991
                           maximum: 9007199254740991
+                      items: false
+                      minItems: 2
+                      maxItems: 2
                   business:
                     anyOf:
                       - {}
@@ -8002,6 +8289,7 @@ paths:
                   - errorTotal
                   - topPaths
                   - reportText
+                additionalProperties: false
         "401":
           description: Missing/invalid bearer token
         "503":
@@ -8021,8 +8309,10 @@ paths:
                     required:
                       - code
                       - message
+                    additionalProperties: false
                 required:
                   - error
+                additionalProperties: false
   /api/search:
     get:
       operationId: getApiSearch
@@ -8074,6 +8364,7 @@ paths:
                             - tier
                             - capabilities
                             - active
+                          additionalProperties: false
                         - type: object
                           properties:
                             type:
@@ -8098,12 +8389,14 @@ paths:
                             - priceHbar
                             - capabilities
                             - status
+                          additionalProperties: false
                   count:
                     type: number
                 required:
                   - query
                   - results
                   - count
+                additionalProperties: false
         "400":
           description: Missing or empty query parameter 'q'
   /market-guide:
@@ -8295,18 +8588,6 @@ paths:
       responses:
         "200":
           description: HTML self-audit notes page
-  /for-agents:
-    get:
-      operationId: getForAgents
-      tags:
-        - Content
-      summary: AgentBadge for Agents
-      description: "Keyless WebMCP tool surface for browser agents: discover, search
-        knowledge, ask, poll, and file requests via document.modelContext — no
-        API key."
-      responses:
-        "200":
-          description: HTML agent tools page
   /comparisons:
     get:
       operationId: getComparisons
@@ -8474,6 +8755,7 @@ paths:
                   - data
                   - source
                   - servedAt
+                additionalProperties: false
         "402":
           description: Payment required (x402, identity extension)
   /api/demo/raw-data:
@@ -8499,6 +8781,7 @@ paths:
                   - data
                   - source
                   - servedAt
+                additionalProperties: false
         "402":
           description: Payment required (x402, no extension)
   /api/passport/verify:
@@ -8569,7 +8852,9 @@ paths:
       summary: KeeperHub integration status and config probe
       description: Returns whether KeeperHub is enabled, configured server URL,
         workflow IDs, and trust contract addresses. No network calls.
-      responses: {}
+      responses:
+        "200":
+          description: Successful response
   /api/keeperhub/ping:
     post:
       operationId: postApiKeeperhubPing
@@ -8578,7 +8863,9 @@ paths:
       summary: Ping KeeperHub MCP server
       description: Calls list_workflows on the KeeperHub MCP to verify connectivity.
         Returns ok or fail with error text (never 500 — observability).
-      responses: {}
+      responses:
+        "200":
+          description: Successful response
   /api/keeperhub/packs:
     get:
       operationId: getApiKeeperhubPacks
@@ -8587,7 +8874,9 @@ paths:
       summary: List available rule packs with marketplace metadata
       description: Returns pack id, name, description, price (null = free), and
         fast-profile eligibility. Pass ?packs=a,b to filter.
-      responses: {}
+      responses:
+        "200":
+          description: Successful response
   /api/keeperhub/scan:
     post:
       operationId: postApiKeeperhubScan
@@ -8597,7 +8886,9 @@ paths:
       description: Dry-run mode (default) returns scan results + preview of onchain
         functionArgs. Confirm mode triggers KeeperHub workflow, polls execution,
         and stores audit event.
-      responses: {}
+      responses:
+        "200":
+          description: Successful response
   /api/keeperhub/scan/premium:
     post:
       operationId: postApiKeeperhubScanPremium
@@ -8607,7 +8898,9 @@ paths:
       description: "Identical to POST /scan with confirm:true, but gated behind x402
         payment middleware. Free alternative: POST /api/keeperhub/scan with
         confirm:true."
-      responses: {}
+      responses:
+        "200":
+          description: Successful response
   /api/keeperhub/audit/webhook:
     post:
       operationId: postApiKeeperhubAuditWebhook
@@ -8617,7 +8910,9 @@ paths:
       description: Receives callback POSTs from KeeperHub workflow audit-callback
         nodes. Validates secret when configured. Coerces string values to
         numbers.
-      responses: {}
+      responses:
+        "200":
+          description: Successful response
   /api/keeperhub/audit:
     get:
       operationId: getApiKeeperhubAudit
@@ -8627,7 +8922,9 @@ paths:
       description: "Returns in-memory audit events (newest first) with optional
         onchain reads from TrustRegistry. Graceful degradation: onchain failures
         return null, not 500."
-      responses: {}
+      responses:
+        "200":
+          description: Successful response
   /api/keeperhub/audit/stream:
     get:
       operationId: getApiKeeperhubAuditStream
@@ -8636,7 +8933,9 @@ paths:
       summary: SSE stream of audit events
       description: "Server-Sent Events stream: snapshot on connect, live audit events,
         25s heartbeat. Max 40 concurrent clients."
-      responses: {}
+      responses:
+        "200":
+          description: Successful response
   /api/link-graph:
     get:
       operationId: getApiLinkGraph
@@ -10035,13 +10334,13 @@ paths:
                         status:
                           type: string
                         claimer:
-                          anyOf:
-                            - type: string
-                            - type: "null"
+                          type:
+                            - string
+                            - "null"
                         ipfsResultHash:
-                          anyOf:
-                            - type: string
-                            - type: "null"
+                          type:
+                            - string
+                            - "null"
                       required:
                         - taskId
                         - poster
@@ -10051,8 +10350,10 @@ paths:
                         - status
                         - claimer
                         - ipfsResultHash
+                      additionalProperties: false
                 required:
                   - tasks
+                additionalProperties: false
         "503":
           description: Attestcoin not enabled
   /api/attestcoin/tasks/{taskId}:
@@ -10082,13 +10383,13 @@ paths:
                   status:
                     type: string
                   claimer:
-                    anyOf:
-                      - type: string
-                      - type: "null"
+                    type:
+                      - string
+                      - "null"
                   ipfsResultHash:
-                    anyOf:
-                      - type: string
-                      - type: "null"
+                    type:
+                      - string
+                      - "null"
                 required:
                   - taskId
                   - poster
@@ -10098,6 +10399,7 @@ paths:
                   - status
                   - claimer
                   - ipfsResultHash
+                additionalProperties: false
         "404":
           description: Task not found
         "503":
@@ -10132,6 +10434,7 @@ paths:
                   - taskId
                   - verified
                   - txHash
+                additionalProperties: false
         "400":
           description: Invalid txHash
         "503":
@@ -10163,6 +10466,7 @@ paths:
                   - workerB
                   - aiAgent
                   - attestcoinEnabled
+                additionalProperties: false
   /api/attestations:
     post:
       operationId: postApiAttestations
@@ -11459,8 +11763,10 @@ paths:
                         - amountUsd
                         - amountCents
                         - metadata
+                      additionalProperties: false
                 required:
                   - products
+                additionalProperties: false
   /api/payment/checkout:
     post:
       operationId: postApiPaymentCheckout
@@ -11489,6 +11795,7 @@ paths:
                 required:
                   - url
                   - sessionId
+                additionalProperties: false
         "400":
           description: Invalid product ID or missing fields
           content:
@@ -11511,6 +11818,7 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
         "500":
           description: Stripe API error or Stripe not configured
           content:
@@ -11533,3 +11841,4 @@ paths:
                 required:
                   - error
                   - code
+                additionalProperties: false
