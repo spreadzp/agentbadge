@@ -329,12 +329,13 @@ describe("AC-3 evidence retro-binding", () => {
     expect(ev.body.evidence).toHaveLength(1);
   });
 
-  it("bound rows are never re-pointed by a second pin", async () => {
+  it("a second execution cannot pin a PR bound to another (S8/M8)", async () => {
     const { exec } = await seedRunningExec();
     await hook(prEvent("feature-x", SHA1), "pull_request", "d1");
     await submit(exec.id, SHA1);
-    // a second task's execution pins the same PR — the evidence row
-    // stays bound to the first execution (binding is a fact)
+    // A second task's execution pinning the same PR would inherit its
+    // bound evidence (reviewer factor, CI lineage) — the pin is a
+    // cross-exec claim, rejected before any snapshot exists.
     const t2 = await req("POST", "/admin/process-demo/tasks", {
       projectId: "demo-1",
       title: "t2",
@@ -349,7 +350,8 @@ describe("AC-3 evidence retro-binding", () => {
       to: "RUNNING",
     });
     const r2 = await submit(exec2.id, SHA1);
-    expect(r2.status).toBe(200);
+    expect(r2.status).toBe(409);
+    expect(r2.body.code).toBe("SUBMISSION_FOREIGN_PR");
     const row = (await db.processDemo.evidence.getByDedupeKey(
       `gh:${REPO_ID}:pr:7:opened:${SHA1}`,
     ))!;

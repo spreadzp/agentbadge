@@ -239,7 +239,9 @@ beforeEach(async () => {
   registrations = createMemoryAgentRegistrationStore();
   const opStore = createMemoryOperatorStore();
   opKey = (await seedOperator(opStore, "PD Ops")).key;
-  escrow = new FakeEscrowAdapter();
+  escrow = new FakeEscrowAdapter("fake-escrow", undefined, () =>
+    Math.floor(NOW / 1000),
+  );
   verifier = new FakeVerifierAdapter();
   app = new Hono();
   app.route(
@@ -465,7 +467,15 @@ describe("AC-4 verifier unpaid + AC-5/6 chain truth", () => {
 
   it("reclaim frees a held deposit; post-approve reclaim → 409", async () => {
     const { task } = await toVerdictPoint();
-    // Held + unapproved → contract lifecycle reclaim works.
+    const coderJob = obligationJobRef(task.id, "coder");
+    // S8: pre-timeout reclaim surfaces the contract rule honestly.
+    const early = await req("POST", `/admin/process-demo/tasks/${task.id}/reclaim`, {
+      role: "coder",
+    });
+    expect(early.status).toBe(409);
+    expect(early.body.code).toBe("RECLAIM_NOT_TIMED_OUT");
+    // Timeout elapsed → held + unapproved → contract lifecycle reclaim works.
+    escrow.holds.set(coderJob, { ...escrow.holds.get(coderJob)!, timeoutAt: 0 });
     const rc = await req("POST", `/admin/process-demo/tasks/${task.id}/reclaim`, {
       role: "coder",
     });

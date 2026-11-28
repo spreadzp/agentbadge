@@ -349,7 +349,7 @@ describe("AC-3 normalized evidence + binding", () => {
     expect(JSON.stringify(row.payload)).not.toContain("reveal env");
   });
 
-  it("actor mismatch → bound but actorMatch=false", async () => {
+  it("actor mismatch on a pd/<exec> branch claim → recorded UNBOUND (S8/H4)", async () => {
     await allowlist();
     const { exec } = await seedExec();
     await signed(
@@ -358,8 +358,19 @@ describe("AC-3 normalized evidence + binding", () => {
       delivery(),
     );
     const ev = await req("GET", `/admin/process-demo/executions/${exec.id}/evidence`);
-    expect(ev.body.evidence[0].executionId).toBe(exec.id);
-    expect(ev.body.evidence[0].actorMatch).toBe(false);
+    expect(ev.body.evidence).toHaveLength(0);
+    const row = await db.processDemo.evidence.getByDedupeKey(
+      `gh:${REPO_ID}:pr:7:opened:${SHA1}`,
+    );
+    // The marker is a claim only the bound identity can make — a
+    // foreign actor's `pd/<exec>` branch never binds (cross-exec
+    // injection closed); the row still lands for forensics.
+    expect(row?.executionId).toBeNull();
+    expect(row?.actorMatch).toBeNull();
+    // the claim itself stays visible for forensics
+    expect((row?.payload as { headRef?: string })?.headRef).toBe(
+      executionBranch(exec.id),
+    );
   });
 
   it("push commits → COMMIT_CREATED each; check_run → CI_*; review → REVIEW_SUBMITTED", async () => {
