@@ -11,9 +11,9 @@
  *   silent hang, never a collapsed FAILED). Provider-claimed status
  *   is refreshed via poll; unreachable provider = transient, the
  *   execution is skipped, never penalized for provider downtime.
- * - `reworkExecution`: REVIEW (post-CHANGES_REQUESTED) → new provider
- *   session + REVIEW→RUNNING — same execution, new iteration, new
- *   expected snapshot; never a new hop and never a new payout.
+ * - `reworkExecution` lives in rework.ts (SLICE-260-5 split) — REVIEW
+ *   (post-CHANGES_REQUESTED) → new session + REVIEW→RUNNING, bounded
+ *   by the estimate's includedReworkIterations.
  */
 
 import { randomUUID } from "node:crypto";
@@ -29,7 +29,6 @@ import {
   ALLOWED_AGENT_ACTIONS,
   type LaunchExecutionInput,
   type ProviderAdapter,
-  type ReworkExecutionInput,
   type TaskSpec,
 } from "./orchestrate-contracts";
 import {
@@ -73,7 +72,7 @@ async function resolveRepository(
   };
 }
 
-async function buildTaskSpec(
+export async function buildTaskSpec(
   exec: ProcessDemoExecutionRow,
   deps: ProcessDemoDeps,
   input: LaunchExecutionInput,
@@ -96,7 +95,7 @@ async function buildTaskSpec(
   };
 }
 
-function adapterOf(
+export function adapterOf(
   exec: ProcessDemoExecutionRow,
   deps: ProcessDemoDeps,
 ): ProviderAdapter {
@@ -133,6 +132,17 @@ export async function launchExecution(
     throw conflict(
       `execution ${executionId} is ${exec.state} — launch is from ASSIGNED`,
       "LAUNCH_STATE",
+    );
+  }
+  // D-260-15: the money estimate is fixed BEFORE start — a launch
+  // without one is a precondition violation, not a silent gap.
+  const estimate = await deps.stores.taskEstimates.latestByTask(
+    exec.taskId,
+  );
+  if (!estimate) {
+    throw conflict(
+      `task ${exec.taskId} has no TaskEstimate — set one before launch (D-260-15)`,
+      "ESTIMATE_REQUIRED",
     );
   }
   const adapter = adapterOf(exec, deps);
@@ -190,76 +200,6 @@ export async function launchExecution(
       deps,
       operator,
       `launched via ${exec.provider} session ${started.sessionRef}`,
-    );
-  } catch (err) {
-    await adapter.cancel(started.sessionRef).catch(() => undefined);
-    throw err;
-  }
-  return { execution: row, session };
-}
-
-// ─── Rework (CHANGES_REQUESTED → new iteration, same execution) ──
-
-export interface ReworkResult {
-  execution: ProcessDemoExecutionRow;
-  session: ProcessDemoSessionRow;
-}
-
-export async function reworkExecution(
-  executionId: string,
-  input: ReworkExecutionInput,
-  deps: ProcessDemoDeps,
-  operator: string,
-): Promise<ReworkResult> {
-  const exec = await deps.stores.executions.getById(executionId);
-  if (!exec) throw notFound("execution");
-  if (exec.state !== "REVIEW") {
-    throw conflict(
-      `execution ${executionId} is ${exec.state} — rework is from REVIEW after CHANGES_REQUESTED`,
-      "REWORK_STATE",
-    );
-  }
-  const adapter = adapterOf(exec, deps);
-  const priorSnapshots = await deps.stores.snapshots.listByExecution(
-    executionId,
-  );
-  const prior = priorSnapshots.at(-1);
-  const spec = await buildTaskSpec(exec, deps, {}, {
-    iteration: priorSnapshots.length + 1,
-    ...(prior
-      ? { priorPrNumber: prior.prNumber, priorHeadSha: prior.headSha }
-      : {}),
-  });
-
-  // Provider must accept the rework BEFORE the state moves — a
-  // failed start leaves the execution in REVIEW (operator retries).
-  const started = await adapter.start(spec);
-
-  const iteration =
-    (await deps.stores.sessions.listByExecution(executionId)).length + 1;
-  const session = await deps.stores.sessions.create({
-    id: randomUUID(),
-    executionId,
-    iteration,
-    provider: exec.provider,
-    sessionRef: started.sessionRef,
-    status: started.status,
-    spec: spec as unknown as JsonValue,
-    startedAtMs: nowOf(deps),
-    payload: { reworkOf: prior?.id ?? null } as JsonValue,
-  });
-  if (!session) {
-    await adapter.cancel(started.sessionRef).catch(() => undefined);
-    throw conflict("session create raced a dedupe key");
-  }
-  let row: ProcessDemoExecutionRow;
-  try {
-    row = await transitionExecution(
-      executionId,
-      "RUNNING",
-      deps,
-      operator,
-      `rework assignment: ${input.reason}`,
     );
   } catch (err) {
     await adapter.cancel(started.sessionRef).catch(() => undefined);

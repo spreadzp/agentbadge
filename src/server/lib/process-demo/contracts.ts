@@ -160,9 +160,8 @@ export const PRE_START_STATES: ReadonlySet<ExecutionState> = new Set([
  *               CANCELLED | HOLD
  *   SUBMITTED → REVIEW | HOLD | CANCELLED
  *   REVIEW    → ACCEPTED | REJECTED | REVIEW_INCOMPLETE | CI_STALLED |
- *               VERIFIER_UNAVAILABLE | HOLD | CANCELLED | RUNNING
- *               (rework after CHANGES_REQUESTED — S3; new iteration,
- *               never a new payout)
+ *               VERIFIER_UNAVAILABLE | HOLD | CANCELLED | RUNNING |
+ *               HOLD_FOR_OPERATOR (rework budget exhausted — S5)
  *   HOLD      → RUNNING | REVIEW | CANCELLED   (resume to a work state)
  *   HOLD_FOR_OPERATOR → HOLD | CANCELLED       (operator resolves; S5)
  *   terminals → (none)
@@ -188,6 +187,7 @@ export const EXECUTION_TRANSITIONS: Readonly<
     "HOLD",
     "CANCELLED",
     "RUNNING",
+    "HOLD_FOR_OPERATOR",
   ],
   ACCEPTED: [],
   HOLD: ["RUNNING", "REVIEW", "CANCELLED"],

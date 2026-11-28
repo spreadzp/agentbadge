@@ -185,6 +185,12 @@ async function toVerdictPoint(reviewState = "approved") {
     spec: { repositoryId: REPO_ID, instructions: { goal: "g" } },
   });
   const task = t.body.task;
+  // S5: money estimate is required before any launch (D-260-15).
+  await req("POST", `/admin/process-demo/tasks/${task.id}/estimate`, {
+    total: "35",
+    roleBudgets: { coder: "25", reviewer: "10" },
+    includedReworkIterations: 3,
+  });
   const a = async (agentId: string, role: string) =>
     (
       await req("POST", "/admin/process-demo/assignments", {

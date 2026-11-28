@@ -34,6 +34,7 @@ import {
   recordReceipt,
   refreshObligation,
   requireEscrow,
+  resolveFundingPlan,
 } from "./settlement-chain";
 import {
   badInput,
@@ -64,7 +65,11 @@ export async function fundTask(
   if (!task) throw notFound("task");
   const execs = await deps.stores.executions.listByTask(taskId);
 
-  for (const req of input.obligations) {
+  // Default the funding plan from the operative TaskEstimate
+  // (D-260-15) — explicit obligations override it.
+  const reqs = await resolveFundingPlan(taskId, input.obligations, deps);
+
+  for (const req of reqs) {
     const exec = execs.find((e) => e.role === req.role);
     if (!exec) {
       throw badInput(

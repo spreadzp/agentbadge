@@ -27,8 +27,8 @@ import {
 import {
   detectSubmission,
   launchExecution,
-  reworkExecution,
 } from "../../lib/process-demo/orchestrate";
+import { reworkExecution } from "../../lib/process-demo/rework";
 import { sweepExecutions } from "../../lib/process-demo/sweep";
 import { BASE, rowSchema, TAG, type RouteCtx } from "./ctx";
 

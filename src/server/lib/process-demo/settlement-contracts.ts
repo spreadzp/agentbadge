@@ -260,8 +260,10 @@ export interface VerdictSigner {
 // ─── API input schemas ────────────────────────────────────────────
 
 export const fundTaskInputSchema = z.object({
-  /** Per-role funding — absent entries default from task spec
-   *  `roleBudgets`. Verifier is never payable (D-260-12). */
+  /** Per-role funding. Absent → defaults from the latest TaskEstimate
+   *  `roleBudgets` (D-260-15 — the estimate seeds the funding plan);
+   *  no estimate → ESTIMATE_REQUIRED. Verifier is never payable
+   *  (D-260-12). */
   obligations: z
     .array(
       z.object({
@@ -272,7 +274,8 @@ export const fundTaskInputSchema = z.object({
       }),
     )
     .min(1)
-    .max(4),
+    .max(4)
+    .optional(),
   currency: z.string().min(1).max(8).default("USDC"),
 });
 export type FundTaskInput = z.infer<typeof fundTaskInputSchema>;

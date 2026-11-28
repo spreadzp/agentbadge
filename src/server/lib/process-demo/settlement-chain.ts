@@ -21,6 +21,7 @@ import {
   type ReceiptState,
 } from "./settlement-contracts";
 import {
+  badInput,
   conflict,
   notFound,
   nowOf,
@@ -203,4 +204,49 @@ export async function reclaimObligation(
   );
   await rollupTask(taskId, deps);
   return patched ?? cur!;
+}
+
+// ─── Funding plan (S5 — estimate defaults, D-260-15) ─────────────
+
+export interface FundingReq {
+  role: "coder" | "reviewer";
+  amount: string;
+}
+
+/** The funding plan: explicit obligations win; absent them the
+ *  operative TaskEstimate's roleBudgets seed the plan (D-260-15 —
+ *  the estimate IS the funding intent; ESTIMATE_REQUIRED otherwise). */
+export async function resolveFundingPlan(
+  taskId: string,
+  explicit: FundingReq[] | undefined,
+  deps: ProcessDemoDeps,
+): Promise<FundingReq[]> {
+  if (explicit) return explicit;
+  const estimate = await deps.stores.taskEstimates.latestByTask(taskId);
+  if (!estimate) {
+    throw conflict(
+      `task ${taskId} has no TaskEstimate and no explicit obligations — nothing to fund`,
+      "ESTIMATE_REQUIRED",
+    );
+  }
+  const budgets = estimate.roleBudgets as {
+    coder?: string;
+    reviewer?: string;
+  };
+  const reqs = (
+    [
+      ["coder", budgets.coder],
+      ["reviewer", budgets.reviewer],
+    ] as const
+  )
+    .filter((e): e is readonly ["coder" | "reviewer", string] =>
+      Boolean(e[1]),
+    )
+    .map(([role, amount]) => ({ role, amount }));
+  if (reqs.length === 0) {
+    throw badInput(
+      `estimate v${estimate.version} has no payable role budgets`,
+    );
+  }
+  return reqs;
 }
