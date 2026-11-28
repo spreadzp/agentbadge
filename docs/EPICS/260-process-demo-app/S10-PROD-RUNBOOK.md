@@ -21,27 +21,31 @@ The code came from a 30-commit cherry-pick of `epic-260-process-demo` onto
 `deploy-230-prod@2b9f6f3f`, executed in `/tmp/deploy-260-test` (detached HEAD
 `a33363ad` + mirror-sync commits). **That stack is not on any branch** — see §7.
 
-## 2. Operator secrets checklist (blocks the live run)
+## 2. Secrets status — set 2026-11-28
 
-Set via `fly secrets set KEY=…` on `agent-passport-hedera` — or `scripts/set-fly-secrets.sh`.
+**Live on `agent-passport-hedera`:** `PD_GITHUB_WEBHOOK_SECRET` (generated),
+`PD_CI_ALLOWLIST=github-actions[bot]`, `PD_ESCROW_ADDRESS` (`0x497f…f51b69`),
+`PD_ESCROW_CHAIN_ID=5042002`, `PD_ESCROW_RPC_URL=rpc.blockdaemon.testnet.arc.io`,
+`PD_ESCROW_OPERATOR_KEY` (= testnet escrow deployer `0xcdd2…869d`, funded),
+`PD_VERDICT_SIGNER_KEY` (= `ARC_VERDICT_SIGNER_KEY` identity), `PD_DEVIN_TOKEN`,
+`PD_HERMES_TOKEN` (shim shared tokens), `CORS_ALLOWED_ORIGINS` (Vercel demo UI).
+Generated values kept in `.env.prod` (gitignored) — **not** in this repo file.
 
-| Var | Purpose | Notes |
+**Script-side (never fly secrets):** `PD_OPERATOR_KEY` = the prod admin key —
+operatorAuth accepts `X-Admin-Key`/break-glass which carries `read`+`workflow`
+caps, enough for every `/admin/process-demo/*` route (verified live: tasks,
+agents, reconcile → 200). `PD_BASE_URL=https://agentbadge.xyz`.
+
+**Still open before the live run:**
+
+| Item | Owner | Notes |
 |---|---|---|
-| `PD_OPERATOR_KEY` | `opk_…` admin credential for operator routes (`/api/process-demo/*`) | generate fresh |
-| `PD_BASE_URL` | public base URL in agent instructions (`https://agentbadge.xyz`) | non-secret, could be `fly.toml [env]` |
-| `PD_GITHUB_WEBHOOK_SECRET` | HMAC verify on `POST /api/process-demo/webhooks/github` | must match the demo-repo webhook config |
-| `PD_CI_ALLOWLIST` | comma-separated GitHub sender logins trusted for CI evidence (H5) | e.g. `github-actions[bot]`; **unset ⇒ fail-closed, every verdict → HOLD** |
-| `PD_ESCROW_OPERATOR_KEY` | EOA key signing TaskEscrow txs | testnet EOA w/ USDC + gas |
-| `PD_ESCROW_ADDRESS` | TaskEscrow proxy | `0x497f496b838065b368f53ef1918910c498f51b69` (Arc testnet, `deployments/arc-testnet-v2.json`) |
-| `PD_ESCROW_CHAIN_ID` | | `5042002` |
-| `PD_ESCROW_RPC_URL` | Arc testnet RPC | |
-| `PD_VERDICT_SIGNER_KEY` | EIP-712 verdict signer EOA | backs `/api/demo/verified-data` signatures |
-| `PD_VERIFIER_ENDPOINT` + `PD_VERIFIER_TOKEN` | third acceptance factor (external verifier) | unset ⇒ `VERIFIER_UNAVAILABLE` on demand |
-| `PD_HERMES_ENDPOINT` / `PD_DEVIN_ENDPOINT` (+`_TOKEN`) | provider shims — **see §3, these are NOT raw provider URLs** | |
-| `PD_SHOWCASE_TASK_ID` | task pinned to `/api/demo/showcase` | set after showcase task exists |
-| `PD_HERMES_OWNER_KEY` / `PD_DEVIN_OWNER_KEY` | owner EOAs for the two demo agents | optional — onboard script generates throwaways |
-| `DATABASE_URL` / `DIRECT_URL` | already set on prod | verify they point at `agentbadge-pg-vm` |
-| GitHub webhook on the demo repo | `application/json`, secret above, events: `pull_request`, `pull_request_review`, `check_run`, `check_suite`, `status`, `push` | repo admin step |
+| Demo repo + `POST /admin/process-demo/repositories` | operator | choose/create the work repo, then register it |
+| GitHub webhook on that repo | repo admin | `application/json`, secret = `.env.prod` `PD_GITHUB_WEBHOOK_SECRET`, events: `pull_request`, `pull_request_review`, `check_run`, `check_suite`, `status`, `push`, url `https://agentbadge.xyz/api/process-demo/webhooks/github` |
+| `PD_DEVIN_ENDPOINT` / `PD_HERMES_ENDPOINT` | operator | wherever the shim is hosted (§3c) — devin-cli mode needs a host with the `devin` CLI |
+| `PD_VERIFIER_ENDPOINT` + `_TOKEN` | optional | absent ⇒ verifier factor `VERIFIER_UNAVAILABLE` → HOLD (honest) |
+| `PD_SHOWCASE_TASK_ID` | after onboard | pin the showcase task |
+| testnet USDC amount | operator | budget per task (O4 suggests ~100) |
 
 ## 3. Provider endpoints — the real contract and the gap
 

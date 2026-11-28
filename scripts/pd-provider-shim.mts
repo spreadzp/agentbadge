@@ -8,12 +8,17 @@
  * `PD_<NAME>_ENDPOINT`/`PD_<NAME>_TOKEN` at this shim.
  *
  * Modes:
- *   --mode devin   translate sessions to the real Devin v1 API
- *                  (api.devin.ai; env DEVIN_API_KEY, optional
- *                  DEVIN_BASE_URL override, DEVIN_ORG_ID+DEVIN_V3_TOKEN
- *                  for archive-on-cancel)
- *   --mode manual  operator runs the task in a terminal; session state
- *                  lives in a JSON file, advanced via --status commands
+ *   --mode devin     translate sessions to the real Devin v1 REST API
+ *                    (api.devin.ai; env DEVIN_API_KEY org key, optional
+ *                    DEVIN_BASE_URL, DEVIN_ORG_ID+DEVIN_V3_TOKEN for
+ *                    archive-on-cancel)
+ *   --mode devin-cli translate sessions to the local `devin` CLI
+ *                    (spread2009 login; spawns `devin --cloud -p`, finds sid
+ *                    via stdout regex or `acp session/list` by prompt marker,
+ *                    polls statusEnum, cancel = stop-message). No API key
+ *                    needed — the CLI credential is not a REST Bearer.
+ *   --mode manual    operator runs the task in a terminal; session state
+ *                    lives in a JSON file, advanced via --status commands
  *
  * Serve:
  *   bun scripts/pd-provider-shim.mts --serve --name devin --mode devin \
@@ -217,6 +222,138 @@ async function devinCancel(rec: SessionRec): Promise<void> {
   }).catch(() => {});
 }
 
+// ─── devin-cli runtime (local `devin` CLI, .windsurf/workflows/devin-*) ──
+
+/** Agent-spawned shells poison devin's credential resolution — the
+ *  `env -i` clean-env wrapper is REQUIRED (devin-ops workflow, verified
+ *  2026-11-19). */
+const CLI_ENV = [
+  `HOME=${process.env.HOME ?? "/home/dev"}`,
+  `PATH=${process.env.HOME ?? "/home/dev"}/.bun/bin:${process.env.HOME ?? "/home/dev"}/.local/bin:/usr/bin:/bin`,
+  "TERM=xterm",
+];
+
+function cliSh(args: string[], timeoutSec: number): string {
+  const r = Bun.spawnSync(
+    ["env", "-i", ...CLI_ENV, "timeout", String(timeoutSec), ...args],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  return r.stdout.toString() + r.stderr.toString();
+}
+
+/** `devin acp --cloud` session/list → parsed session objects.
+ *  Same initialize+list handshake as devin-bridge/watcher.ts. */
+function acpSessionList(): Array<Record<string, unknown>> {
+  const init = JSON.stringify({
+    jsonrpc: "2.0", id: 1, method: "initialize",
+    params: { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "pd-shim", version: "1" } },
+  });
+  const list = JSON.stringify({ jsonrpc: "2.0", id: 2, method: "session/list", params: {} });
+  const out = cliSh([
+    "bash", "-c",
+    `{ printf '%s\\n' '${init}'; sleep 2; printf '%s\\n' '${list}'; sleep 5; } | devin acp --cloud`,
+  ], 40);
+  const sessions: Array<Record<string, unknown>> = [];
+  for (const line of out.split("\n")) {
+    if (!line.startsWith('{"jsonrpc"')) continue;
+    try {
+      const res = (JSON.parse(line) as { result?: { sessions?: Array<Record<string, unknown>> } }).result;
+      if (res?.sessions) sessions.push(...res.sessions);
+    } catch { /* acp log lines aren't JSON */ }
+  }
+  return sessions;
+}
+
+function cliStatusToPhase(raw: string): Phase {
+  const s = raw.toLowerCase();
+  if (/finish|complete|done/.test(s)) return "completed";
+  if (/fail|error|expire/.test(s)) return "failed";
+  if (/cancel|stop|suspend|archive/.test(s)) return "cancelled";
+  if (/new|start|spawn|claim|init|queue/.test(s)) return "starting";
+  return "running";
+}
+
+/** session/list entry → `_meta["cognition.ai/*"]` bag (verified shape). */
+function metaOf(s: Record<string, unknown>): Record<string, unknown> {
+  return (s._meta ?? {}) as Record<string, unknown>;
+}
+
+async function devinCliStart(spec: Record<string, unknown>): Promise<Partial<SessionRec>> {
+  const promptFile = join(
+    process.env.TMPDIR ?? "/tmp",
+    `pd-shim-prompt-${spec.executionId}-${Date.now()}.md`,
+  );
+  writeFileSync(promptFile, renderPrompt(spec));
+  const spawnedAt = Date.now() - 10_000;
+  // `devin --cloud -p` streams and may not exit — timeout kills the local
+  // stream only; the cloud session keeps running (watcher.ts:561).
+  const out = cliSh(["devin", "--cloud", "-p", "--prompt-file", promptFile], 75);
+  let sid = "";
+  const m = out.match(/devin-[0-9a-f]{32}|sessions\/([0-9a-f]{32})/);
+  if (m) sid = m[0].startsWith("devin-") ? m[0] : `devin-${m[1]}`;
+  // Newer CLI doesn't print sid — recover via acp session/list: the session
+  // bound to our repo with createdAt > spawn (newest wins).
+  for (let i = 0; !sid && i < 4; i++) {
+    const sessions = acpSessionList();
+    let newest = "";
+    let newestAt = spawnedAt;
+    for (const s of sessions) {
+      const cand = String(s.sessionId ?? "");
+      const meta = metaOf(s);
+      const created = Date.parse(String(meta["cognition.ai/createdAt"] ?? ""));
+      if (!cand || !Number.isFinite(created) || created <= spawnedAt) continue;
+      const repos = (meta["cognition.ai/sessionRepos"] ?? []) as Array<{ id?: string }>;
+      const repoMatch = repos.some((r) => r.id === spec.repositoryFullName);
+      if (repoMatch) {
+        sid = cand;
+        break;
+      }
+      if (created > newestAt) {
+        newest = cand;
+        newestAt = created;
+      }
+    }
+    sid ||= newest;
+    if (!sid) await new Promise((r) => setTimeout(r, 5000));
+  }
+  if (!sid) throw new Error("devin-cli: spawned session not found (stdout + acp session/list)");
+  const s = acpSessionList().find((x) => String(x.sessionId) === sid);
+  const meta = s ? metaOf(s) : {};
+  return {
+    providerId: sid,
+    providerUrl: (meta["cognition.ai/url"] ?? `https://app.devin.ai/sessions/${sid.replace(/^devin-/, "")}`) as string,
+    status: "starting",
+  };
+}
+
+async function devinCliPoll(rec: SessionRec): Promise<Partial<SessionRec>> {
+  if (!rec.providerId) return {};
+  const s = acpSessionList().find((x) => String(x.sessionId) === rec.providerId);
+  if (!s) return {};
+  const meta = metaOf(s);
+  const enumRaw = String(meta["cognition.ai/statusEnum"] ?? "");
+  const outcome = String(meta["cognition.ai/finishedOutcome"] ?? "");
+  let status = cliStatusToPhase(enumRaw);
+  // finished-but-suspended = the box went idle, not success — report it as
+  // cancelled rather than completed (claim only; collector still verifies).
+  if (status === "completed" && /suspend|stop|cancel/.test(outcome)) status = "cancelled";
+  const prs = (meta["cognition.ai/sessionPRs"] ?? []) as Array<{ url?: string; state?: string; headRef?: string }>;
+  const pr = /\/pull\/(\d+)/.exec(prs[0]?.url ?? "");
+  return {
+    status,
+    prNumber: pr ? Number(pr[1]) : undefined,
+    providerUrl: (meta["cognition.ai/url"] ?? rec.providerUrl) as string | undefined,
+  };
+}
+
+async function devinCliCancel(rec: SessionRec): Promise<void> {
+  if (!rec.providerId) return;
+  cliSh(
+    ["devin", "--cloud", "-p", "Session cancelled by the operator. Please stop work and report what you have.", "-r", rec.providerId],
+    20,
+  );
+}
+
 // ─── manual runtime ───────────────────────────────────────────────
 
 function manualStart(spec: Record<string, unknown>, ref: string): void {
@@ -241,6 +378,7 @@ async function startSession(spec: Record<string, unknown>): Promise<SessionRec> 
   const ref = `${NAME}-${Date.now().toString(36)}-${Object.keys(store).length + 1}`;
   const rec: SessionRec = { ref, status: "starting", createdAtMs: Date.now(), spec };
   if (MODE === "devin") Object.assign(rec, await devinStart(spec));
+  else if (MODE === "devin-cli") Object.assign(rec, await devinCliStart(spec));
   else manualStart(spec, ref);
   store[ref] = rec;
   saveStore(store);
@@ -251,12 +389,16 @@ async function pollSession(ref: string): Promise<SessionRec | undefined> {
   const store = loadStore();
   const rec = store[ref];
   if (!rec) return undefined;
-  if (MODE === "devin" && rec.providerId && (rec.status === "starting" || rec.status === "running")) {
+  const livePoll =
+    (MODE === "devin" || MODE === "devin-cli") &&
+    rec.providerId &&
+    (rec.status === "starting" || rec.status === "running");
+  if (livePoll) {
     try {
-      Object.assign(rec, await devinPoll(rec));
+      Object.assign(rec, MODE === "devin" ? await devinPoll(rec) : await devinCliPoll(rec));
       saveStore(store);
     } catch (e) {
-      console.error(`[devin] poll ${ref} failed: ${e instanceof Error ? e.message : e}`);
+      console.error(`[${MODE}] poll ${ref} failed: ${e instanceof Error ? e.message : e}`);
     }
   }
   return rec;
@@ -267,6 +409,7 @@ async function cancelSession(ref: string): Promise<SessionRec | undefined> {
   const rec = store[ref];
   if (!rec) return undefined;
   if (MODE === "devin") await devinCancel(rec);
+  else if (MODE === "devin-cli") await devinCliCancel(rec);
   rec.status = "cancelled";
   saveStore(store);
   return rec;
@@ -352,7 +495,8 @@ if (flag("serve")) {
   console.log(`${sessionRef} → ${rec.status} pr=${rec.prNumber ?? "-"} sha=${rec.headSha ?? "-"}`);
 } else {
   console.log("pd-provider-shim — see header. Quick start:");
-  console.log("  --serve --name devin --mode devin --port 5611 --token <t>");
+  console.log("  --serve --name devin --mode devin --port 5611 --token <t>   # REST, needs DEVIN_API_KEY org key");
+  console.log("  --serve --name devin --mode devin-cli --port 5611 --token <t> # local devin CLI, no API key");
   console.log("  --serve --name hermes --mode manual --port 5610 --token <t>");
   console.log("  --name hermes --list | --status <ref> <phase> [--pr N] [--sha X]");
 }
