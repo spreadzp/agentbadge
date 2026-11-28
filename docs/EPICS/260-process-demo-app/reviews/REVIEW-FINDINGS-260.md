@@ -41,7 +41,7 @@ Disposition legend: **FIXED** = code change landed + regression spec ·
 
 | ID | Claim | Verdict | Fix / evidence |
 |---|---|---|---|
-| H3 | Reviewer factor counts a review authored by the **same GH identity** as the coder — self-review satisfies the "independent reviewer" factor | **FIXED** | `acceptance-factors` reviewerVerdict excludes reviews whose `githubIdentity` equals the coder exec's bound identity; `createAssignment` rejects a second role whose `githubIdentity` matches the other role's bound identity (new conflict code `IDENTITY_CONFLICT`). Regressions: identity-conflict spec + reviewer-factor exclusion spec. |
+| H3 | Reviewer factor counts a review authored by the **same GH identity** as the coder — self-review satisfies the "independent reviewer" factor | **FIXED** | `acceptance-factors` reviewerVerdict excludes reviews whose `githubIdentity` equals the coder exec's bound identity; `createAssignment` rejects a second role whose `githubIdentity` matches the other role's bound identity (`409 ROLE_CONFLICT`). Regressions: identity-conflict spec + reviewer-factor exclusion spec. |
 | H4 | `resolveBinding` bound `boundVia:"branch"` on the `pd/<exec>` marker alone — any GH actor can push a forged branch name and claim an exec's binding (cross-exec evidence injection) | **FIXED** | Branch-via binding now requires actor provenance (`actorLogin === bound exec's githubIdentity`); forged-marker rows record unbound (`actorMatch` stays null) but land for forensics. Reviews/CI never branch-bind. Regression: forged-branch spec in `process-demo-02-webhook.test.ts` + `08-audit` review-on-forged-branch spec. |
 | H5 | `commit_sha` binding trusts the pushed SHA — content-addressed by design; a pushed SHA can't be forged, but a CI app could attest a foreign commit | **FIXED (S9)** | `ciAllowlist` (PD_CI_ALLOWLIST, comma-separated logins) gates which senders count as CI evidence — `resolveCiFactor` and the CI_STALLED sweep ignore non-allowlisted CI rows; unset ⇒ nothing trusted (fail-closed). Forged rows still record+bind as audit trail. Regression: `08-audit` H5 specs (forged → CI_MISSING HOLD; allowlisted → ACCEPTED). |
 
@@ -52,7 +52,7 @@ Disposition legend: **FIXED** = code change landed + regression spec ·
 | M6 | `fundTask` bound the **oldest** exec of a role (`listByTask` ASC `find`) → reassignment left money on a dead exec's wallet | Obligation binds the **latest** exec of the role. Terminal execs stay fundable (deposits are slots; the settle condition gate `exec.state === ACCEPTED` decides payability; reclaim recovers). Regression: `08-audit` M6 spec. |
 | M7 | Reviewer exec `detectSubmission` used the coder's PR-pin path — a reviewer can't "submit" | Reviewer execs resolve submissions via `REVIEW_SUBMITTED` evidence instead. |
 | M8 | `pin` accepted a headSha whose latest PR evidence was bound to a **different** exec → cross-exec artifact claim | Pin rejects with `409 SUBMISSION_FOREIGN_PR` when the latest row is foreign-bound. Regression: `02-submissions` + `08-audit` M8 specs. |
-| M9 | `rebindPayoutRecipient` re-pointed the payout wallet **after** an escrow obligation existed — obligation's snapshot wallet silently diverged from the exec | Rebind refuses once an obligation exists for the role (`409 OBLIGATION_SEALED`). |
+| M9 | `rebindPayoutRecipient` re-pointed the payout wallet **after** an escrow obligation existed — obligation's snapshot wallet silently diverged from the exec | Rebind refuses once an obligation exists for the role (`409 RECIPIENT_SEALED`). |
 | M11 | `stateReason` (operator prose) leaked verbatim into the public timeline | Sanitized at the projection boundary — public timeline renders typed event metadata, never operator free-text. Regression: `08-audit` M11 spec. |
 | M14 | `/api/demo/tasks` list had no limit cap | `limit` schema added (default + max). |
 | M15 | `HttpVerifierAdapter.verify` fetch had no timeout — a hanging verifier wedged the verdict | `AbortSignal.timeout(15_000)`, parity with provider adapters. |
@@ -161,6 +161,21 @@ real run — they stay open until S10.
 - S9 residual closure: **H5 + M12 + M13 all fixed** (CI-sender
   allowlist, emit-after-commit, partial-unique role seats) — no
   accepted-residual findings remain; gate 111/111
+- S9 VERIFY pass (independent reviewer subagent): **APPROVE WITH
+  NITS** — every C/H fix verified real and mechanism-correct; one
+  dead-typed error surface fixed on the spot (`github.ts` raced-flip
+  409 + repo-not-found 404 + `orchestrate.ts` exec-not-found 404
+  were plain `Error`s that `ctx.fail` collapsed to 500 — now
+  `errorResponse` typed statuses). Remaining nits documented:
+  reviewer-factor `find` picks oldest reviewer exec (unreachable —
+  the ACTIVE seat never frees); `SUPERSEDED`/`CANCELLED` assignment
+  statuses are vocabulary-only (nothing writes them → a terminal
+  exec's role seat never re-staffs via `createAssignment` —
+  deliberate for the single-operator demo); in-mem seat checks are
+  marginally stricter than the partial-index predicate (unreachable —
+  creates are always ACTIVE/ASSIGNED); the index's terminal-state
+  list is hardcoded in SQL — a future terminal state needs a new
+  migration.
 - External Arc Studio run: **blocked on `arc-studio login`** (user
   action) — prepared prompt ready; when it completes, its findings
   supersede/extend this file

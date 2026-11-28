@@ -31,6 +31,7 @@ import {
   GH_EVENT_HEADER,
   GH_SIGNATURE_HEADER,
 } from "../../lib/process-demo/github/sign";
+import { errorResponse } from "../../lib/error-response";
 import { BASE, rowSchema, TAG, type RouteCtx } from "./ctx";
 
 /** GH deliveries can be large (push with many commits) — 1 MiB is
@@ -178,12 +179,11 @@ export function registerGithubRoutes(r: Hono, ctx: RouteCtx): void {
       const store = ctx.getDb().processDemo.repositories;
       const repo = await store.getByRepositoryId(repoId);
       if (!repo) {
-        return ctx.fail(
+        return errorResponse(
           c,
-          Object.assign(new Error("repository not found"), {
-            code: "RESOURCE_NOT_FOUND",
-            status: 404,
-          }),
+          404,
+          "RESOURCE_NOT_FOUND",
+          "repository not found",
         );
       }
       const updated =
@@ -193,12 +193,11 @@ export function registerGithubRoutes(r: Hono, ctx: RouteCtx): void {
       if (!updated) {
         // CAS lost — the status moved under us; report it, don't
         // echo the stale row as if the flip landed.
-        return ctx.fail(
+        return errorResponse(
           c,
-          Object.assign(new Error("repository status raced — re-read"), {
-            code: "RESOURCE_CONFLICT",
-            status: 409,
-          }),
+          409,
+          "CONFLICT",
+          "repository status raced — re-read",
         );
       }
       return c.json({ ok: true, repository: updated });
