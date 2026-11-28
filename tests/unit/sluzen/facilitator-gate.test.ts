@@ -122,6 +122,9 @@ describe("sluzen facilitator gate", () => {
       },
     }).request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig-handler-throw" } });
     expect(res.status).toBe(503);
+    // H2 attribution: a real handler throw is resource_unavailable, not
+    // the "ledger unknown" settlement_unknown used for transport failures.
+    expect((await res.json()).error).toBe("resource_unavailable");
     expect(calls.filter((c) => c.url.endsWith("/facilitator/settle"))).toHaveLength(0);
   });
 
@@ -251,6 +254,20 @@ describe("sluzen facilitator gate", () => {
       apiBase: API_BASE, resource: RESOURCE, handler: okHandler, fetchFn: fn, expectedNetwork: "xrpl:1",
     }).request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig-wrongnet" } });
     expect(res.status).toBe(503);
+  });
+
+  it("settled with generic \"XRPL\" label → 200 (SDK default for omitted numeral)", async () => {
+    // SDK≥1.7.2 accepts bare "XRPL" and its 409-recovery defaults to it when
+    // the facilitator omits network — the signature is bound to the
+    // challenge's declared network, so the generic label is fine.
+    const { fn } = mockFetch({
+      "/facilitator/settle": () =>
+        new Response(JSON.stringify({ success: true, txHash: "TXG", network: "XRPL", callId: "c-g" }), { status: 200 }),
+    });
+    const res = await app({
+      apiBase: API_BASE, resource: RESOURCE, handler: okHandler, fetchFn: fn, expectedNetwork: "xrpl:1",
+    }).request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig-generic-xrpl" } });
+    expect(res.status).toBe(200);
   });
 
   it("stalled response body → timeout still fires → 503 (review H1)", async () => {

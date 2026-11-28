@@ -18,15 +18,18 @@ export function safeCompare(a: string, b: string): boolean {
 export function opsBearerAuth() {
   return async (c: Context, next: Next): Promise<Response | void> => {
     const token = process.env.METRICS_BEARER_TOKEN;
+    // no-store on auth responses — an auth gate answer must never be
+    // served to a different caller from a shared cache.
+    const noStore = { "Cache-Control": "no-store" };
     if (!token) {
-      return c.json({ error: "METRICS_BEARER_TOKEN not configured" }, 500);
+      return c.json({ error: "METRICS_BEARER_TOKEN not configured" }, 500, noStore);
     }
     const authHeader = c.req.header("Authorization");
     const bearer = authHeader?.startsWith("Bearer ")
       ? authHeader.slice(7)
       : null;
     if (!bearer || !safeCompare(bearer, token)) {
-      return c.json({ error: "Unauthorized" }, 401);
+      return c.json({ error: "Unauthorized" }, 401, noStore);
     }
     await next();
   };

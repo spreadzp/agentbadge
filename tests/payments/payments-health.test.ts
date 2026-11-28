@@ -30,6 +30,7 @@ const AUTH = { Authorization: `Bearer ${TOKEN}` };
 
 function freshApp(deps: {
   facilitator?: FacilitatorHealth | (() => Promise<FacilitatorHealth>);
+  sluzenProbe?: () => Promise<FacilitatorHealth>;
   store?: CrosschainPaymentsStore;
   failureStore?: ReturnType<typeof createMemoryFailureStore>;
   gatewayProbeUp?: boolean;
@@ -54,6 +55,7 @@ function freshApp(deps: {
       crosschainStore: deps.store,
       failureStore: deps.failureStore ?? createMemoryFailureStore(),
       facilitatorProbe: probe,
+      ...(deps.sluzenProbe ? { sluzenProbe: deps.sluzenProbe } : {}),
     }),
   );
   return app;
@@ -138,6 +140,43 @@ describe("GET /api/payments/health — shape + semantics", () => {
     expect(body.rails.gateway).toBe(false);
     expect(body.rails.arc).toBe(false);
     expect(body.ok).toBe(true); // exact alone, facilitator up
+  });
+
+  it("synchronously-throwing facilitatorProbe → 200 down, never 500 (review nit)", async () => {
+    // The probe() wrapper uses Promise.resolve().then() so a sync throw is
+    // treated like a rejection — a non-async impl must not kill /health.
+    const res = await freshApp({
+      facilitator: (() => {
+        throw new Error("sync boom");
+      }) as unknown as () => Promise<FacilitatorHealth>,
+    }).request("/api/payments/health", { headers: AUTH });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.facilitator.status).toBe("down");
+    expect(body.facilitator.lastError).toBe("sync boom");
+  });
+
+  it("sluzenProbe present → rails.sluzen + sluzen block, never drags ok", async () => {
+    const res = await freshApp({
+      sluzenProbe: async () => ({ status: "down", latencyMs: 5, lastError: "http 503" }),
+    }).request("/api/payments/health", { headers: AUTH });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.sluzen).toEqual({ status: "down", latencyMs: 5, lastError: "http 503" });
+    expect(body.rails.sluzen).toBe(false);
+    expect(body.ok).toBe(true); // pilot rail reported but never gates ok
+  });
+
+  it("sluzenProbe throwing → sluzen down, /health stays 200", async () => {
+    const res = await freshApp({
+      sluzenProbe: (() => {
+        throw new Error("sluzen sync boom");
+      }) as unknown as () => Promise<FacilitatorHealth>,
+    }).request("/api/payments/health", { headers: AUTH });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.sluzen.status).toBe("down");
+    expect(body.sluzen.lastError).toBe("sluzen sync boom");
   });
 });
 

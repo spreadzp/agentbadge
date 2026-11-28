@@ -31,14 +31,21 @@ async function doProbe(base: string): Promise<FacilitatorHealth> {
       health = { status: "down", latencyMs, lastError: `http ${res.status}` };
     } else {
       // 200 with a malformed/oversized body is still a degraded facilitator.
-      const declared = Number(res.headers.get("content-length") ?? 0);
-      const body =
-        declared > MAX_BODY_BYTES
-          ? null
-          : ((await res.json().catch(() => null)) as { kinds?: unknown } | null);
+      // byteLength, not content-length: chunked/absent/lying headers must
+      // not bypass the cap (the abort timer still bounds the read itself).
+      const buf = await res.arrayBuffer().catch(() => null);
+      let body: { kinds?: unknown } | null = null;
+      let errLabel = "malformed /supported payload";
+      if (!buf) errLabel = "unreadable /supported payload";
+      else if (buf.byteLength > MAX_BODY_BYTES) errLabel = "oversized /supported payload";
+      else {
+        try {
+          body = JSON.parse(new TextDecoder().decode(buf));
+        } catch { /* stays null → malformed */ }
+      }
       health = Array.isArray(body?.kinds)
         ? { status: "up", latencyMs, lastError: null }
-        : { status: "down", latencyMs, lastError: "malformed /supported payload" };
+        : { status: "down", latencyMs, lastError: errLabel };
     }
   } catch (e) {
     health = {

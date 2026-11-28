@@ -26,6 +26,16 @@ endpoints:
   - path: /
     method: GET
 
+  # EPIC-210: Sluzen XRPL pilot rail — GET /api/sluzen-pilot за gate'ом.
+  # Живёт в wiring/ (не routes/), поэтому code-scan его не видит.
+  # SAFE: бот никогда не шлёт PAYMENT-SIGNATURE (invariant в safety.ts) —
+  # максимум это 402 + PAYMENT-REQUIRED challenge, мутаций нет.
+  - path: /api/sluzen-pilot
+    method: GET
+  # Ops-probe того же рельса (за opsBearerAuth → 401 у бота, это тоже контракт).
+  - path: /api/sluzen-pilot/health
+    method: GET
+
   # ── contract-блоки (SLICE-234-40) ────────────────────────────────
   # Семантика endpoint'ов для contract-aware сценариев. Токены:
   # {case_key} — стабильный per-case ид (идемпотентность-дружественный),

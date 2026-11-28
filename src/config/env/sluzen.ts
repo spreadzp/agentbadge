@@ -24,7 +24,8 @@ export interface SluzenEnvConfig {
   /**
    * CAIP-2 network numeral the registered route lives on (D-210-7:
    * xrpl:0 = mainnet, xrpl:1 = testnet — flipped vs SDK≤1.7.x comments).
-   * Derived from apiBase ("testnet" host → xrpl:1); SLUZEN_NETWORK overrides.
+   * Derived from apiBase for known sluzen hosts only (see KNOWN_HOST_NETWORKS);
+   * any other host requires explicit SLUZEN_NETWORK.
    */
   network: string;
 }
@@ -33,7 +34,8 @@ const DEFAULT_TIMEOUT_MS = 8000;
 const MIN_TIMEOUT_MS = 1000;
 const MAX_TIMEOUT_MS = 30_000;
 
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+// URL.hostname keeps IPv6 brackets; ::ffff:127.0.0.1 is IPv4-mapped loopback.
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "0.0.0.0", "[::1]", "[::ffff:127.0.0.1]"]);
 // Network numeral is derived ONLY for hosts we actually know (audit M3 —
 // no substring matching); anything else requires explicit SLUZEN_NETWORK.
 const KNOWN_HOST_NETWORKS: Record<string, string> = {
@@ -55,7 +57,7 @@ export function loadSluzen(errors: string[]): SluzenEnvConfig | undefined {
   try {
     const u = new URL(apiBase);
     apiHost = u.hostname;
-    const loopback = LOOPBACK_HOSTS.has(u.hostname) || LOOPBACK_HOSTS.has(u.host);
+    const loopback = LOOPBACK_HOSTS.has(u.hostname);
     if ((u.protocol !== "https:" && !(u.protocol === "http:" && loopback)) ||
         u.username || u.password) {
       errors.push(

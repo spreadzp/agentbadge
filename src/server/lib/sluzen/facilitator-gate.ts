@@ -44,10 +44,18 @@ export interface SluzenGateOptions {
   fetchFn?: typeof fetch;
   /**
    * Expected CAIP-2 network of the settled payment (e.g. "xrpl:1").
-   * When set, a settlement reporting a different network fails closed —
-   * a payment on the wrong rail is never a success.
+   * When set, a settlement reporting a different numeral fails closed —
+   * a payment on the wrong rail is never a success. The generic SDK
+   * label "XRPL" (its 409-recovery default when the facilitator omits
+   * the numeral) is accepted for any xrpl:N expectation — the signature
+   * itself is bound to the challenge's declared network.
    */
   expectedNetwork?: string;
+}
+
+function networkMatches(got: string | undefined, expected: string): boolean {
+  if (!got) return false;
+  return got === expected || (expected.startsWith("xrpl:") && got === "XRPL");
 }
 
 /** Max PAYMENT-SIGNATURE bytes accepted — bigger never reaches upstream. */
@@ -85,18 +93,21 @@ function withTimeout(base: typeof fetch, timeoutMs: number): typeof fetch {
         // Race the body read against the abort directly — real undici aborts
         // an in-flight body download, but an uncooperative fetchFn could
         // return a stream that never honours the signal; the race still
-        // fails closed on the timer.
+        // fails closed on the timer. Checking .aborted first covers a
+        // fetchFn that resolved after the abort already fired — an
+        // addEventListener on an aborted signal would never fire.
         const body = await Promise.race([
           res.arrayBuffer(),
           new Promise<never>((_, reject) => {
-            ctrl.signal.addEventListener(
-              "abort",
-              () => reject(new DOMException("Body read timed out", "TimeoutError")),
-              { once: true },
-            );
+            const onAbort = () =>
+              reject(new DOMException("Body read timed out", "TimeoutError"));
+            if (ctrl.signal.aborted) return onAbort();
+            ctrl.signal.addEventListener("abort", onAbort, { once: true });
           }),
         ]);
-        return new Response(body, {
+        // 101/204/205/304 forbid a body — Response() throws on one.
+        const NULL_BODY = new Set([101, 204, 205, 304]);
+        return new Response(NULL_BODY.has(res.status) ? null : body, {
           status: res.status,
           statusText: res.statusText,
           headers: res.headers,
@@ -127,7 +138,7 @@ export function createSluzenGate(opts: SluzenGateOptions): MiddlewareHandler {
     // Hono routes HEAD to the GET handler — a signed HEAD would settle a
     // payment and discard the body. Paid surface is GET-only.
     if (c.req.method !== "GET") {
-      return c.json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
+      return c.json({ error: "method_not_allowed" }, 405, { Allow: "GET", "Cache-Control": "no-store" });
     }
     const call = { apiBase: opts.apiBase, resource: opts.resource, fetchFn };
     const paymentSignature = c.req.header("PAYMENT-SIGNATURE");
@@ -174,7 +185,7 @@ export function createSluzenGate(opts: SluzenGateOptions): MiddlewareHandler {
           }
         },
       });
-      if (opts.expectedNetwork && settled.network !== opts.expectedNetwork) {
+      if (opts.expectedNetwork && !networkMatches(settled.network, opts.expectedNetwork)) {
         logger.error("sluzen gate: settled on wrong network — refusing", {
           expected: opts.expectedNetwork,
           got: settled.network,
