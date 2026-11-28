@@ -205,9 +205,15 @@ export async function classifyOverrun(
   const totals = usageTotals(rows);
   const slice =
     await deps.stores.sliceEstimates.latestByExecution(executionId);
-  const budgetTokens = slice
-    ? slice.estimatedInputTokens + slice.estimatedOutputTokens
-    : 0;
+  if (!slice) {
+    // S8 nit: no estimate ⇒ budget would be 0 ⇒ ANY usage looks like
+    // an overrun. Classification needs a real baseline.
+    throw badInput(
+      `execution ${executionId} has no SliceEstimate — overruns classify against a budget, not a vacuum`,
+    );
+  }
+  const budgetTokens =
+    slice.estimatedInputTokens + slice.estimatedOutputTokens;
   if (totals.usedTokens <= budgetTokens) {
     // Classifying a non-existent overrun invents a problem —
     // the reason vocabulary exists for actual variance only.

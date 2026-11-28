@@ -191,7 +191,10 @@ export function createProcessDemoPublicRoutes(
   get("/tasks", "tasks", "Demo task cards", async () => {
     const deps = domain();
     const tasks = await deps.stores.atomic(async (s) => {
-      const all = await s.tasks.list({});
+      // S8/M14: the whole-DB projection stays bounded — the demo
+      // corpus is small by design; beyond the cap the card list
+      // truncates honestly instead of holding one giant tx open.
+      const all = await s.tasks.list({ limit: 200 });
       const out = [];
       for (const t of all) {
         out.push(await assembleTaskView(t, deps, s));

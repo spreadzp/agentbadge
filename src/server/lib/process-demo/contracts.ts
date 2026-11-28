@@ -282,7 +282,6 @@ export type AssignmentCreateInput = z.infer<
 export const executionTransitionInputSchema = z.object({
   to: z.enum(EXECUTION_STATES),
   reason: z.string().max(500).nullish(),
-  atMs: z.number().int().positive().optional(),
 });
 export type ExecutionTransitionInput = z.infer<
   typeof executionTransitionInputSchema

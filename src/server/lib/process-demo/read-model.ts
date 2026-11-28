@@ -19,7 +19,10 @@ import type {
 import { usageTotals } from "./metering";
 import { deriveBudgetSignal } from "./economics-contracts";
 import { taskEconomics } from "./economics";
-import { buildTimeline } from "./read-model-timeline";
+import {
+  buildTimeline,
+  sanitizeStateReason,
+} from "./read-model-timeline";
 import { notFound, type ProcessDemoDeps } from "./service";
 import type {
   DemoTaskView,
@@ -152,7 +155,7 @@ export async function assembleTaskView(
     githubIdentity: e.githubIdentity,
     wallet: e.assignedWallet,
     state: e.state,
-    stateReason: e.stateReason ?? null,
+    stateReason: sanitizeStateReason(e.stateReason),
     iteration: e.iteration ?? 1,
     startedAtMs: e.startedAtMs,
     submittedAtMs: e.submittedAtMs,

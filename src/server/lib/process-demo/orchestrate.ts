@@ -213,16 +213,29 @@ export async function launchExecution(
 /** What the collector actually observed for this execution — the
  *  role's deliverable kind: coder → PULL_REQUEST_OPENED, reviewer →
  *  REVIEW_SUBMITTED. Agent-reported PRs mean nothing without a bound
- *  row here (D-260-20.4). */
+ *  row here (D-260-20.4).
+ *  S8/M7: review evidence binds to the CODER's exec (it's about the
+ *  PR, not the reviewer) — the reviewer's deliverable is the review
+ *  THEY authored on the task, so for reviewer role the lookup is
+ *  task-scoped by actor identity, never exec-scoped. */
 export async function detectSubmission(
   exec: ProcessDemoExecutionRow,
   deps: ProcessDemoDeps,
 ) {
-  const want =
-    exec.role === "reviewer" ? "REVIEW_SUBMITTED" : "PULL_REQUEST_OPENED";
-  const rows = await deps.stores.evidence.listByExecution(exec.id, {
-    kind: want,
-  });
+  const rows =
+    exec.role === "reviewer"
+      ? (
+          await deps.stores.evidence.listByTask(exec.taskId, {
+            kind: "REVIEW_SUBMITTED",
+          })
+        ).filter(
+          (r) =>
+            r.actorLogin?.toLowerCase() ===
+            exec.githubIdentity.toLowerCase(),
+        )
+      : await deps.stores.evidence.listByExecution(exec.id, {
+          kind: "PULL_REQUEST_OPENED",
+        });
   const latest = rows.at(-1) ?? null;
   if (!latest) return null;
   return {

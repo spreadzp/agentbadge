@@ -40,6 +40,19 @@ export async function rebindPayoutRecipient(
       "RECIPIENT_SEALED",
     );
   }
+  // S8/M9: an escrow obligation already snapshot the recipient into
+  // the on-chain claimer slot — a rebind now would diverge the ledger
+  // binding from the chain binding.
+  const funded = await deps.stores.obligations.getByTaskRole(
+    exec.taskId,
+    exec.role,
+  );
+  if (funded) {
+    throw conflict(
+      `execution ${executionId} is funded (obligation ${funded.id}) — recipient is sealed by the escrow slot`,
+      "RECIPIENT_SEALED",
+    );
+  }
   const wallet = newWallet.toLowerCase();
   if (wallet === exec.assignedWallet.toLowerCase()) {
     throw badInput("newWallet equals current recipient");
