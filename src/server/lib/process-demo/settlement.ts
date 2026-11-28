@@ -1,23 +1,16 @@
 /**
- * EPIC-260 / SLICE-260-4 — settlement service (fund + settle).
+ * EPIC-260 / SLICE-260-4 — settlement service (fund).
  *
  * The TaskEscrow lifecycle is the ONLY money path (D-260-12):
+ * fundTask creates one obligation per payable participant
+ * ((taskId,role) unique; jobRef deterministic → a retried deposit
+ * hits the SAME chain slot) and deposits under the bound wallet
+ * snapshot (D-260-11 — never re-derived). A pre-existing on-chain
+ * hold is adopted only when poster+claimer+amount all match ours —
+ * deposit() is permissionless (S8/C2 squat check).
  *
- *   fundTask   — one obligation per payable participant ((taskId,role)
- *               unique; jobRef deterministic → a retried deposit hits
- *               the SAME chain slot); deposit locks funds under the
- *               bound wallet snapshot (D-260-11 — never re-derived).
- *   settleTask — per-obligation release, gated on the obligation's
- *               condition evaluated NOW from execution state:
- *                 coder    FINAL_ACCEPTANCE → exec ACCEPTED
- *                 reviewer REVIEW_COMPLETED → exec ACCEPTED
- *               approveRelease → release → receipt → status matrix.
- *
- * Idempotency: settle is replay-safe — CONFIRMED/RECLAIMED are
- * terminal short-circuits, a recorded releaseTxHash resumes at
- * receipt-verification, and the `pay` ledger emit uses a
- * deterministic seq the ledger dedupes (G14/G30). Reclaim lives in
- * settlement-chain.ts with the reconcile reads.
+ * settleTask lives in settlement-settle.ts; reclaim + reconcile in
+ * settlement-chain.ts.
  */
 import { randomUUID } from "node:crypto";
 import type { JsonValue } from "@prisma/orm-postgres/target/codec-types";
@@ -25,29 +18,66 @@ import type { ProcessDemoObligationRow } from "@agentbadge/database";
 
 import {
   obligationJobRef,
-  PAY_SETTLE_SEQ,
   taskCorrelationId,
   usdcToAtomic,
   type FundTaskInput,
 } from "./settlement-contracts";
 import {
   recordReceipt,
-  refreshObligation,
   requireEscrow,
   resolveFundingPlan,
 } from "./settlement-chain";
 import {
   badInput,
   conflict,
-  emitOf,
   notFound,
-  nowOf,
-  ProcessDemoError,
   rollupTask,
   type ProcessDemoDeps,
 } from "./service";
 
 // ─── Fund ─────────────────────────────────────────────────────────
+
+/** S8/C2: a pre-existing on-chain hold is OURS only when poster,
+ *  claimer and amount all match — deposit() is permissionless and
+ *  jobRef is deterministic, so an adopted foreign hold either bricks
+ *  settlement (OnlyPoster on approve) or releases to a squatter's
+ *  claimer. Mismatch ⇒ INCONSISTENT + typed error, never adoption. */
+async function assertOwnHold(
+  o: ProcessDemoObligationRow,
+  hold: { poster?: string; claimer?: string; amountAtomic?: string },
+  deps: ProcessDemoDeps,
+): Promise<void> {
+  const poster = deps.escrow?.posterAddress?.() ?? null;
+  const reasons: string[] = [];
+  if (
+    poster !== null &&
+    hold.poster !== undefined &&
+    hold.poster.toLowerCase() !== poster.toLowerCase()
+  ) {
+    reasons.push(`poster ${hold.poster} ≠ operator ${poster}`);
+  }
+  if (
+    hold.claimer !== undefined &&
+    hold.claimer.toLowerCase() !== o.recipientWallet.toLowerCase()
+  ) {
+    reasons.push(`claimer ${hold.claimer} ≠ bound ${o.recipientWallet}`);
+  }
+  if (
+    hold.amountAtomic !== undefined &&
+    hold.amountAtomic !== usdcToAtomic(o.amount).toString()
+  ) {
+    reasons.push(`amount ${hold.amountAtomic} ≠ ${usdcToAtomic(o.amount)}`);
+  }
+  if (reasons.length === 0) return;
+  const cur = await deps.stores.obligations.getById(o.id);
+  await deps.stores.obligations.applyPatch(o.id, cur!.status, {
+    status: "INCONSISTENT",
+  });
+  throw conflict(
+    `obligation ${o.id}: on-chain hold ${o.jobRef} is foreign — ${reasons.join("; ")}`,
+    "ESCROW_FOREIGN_HOLD",
+  );
+}
 
 export interface FundResult {
   taskId: string;
@@ -70,21 +100,26 @@ export async function fundTask(
   const reqs = await resolveFundingPlan(taskId, input.obligations, deps);
 
   for (const req of reqs) {
-    const exec = execs.find((e) => e.role === req.role);
-    if (!exec) {
-      throw badInput(
-        `no ${req.role} execution on task ${taskId} — funding targets bound executions`,
-      );
-    }
-    if (!exec.assignedWallet) {
-      throw conflict(
-        `execution ${exec.id} has no bound wallet — rebind first`,
-        "OBLIGATION_NO_WALLET",
-      );
-    }
     const jobRef = obligationJobRef(taskId, req.role);
     let o = await deps.stores.obligations.getByTaskRole(taskId, req.role);
     if (!o) {
+      // S8/M6: the LATEST execution of the role — listByTask is
+      // createdAtMs ASC, so `find` used to bind the oldest (possibly
+      // dead) exec's wallet to the deposit slot. ACCEPTED execs are
+      // exactly what funding pays — the settle condition gate and
+      // reclaim lifecycle cover terminal rows.
+      const exec = execs.filter((e) => e.role === req.role).at(-1);
+      if (!exec) {
+        throw badInput(
+          `no ${req.role} execution on task ${taskId} — funding targets bound executions`,
+        );
+      }
+      if (!exec.assignedWallet) {
+        throw conflict(
+          `execution ${exec.id} has no bound wallet — rebind first`,
+          "OBLIGATION_NO_WALLET",
+        );
+      }
       o = await deps.stores.obligations.create({
         id: randomUUID(),
         taskId,
@@ -127,7 +162,9 @@ export async function fundTask(
       });
     } else {
       // Resume path — the deposit landed before our row caught up;
-      // the on-chain hold IS the fact (tx hash unknown, honestly).
+      // the on-chain hold IS the fact (tx hash unknown, honestly) —
+      // but only when it's OURS (S8/C2 squat check).
+      await assertOwnHold(o, hold, deps);
       const cur = await deps.stores.obligations.getById(o.id);
       await deps.stores.obligations.applyPatch(o.id, cur!.status, {
         escrowState: hold.state,
@@ -141,154 +178,3 @@ export async function fundTask(
   };
 }
 
-// ─── Settle ───────────────────────────────────────────────────────
-
-export interface ObligationSettleResult {
-  role: string;
-  status: string;
-  skipped?: string;
-  error?: string;
-  releaseTxHash?: string | null;
-}
-
-async function settleOne(
-  o: ProcessDemoObligationRow,
-  deps: ProcessDemoDeps,
-): Promise<ObligationSettleResult> {
-  const escrow = requireEscrow(deps);
-  if (o.status === "CONFIRMED" || o.status === "RECLAIMED") {
-    return { role: o.role, status: o.status, skipped: "TERMINAL" };
-  }
-  // Condition gate — evaluated NOW from execution state, never from a
-  // claim. FINAL_ACCEPTANCE (coder) and REVIEW_COMPLETED (reviewer)
-  // both resolve to the bound execution's ACCEPTED terminal.
-  const exec = await deps.stores.executions.getById(o.executionId);
-  if (exec?.state !== "ACCEPTED") {
-    return {
-      role: o.role,
-      status: o.status,
-      skipped: `CONDITION_NOT_MET:${exec?.state ?? "NO_EXEC"}`,
-    };
-  }
-
-  let cur = await refreshObligation(deps, o);
-  if (cur.status === "CONFIRMED" || cur.status === "RECLAIMED") {
-    return { role: o.role, status: cur.status, skipped: "TERMINAL" };
-  }
-  if (cur.escrowState !== "held") {
-    throw conflict(
-      `obligation ${o.id} escrow is ${cur.escrowState} — fund first`,
-      "ESCROW_NOT_FUNDED",
-    );
-  }
-  if (!cur.conditionMetAtMs) {
-    cur =
-      (await deps.stores.obligations.applyPatch(cur.id, cur.status, {
-        conditionMetAtMs: nowOf(deps),
-      })) ?? cur;
-  }
-  if (!cur.settleInitiated) {
-    cur =
-      (await deps.stores.obligations.applyPatch(cur.id, cur.status, {
-        settleInitiated: true,
-        status: "PENDING",
-      })) ?? cur;
-  }
-  const hold = await escrow.hold(cur.jobRef);
-  if (!hold.approved) {
-    const { txHash } = await escrow.approveRelease({
-      jobRef: cur.jobRef,
-    });
-    await recordReceipt(deps, cur.id, "approve", txHash);
-  }
-  if (!cur.releaseTxHash) {
-    const { txHash } = await escrow.release({ jobRef: cur.jobRef });
-    const fresh = await deps.stores.obligations.getById(cur.id);
-    await deps.stores.obligations.applyPatch(cur.id, fresh!.status, {
-      releaseTxHash: txHash,
-      status: "PENDING_ON_CHAIN",
-    });
-    await recordReceipt(deps, cur.id, "release", txHash);
-  } else {
-    // Resume: the tx is recorded — re-verify its receipt.
-    await recordReceipt(deps, cur.id, "release", cur.releaseTxHash);
-  }
-  const settled = await refreshObligation(
-    deps,
-    (await deps.stores.obligations.getById(o.id))!,
-  );
-  if (settled.status === "CONFIRMED") {
-    // Canonical `pay` event — payload is the strict PayPayloadSchema
-    // (rail/txHash/chainId/jobId/asset); extra audit fields don't fit
-    // the kind's contract, so the obligation row stays the detail
-    // surface and the event stays spec-clean.
-    const chainNum = Number(escrow.chainId());
-    emitOf(
-      deps,
-      exec,
-      PAY_SETTLE_SEQ,
-      "pay",
-      {
-        rail: "escrow",
-        txHash: settled.releaseTxHash,
-        ...(Number.isFinite(chainNum) && chainNum > 0
-          ? { chainId: chainNum }
-          : {}),
-        jobId: o.jobRef,
-        asset: o.currency,
-      },
-      "operator",
-      o.amount,
-    );
-  }
-  return {
-    role: o.role,
-    status: settled.status,
-    releaseTxHash: settled.releaseTxHash,
-  };
-}
-
-export interface SettleResult {
-  taskId: string;
-  results: ObligationSettleResult[];
-}
-
-/** Operator-commanded settle — iterates the task's obligations;
- *  unmet conditions report honestly, never write chain state. */
-export async function settleTask(
-  taskId: string,
-  deps: ProcessDemoDeps,
-  _operator: string,
-): Promise<SettleResult> {
-  requireEscrow(deps);
-  const task = await deps.stores.tasks.getById(taskId);
-  if (!task) throw notFound("task");
-  const obs = await deps.stores.obligations.listByTask(taskId);
-  if (obs.length === 0) {
-    throw conflict(
-      `task ${taskId} has no escrow obligations — fund first`,
-      "OBLIGATIONS_MISSING",
-    );
-  }
-  const results: ObligationSettleResult[] = [];
-  for (const o of obs) {
-    // Per-obligation containment — one failing leg never aborts the
-    // batch; its result row carries the typed error honestly.
-    try {
-      results.push(await settleOne(o, deps));
-    } catch (err) {
-      results.push({
-        role: o.role,
-        status: o.status,
-        error:
-          err instanceof ProcessDemoError
-            ? `${err.code}: ${err.message}`
-            : err instanceof Error
-              ? err.message
-              : String(err),
-      });
-    }
-  }
-  await rollupTask(taskId, deps);
-  return { taskId, results };
-}

@@ -37,7 +37,14 @@ export class FakeEscrowAdapter implements EscrowAdapter {
     >
   > = {};
 
-  constructor(private readonly id = "fake-escrow") {}
+  constructor(
+    private readonly id = "fake-escrow",
+    private readonly poster = "0x00000000000000000000000000000000fa4e5017",
+    /** epoch-seconds clock — the adapter seam isn't given the domain
+     *  clock, so tests inject theirs for the reclaim deadline. */
+    private readonly nowSec: () => number = () =>
+      Math.floor(Date.now() / 1000),
+  ) {}
 
   private tx(op: string, ref: string): EscrowTxRef {
     this.calls.push(`${op}:${ref}`);
@@ -63,8 +70,10 @@ export class FakeEscrowAdapter implements EscrowAdapter {
     this.holds.set(input.jobRef, {
       state: "held",
       approved: false,
+      poster: this.poster,
       claimer: input.claimer,
       amountAtomic: input.amountAtomic,
+      timeoutAt: this.nowSec() + 7 * 24 * 3600,
     });
     return this.tx("deposit", input.jobRef);
   }
@@ -109,6 +118,10 @@ export class FakeEscrowAdapter implements EscrowAdapter {
 
   chainId(): string {
     return `${this.id}-chain`;
+  }
+
+  posterAddress(): string | null {
+    return this.poster;
   }
 }
 

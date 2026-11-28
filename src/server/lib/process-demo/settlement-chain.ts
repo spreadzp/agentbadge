@@ -190,6 +190,17 @@ export async function reclaimObligation(
       "RECLAIM_BLOCKED",
     );
   }
+  // S8 nit: the contract reverts pre-timeout — surface the rule
+  // honestly instead of broadcasting a reverting tx.
+  if (
+    hold.timeoutAt !== undefined &&
+    nowOf(deps) / 1000 < hold.timeoutAt
+  ) {
+    throw conflict(
+      `obligation ${o.id} hold times out at ${hold.timeoutAt} — reclaim opens then`,
+      "RECLAIM_NOT_TIMED_OUT",
+    );
+  }
   const { txHash } = await escrow.reclaim({ jobRef: o.jobRef });
   await recordReceipt(deps, o.id, "reclaim", txHash);
   const cur = await deps.stores.obligations.getById(o.id);
