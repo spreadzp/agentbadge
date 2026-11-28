@@ -2,7 +2,10 @@
 
 **Status**: DONE (code) — commit `2455a5b8` on `epic-260-process-demo`;
 upstream contract commits `5d94fa4`, `063dda4` in `packages/database`
-(main branch of the agentbadge repo, unpublished — linked locally).
+on branch `epic-260-process-demo` (unpublished). DB package lives in
+its own worktree `packages/database-epic-260` so `packages/database`
+stays on `main` for the other epics' `deploy.sh` — server links it
+via `node_modules/@agentbadge/database` symlink.
 
 **Date**: 2026-11-28 · **MYPROJ-3181**
 
@@ -11,7 +14,7 @@ upstream contract commits `5d94fa4`, `063dda4` in `packages/database`
 | Deliverable (slice) | Implementation |
 |---|---|
 | Domain contracts | `src/server/lib/process-demo/contracts.ts` — zod+types: `AgentIdentity`, `TaskAssignment`, `ExecutionBinding`, `ExecutionState` machine, `EXECUTION_TRANSITIONS`, deterministic `transitionSeq`. |
-| Persistence | `packages/database` (separate repo, main): `ProcessDemoAgent/Task/Assignment/Execution` in `contract.prisma`, migration `20261128T0827_process_demo`, dual stores (`process-demo-store.ts` in-mem + `process-demo-repository.ts` Postgres), `Database.processDemo` wiring. Linked locally via node_modules symlink (no `file:`/`link:` dep — zero drift in `package.json`/`bun.lock`; **pin npm version before merge to prod**). |
+| Persistence | `packages/database` worktree `packages/database-epic-260` (branch `epic-260-process-demo`): `ProcessDemoAgent/Task/Assignment/Execution` in `contract.prisma`, migration `20261128T0827_process_demo`, dual stores (`process-demo-store.ts` in-mem + `process-demo-repository.ts` Postgres), `Database.processDemo` wiring. Linked via node_modules symlink → `database-epic-260` (no `file:`/`link:` dep — zero drift in `package.json`/`bun.lock`; **pin npm version before merge to prod**). |
 | Service | `service.ts` (deps/errors/emit/agents/tasks/rollup/reads), `lifecycle.ts` (atomic assignment+binding, CAS transitions), `rebind.ts` (audited recipient path). |
 | Routes | `/admin/process-demo/*` — `routes/process-demo/` (agents, tasks, assignments, executions, transition, recipient); `operatorAuth` + `capabilityGate` (verb-fallback: GET→read, writes→workflow); self-declared `operator` field → 400. |
 | Agent onboarding | `scripts/process-demo-onboard-agents.mts` — sponsored EIP-191 register (`/api/v1/agents/register`) + profile bind for **hermes-bot (coder)** + **devin-bot (reviewer)**; secrets persist to gitignored `.data/process-demo-agents.json`. Run pending (needs live server + `PD_OPERATOR_KEY`). |
