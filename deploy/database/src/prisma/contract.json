@@ -412,6 +412,10 @@
       "model": "ProcessDemoRepository",
       "namespace": "public"
     },
+    "processDemoSession": {
+      "model": "ProcessDemoSession",
+      "namespace": "public"
+    },
     "processDemoSubmissionSnapshot": {
       "model": "ProcessDemoSubmissionSnapshot",
       "namespace": "public"
@@ -12359,6 +12363,13 @@
                   "kind": "scalar"
                 }
               },
+              "stateEnteredAtMs": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int8@1",
+                  "kind": "scalar"
+                }
+              },
               "stateReason": {
                 "nullable": true,
                 "type": {
@@ -12438,6 +12449,9 @@
                 },
                 "state": {
                   "column": "state"
+                },
+                "stateEnteredAtMs": {
+                  "column": "stateEnteredAtMs"
                 },
                 "stateReason": {
                   "column": "stateReason"
@@ -12575,6 +12589,137 @@
               },
               "namespaceId": "public",
               "table": "processDemoRepository"
+            }
+          },
+          "ProcessDemoSession": {
+            "fields": {
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              },
+              "endedAtMs": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int8@1",
+                  "kind": "scalar"
+                }
+              },
+              "executionId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "iteration": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "payload": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "provider": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "sessionRef": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "spec": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "startedAtMs": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int8@1",
+                  "kind": "scalar"
+                }
+              },
+              "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "endedAtMs": {
+                  "column": "endedAtMs"
+                },
+                "executionId": {
+                  "column": "executionId"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "iteration": {
+                  "column": "iteration"
+                },
+                "payload": {
+                  "column": "payload"
+                },
+                "provider": {
+                  "column": "provider"
+                },
+                "sessionRef": {
+                  "column": "sessionRef"
+                },
+                "spec": {
+                  "column": "spec"
+                },
+                "startedAtMs": {
+                  "column": "startedAtMs"
+                },
+                "status": {
+                  "column": "status"
+                },
+                "updatedAt": {
+                  "column": "updatedAt"
+                }
+              },
+              "namespaceId": "public",
+              "table": "processDemoSession"
             }
           },
           "ProcessDemoSubmissionSnapshot": {
@@ -24734,6 +24879,11 @@
                   "nativeType": "text",
                   "nullable": false
                 },
+                "stateEnteredAtMs": {
+                  "codecId": "pg/int8@1",
+                  "nativeType": "int8",
+                  "nullable": true
+                },
                 "stateReason": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
@@ -24888,6 +25038,114 @@
                 {
                   "columns": [
                     "repositoryId"
+                  ]
+                }
+              ]
+            },
+            "processDemoSession": {
+              "columns": {
+                "createdAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                },
+                "endedAtMs": {
+                  "codecId": "pg/int8@1",
+                  "nativeType": "int8",
+                  "nullable": true
+                },
+                "executionId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "iteration": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": false
+                },
+                "payload": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": false
+                },
+                "provider": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "sessionRef": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "spec": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": false
+                },
+                "startedAtMs": {
+                  "codecId": "pg/int8@1",
+                  "nativeType": "int8",
+                  "nullable": false
+                },
+                "status": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "updatedAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "executionId",
+                    "status"
+                  ],
+                  "name": "processDemoSession_executionId_status_idx_e8f5b362",
+                  "prefix": "processDemoSession_executionId_status_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "status",
+                    "startedAtMs"
+                  ],
+                  "name": "processDemoSession_status_startedAtMs_idx_d2717133",
+                  "prefix": "processDemoSession_status_startedAtMs_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": [
+                {
+                  "columns": [
+                    "executionId",
+                    "iteration"
+                  ]
+                },
+                {
+                  "columns": [
+                    "provider",
+                    "sessionRef"
                   ]
                 }
               ]
@@ -27042,10 +27300,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "eb2601abc4ec4f17e449e0e0966202e8f87022c5a3130ff257a00cffcc5c7725"
+    "storageHash": "2f45337aeabe5c17ec93ad6cc2dbcaca4bf67277d162698e6820d228b8e26145"
   },
   "execution": {
-    "executionHash": "8f8e8384cb599f43c12260540cc666c57f18c356d90b8a2063fe804c15572187",
+    "executionHash": "5d4fb4f07e23366ca124f677638e77269b40fd14046e5fc37c7312fa646fb611",
     "mutations": {
       "defaults": [
         {
@@ -28677,6 +28935,32 @@
             "column": "updatedAt",
             "namespace": "public",
             "table": "processDemoRepository"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "uuidv4",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "id",
+            "namespace": "public",
+            "table": "processDemoSession"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "onUpdate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "updatedAt",
+            "namespace": "public",
+            "table": "processDemoSession"
           }
         },
         {

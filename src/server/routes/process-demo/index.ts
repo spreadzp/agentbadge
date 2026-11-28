@@ -16,6 +16,10 @@
  *   GET  …/executions/:id/{submissions,evidence}      revisions+evidence
  *   GET  …/tasks/:id/{submissions,evidence}           task rollup reads
  *   GET  /admin/process-demo/github/deliveries        delivery audit
+ *   POST …/executions/:id/{launch,rework}             S3 orchestration
+ *   GET  …/executions/:id/orchestration               sessions + detected
+ *   POST /admin/process-demo/orchestrate/sweep        deadline → typed
+ *                                                       failure terminals
  *   POST /webhooks/github                             GH intake — auth
  *                                                       is the HMAC
  *                                                       signature, NOT
@@ -41,6 +45,7 @@ import { registerAgentRoutes } from "./agents";
 import { registerTaskRoutes } from "./tasks";
 import { registerExecutionRoutes } from "./executions";
 import { registerGithubRoutes } from "./github";
+import { registerOrchestrateRoutes } from "./orchestrate";
 import { registerSubmissionRoutes } from "./submissions";
 
 export type { ProcessDemoRouteDeps } from "./ctx";
@@ -60,5 +65,6 @@ export function createProcessDemoRoutes(
   registerExecutionRoutes(r, ctx);
   registerGithubRoutes(r, ctx);
   registerSubmissionRoutes(r, ctx);
+  registerOrchestrateRoutes(r, ctx);
   return r;
 }

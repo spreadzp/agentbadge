@@ -215,6 +215,7 @@ export async function transitionExecution(
     {
       stateReason: reason ?? null,
       iteration,
+      stateEnteredAtMs: atMs,
       ...(to === "RUNNING" ? { startedAtMs: atMs } : {}),
       ...(to === "SUBMITTED" ? { submittedAtMs: atMs } : {}),
       ...(TERMINAL_EXECUTION_STATES.has(to) ? { closedAtMs: atMs } : {}),
@@ -225,7 +226,26 @@ export async function transitionExecution(
   }
   await rollupTask(exec.taskId, deps);
   const seq = transitionSeq(iteration, from, to);
-  if (to === "RUNNING") {
+  if (to === "RUNNING" && from === "REVIEW") {
+    // CHANGES_REQUESTED → rework: same execution, new iteration —
+    // re-offer, never a new hop and never a new payout (S3).
+    emitOf(
+      deps,
+      exec,
+      seq,
+      "work_offer",
+      {
+        taskRef: exec.taskId,
+        terms: {
+          demoEvent: "REWORK_ASSIGNMENT",
+          executionId,
+          iteration,
+          role: exec.role,
+        },
+      },
+      operator,
+    );
+  } else if (to === "RUNNING") {
     emitOf(
       deps,
       exec,

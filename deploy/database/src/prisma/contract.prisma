@@ -2511,6 +2511,8 @@ model ProcessDemoExecution {
   startedAtMs            BigInt?
   submittedAtMs          BigInt?
   closedAtMs             BigInt?
+  // stamped on every state change — sweep deadlines anchor here.
+  stateEnteredAtMs       BigInt?
   createdAtMs            BigInt
   payload                Json
   createdAt              TimestamptzString @default(now())
@@ -2633,4 +2635,32 @@ model ProcessDemoSubmissionSnapshot {
   @@unique([executionId, iteration])
   @@unique([executionId, headSha])
   @@index([taskId, createdAt])
+}
+
+// ─── EPIC-260 / SLICE-260-3: provider orchestration (D-260-5/13/20) ─
+
+// Provider session audit trail: one row per agent launch — initial
+// launch AND every rework iteration (executionId,iteration unique).
+// The session is the provider's CLAIM of work; the collector's
+// evidence is the fact — sweep timeouts compare the two.
+model ProcessDemoSession {
+  id          String            @id @default(uuid())
+  executionId String
+  // launch iteration — 1 at first launch, +1 per rework.
+  iteration   Int
+  provider    String
+  // provider-assigned session ref — (provider,sessionRef) unique.
+  sessionRef  String
+  status      String // starting|running|completed|failed|cancelled
+  spec        Json // TaskSpec as delivered (branch, instructions…)
+  startedAtMs BigInt
+  endedAtMs   BigInt?
+  payload     Json
+  createdAt   TimestamptzString @default(now())
+  updatedAt   temporal.updatedAtString()
+
+  @@unique([executionId, iteration])
+  @@unique([provider, sessionRef])
+  @@index([executionId, status])
+  @@index([status, startedAtMs])
 }

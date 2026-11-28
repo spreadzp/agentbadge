@@ -35,6 +35,7 @@ import {
   type DemoTaskCreateInput,
   type ExecutionState,
 } from "./contracts";
+import type { ProviderAdapter } from "./orchestrate-contracts";
 import { emitEconomicEvent, isoFromMs } from "../econ-ledger/emit";
 
 // ─── Errors ───────────────────────────────────────────────────────
@@ -67,6 +68,9 @@ export interface ProcessDemoDeps {
   registrations?: AgentRegistrationStore | null;
   /** econ-ledger emit target; null/disabled → emits are no-ops. */
   ledger?: EconLedgerStore | null;
+  /** S3 provider adapters keyed by execution.provider (hermes/devin);
+   *  absent → launch errors PROVIDER_UNCONFIGURED, never a fake. */
+  providers?: Record<string, ProviderAdapter> | null;
   now?: () => number;
 }
 

@@ -160,7 +160,9 @@ export const PRE_START_STATES: ReadonlySet<ExecutionState> = new Set([
  *               CANCELLED | HOLD
  *   SUBMITTED → REVIEW | HOLD | CANCELLED
  *   REVIEW    → ACCEPTED | REJECTED | REVIEW_INCOMPLETE | CI_STALLED |
- *               VERIFIER_UNAVAILABLE | HOLD | CANCELLED
+ *               VERIFIER_UNAVAILABLE | HOLD | CANCELLED | RUNNING
+ *               (rework after CHANGES_REQUESTED — S3; new iteration,
+ *               never a new payout)
  *   HOLD      → RUNNING | REVIEW | CANCELLED   (resume to a work state)
  *   HOLD_FOR_OPERATOR → HOLD | CANCELLED       (operator resolves; S5)
  *   terminals → (none)
@@ -185,6 +187,7 @@ export const EXECUTION_TRANSITIONS: Readonly<
     "VERIFIER_UNAVAILABLE",
     "HOLD",
     "CANCELLED",
+    "RUNNING",
   ],
   ACCEPTED: [],
   HOLD: ["RUNNING", "REVIEW", "CANCELLED"],
@@ -199,12 +202,8 @@ export const EXECUTION_TRANSITIONS: Readonly<
   VERIFIER_UNAVAILABLE: [],
 };
 
-export function canTransition(
-  from: ExecutionState,
-  to: ExecutionState,
-): boolean {
-  return EXECUTION_TRANSITIONS[from].includes(to);
-}
+export const canTransition = (from: ExecutionState, to: ExecutionState) =>
+  EXECUTION_TRANSITIONS[from].includes(to);
 
 // ─── Ledger emission (canonical replay — D-260-7) ─────────────────
 
