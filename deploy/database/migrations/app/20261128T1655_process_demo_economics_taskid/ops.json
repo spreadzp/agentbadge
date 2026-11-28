@@ -1,0 +1,163 @@
+[
+  {
+    "id": "column.public.processDemoBudgetEvent.taskId",
+    "label": "Add column \"taskId\" to \"processDemoBudgetEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "taskId",
+        "table": "processDemoBudgetEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"taskId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "processDemoBudgetEvent",
+          "taskId"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"taskId\"",
+        "sql": "ALTER TABLE \"public\".\"processDemoBudgetEvent\" ADD COLUMN \"taskId\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"taskId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "processDemoBudgetEvent",
+          "taskId"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.backfill-processDemoBudgetEvent-taskId",
+    "label": "Data transform: backfill-processDemoBudgetEvent-taskId",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check backfill-processDemoBudgetEvent-taskId has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"processDemoBudgetEvent\" WHERE \"taskId\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run backfill-processDemoBudgetEvent-taskId",
+        "sql": "UPDATE \"public\".\"processDemoBudgetEvent\" SET \"taskId\" = $1, \"updatedAt\" = $2 WHERE \"taskId\" IS NULL",
+        "params": [
+          "",
+          "2026-11-28T16:54:52.179Z"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify backfill-processDemoBudgetEvent-taskId resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"processDemoBudgetEvent\" WHERE \"taskId\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.processDemoBudgetEvent.taskId",
+    "label": "Set NOT NULL on \"processDemoBudgetEvent\".\"taskId\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "taskId",
+        "table": "processDemoBudgetEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"taskId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "processDemoBudgetEvent",
+          "taskId"
+        ]
+      },
+      {
+        "description": "ensure no NULL values in \"taskId\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"processDemoBudgetEvent\" WHERE \"taskId\" IS NULL) AS \"result\"",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"taskId\"",
+        "sql": "ALTER TABLE \"public\".\"processDemoBudgetEvent\" ALTER COLUMN \"taskId\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"taskId\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "processDemoBudgetEvent",
+          "taskId",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoBudgetEvent.pdBudgetEvt_task_at",
+    "label": "Create index \"pdBudgetEvt_task_at\" on \"processDemoBudgetEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "pdBudgetEvt_task_at",
+        "table": "processDemoBudgetEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"pdBudgetEvt_task_at\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdBudgetEvt_task_at\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"pdBudgetEvt_task_at\"",
+        "sql": "CREATE INDEX \"pdBudgetEvt_task_at\" ON \"public\".\"processDemoBudgetEvent\" (\"taskId\", \"atMs\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"pdBudgetEvt_task_at\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdBudgetEvt_task_at\""
+        ]
+      }
+    ]
+  }
+]

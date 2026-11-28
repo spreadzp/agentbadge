@@ -2766,3 +2766,141 @@ model ProcessDemoSettlementReceipt {
 
   @@index([obligationId, purpose])
 }
+
+// ═══ SLICE-260-5 — economic model + resource metering ═════════════
+//
+// Three separate economies (D-260-16): PAYMENT (estimate/obligations —
+// this model family + S4 escrow), RESOURCE (token estimate + usage),
+// PERFORMANCE (rework iterations / verdicts). They never merge into
+// one number — actualPaid is derived from confirmed payments only,
+// never from tokens.
+
+// TaskEstimate (D-260-15, D-260-2 stable interface): the operator's
+// money estimate — insert-only, versioned. A change = a NEW version
+// row with a required reason (G26); the old version stays in history.
+// Frozen semantics = there is no update path at all. The rework
+// budget lives here: includedReworkIterations bounds the coder's
+// rework rounds (G25 — exceed → HOLD_FOR_OPERATOR).
+model ProcessDemoTaskEstimate {
+  id                       String            @id @default(uuid())
+  taskId                   String
+  version                  Int // 1,2,3… monotonically per task
+  currency                 String // USDC
+  total                    String // decimal — never a float
+  roleBudgets              Json // {coder:"x",reviewer:"y"} decimals
+  includedReworkIterations Int
+  reason                   String? // required for version>1 (G26)
+  createdBy                String? // operator principal
+  createdAtMs              BigInt
+  payload                  Json
+  createdAt                TimestamptzString @default(now())
+  updatedAt                temporal.updatedAtString()
+
+  @@unique([taskId, version], map: "pdTaskEst_task_version")
+  @@index([taskId, createdAtMs], map: "pdTaskEst_task_created")
+}
+
+// SliceEstimate (D-260-17 / r6): the RESOURCE estimate for one work
+// slice (= one execution). Insert-only, versioned — a budget bump is
+// a new version with reason, which doubles as the operator-approval
+// audit trail for extra budget (G40). The four estimate
+// characteristics stay SEPARATE fields (complexity / role requirement
+// / token estimate / reward) — no merged blob.
+model ProcessDemoSliceEstimate {
+  id                    String            @id @default(uuid())
+  executionId           String
+  taskId                String
+  role                  String // coder|reviewer|verifier
+  version               Int
+  complexityEstimate    String? // freeform (low|medium|high|…)
+  roleRequirement       String // e.g. "senior solidity reviewer"
+  estimatedInputTokens  BigInt
+  estimatedOutputTokens BigInt
+  rewardAmount          String // decimal — never a float
+  rewardCurrency        String
+  estimationVersion     String // estimator/model version tag (r6)
+  reason                String? // required for version>1
+  createdBy             String? // operator principal
+  createdAtMs           BigInt
+  payload               Json
+  createdAt             TimestamptzString @default(now())
+  updatedAt             temporal.updatedAtString()
+
+  @@unique([executionId, version], map: "pdSliceEst_exec_version")
+  @@index([taskId], map: "pdSliceEst_task")
+}
+
+// ExecutionUsage (D-260-17): append-only token-usage facts per
+// operation. Token categories NEVER collapse (G35/G36 — providers
+// count cached/reasoning differently); `source` records WHO reported
+// the numbers (agent_reported|provider_reported|verified) — a claim
+// and a verified fact are different rows, not a flag flip.
+// (executionId, operationId) unique — a re-reported operation
+// records once (idempotent intake).
+model ProcessDemoExecutionUsage {
+  id                String            @id @default(uuid())
+  executionId       String
+  operationId       String
+  inputTokens       BigInt?
+  outputTokens      BigInt?
+  cachedInputTokens BigInt?
+  reasoningTokens   BigInt?
+  source            String // agent_reported|provider_reported|verified
+  provider          String?
+  model             String?
+  recordedAtMs      BigInt
+  payload           Json
+  createdAt         TimestamptzString @default(now())
+  updatedAt         temporal.updatedAtString()
+
+  @@unique([executionId, operationId], map: "pdUsage_exec_op")
+  @@index([executionId, recordedAtMs], map: "pdUsage_exec_recorded")
+}
+
+// BudgetEvent (D-260-17/G38): the first crossing of each budget band
+// per (execution, live estimate-version). A new SliceEstimate version
+// (operator-approved extra budget) opens a new epoch — the same
+// threshold may legitimately fire again under it.
+model ProcessDemoBudgetEvent {
+  id              String            @id @default(uuid())
+  executionId     String
+  taskId          String // denormalized for task-scoped reads
+  estimateVersion Int // slice-estimate epoch that was live
+  kind            String // BUDGET_WARNING|BUDGET_EXHAUSTED
+  usedTokens      BigInt // budget basis: Σ input+output
+  budgetTokens    BigInt // est input+output at crossing
+  pctBp           Int // used/budget in basis points
+  atMs            BigInt
+  payload         Json
+  createdAt       TimestamptzString @default(now())
+  updatedAt       temporal.updatedAtString()
+
+  @@unique(
+    [executionId, estimateVersion, kind],
+    map: "pdBudgetEvt_exec_ver_kind",
+  )
+  @@index([executionId, atMs], map: "pdBudgetEvt_exec_at")
+  @@index([taskId, atMs], map: "pdBudgetEvt_task_at")
+}
+
+// OverrunClassification (D-260-16): append-only operator verdicts on
+// WHY actual usage exceeded the estimate — never an automatic
+// penalty and never an automatic payment (G39/G40). Re-classification
+// adds a row; the latest atMs wins on read.
+model ProcessDemoOverrunClassification {
+  id           String            @id @default(uuid())
+  executionId  String
+  reason       String // estimation_error|context_overhead|
+  //                    inefficient_execution|model_limitation|
+  //                    scope_change|rework
+  notes        String?
+  classifiedBy String
+  usedTokens   BigInt // totals at classification time
+  budgetTokens BigInt
+  atMs         BigInt
+  payload      Json
+  createdAt    TimestamptzString @default(now())
+  updatedAt    temporal.updatedAtString()
+
+  @@index([executionId, atMs], map: "pdOverrun_exec_at")
+}

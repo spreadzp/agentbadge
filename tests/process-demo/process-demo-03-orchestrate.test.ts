@@ -154,6 +154,13 @@ async function setup() {
     title: "t",
     spec: { repositoryId: REPO_ID, instructions: { goal: "fix the bug" } },
   });
+  // S5: money estimate is required before any launch (D-260-15).
+  const e = await req("POST", `/admin/process-demo/tasks/${t.body.task.id}/estimate`, {
+    total: "50.00",
+    roleBudgets: { coder: "30.00", reviewer: "20.00" },
+    includedReworkIterations: 3,
+  });
+  expect(e.status).toBe(200);
   return t.body.task;
 }
 

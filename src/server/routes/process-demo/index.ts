@@ -24,6 +24,12 @@
  *   GET  …/executions/:id/verdicts                    acceptance verdicts
  *   POST …/tasks/:id/{fund,settle,reconcile,reclaim}  S4 escrow lifecycle
  *   GET  …/tasks/:id/settlement                       obligations+receipts
+ *   POST …/tasks/:id/estimate + GET /estimates        S5 money estimate
+ *   GET  …/tasks/:id/economics                        S5 projection
+ *                                                       (3 economies)
+ *   POST|GET …/executions/:id/{estimate,estimates}    S5 slice estimate
+ *   POST|GET …/executions/:id/usage                   S5 token metering
+ *   POST …/executions/:id/overrun                     S5 classification
  *   POST /webhooks/github                             GH intake — auth
  *                                                       is the HMAC
  *                                                       signature, NOT
@@ -50,6 +56,8 @@ import { registerTaskRoutes } from "./tasks";
 import { registerExecutionRoutes } from "./executions";
 import { registerGithubRoutes } from "./github";
 import { registerAcceptanceRoutes } from "./acceptance";
+import { registerEconomicsRoutes } from "./economics";
+import { registerMeteringRoutes } from "./metering";
 import { registerOrchestrateRoutes } from "./orchestrate";
 import { registerSettlementRoutes } from "./settlement";
 import { registerSubmissionRoutes } from "./submissions";
@@ -74,5 +82,7 @@ export function createProcessDemoRoutes(
   registerOrchestrateRoutes(r, ctx);
   registerAcceptanceRoutes(r, ctx);
   registerSettlementRoutes(r, ctx);
+  registerEconomicsRoutes(r, ctx);
+  registerMeteringRoutes(r, ctx);
   return r;
 }
