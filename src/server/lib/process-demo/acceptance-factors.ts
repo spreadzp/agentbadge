@@ -15,13 +15,24 @@ import type { ProcessDemoDeps } from "./service";
 /** Substantive review evidence on the snapshot's PR, authored by the
  *  reviewer's bound identity, ON the pinned revision — the review's
  *  commit_id (or the PR head it saw) must equal the pinned headSha.
- *  A review of an earlier iteration does not carry forward. */
+ *  A review of an earlier iteration does not carry forward.
+ *  S8/H3: the CODER's own bound identity never satisfies the reviewer
+ *  factor — two agentIds can share one GH login, so identity-level
+ *  exclusion (not just agentId-level) is what blocks self-review. */
 export function resolveReviewerFactor(
   snapshot: { prNumber: number; headSha: string },
   prEvidence: ProcessDemoEvidenceRow[],
   reviewerGithubIdentity: string | null,
+  coderGithubIdentity: string | null,
 ): { verdict: ReviewerVerdict; evidenceId: string | null } {
   if (!reviewerGithubIdentity) {
+    return { verdict: "MISSING", evidenceId: null };
+  }
+  // Shared identity ⇒ every "review" is self-review — MISSING.
+  if (
+    coderGithubIdentity &&
+    reviewerGithubIdentity.toLowerCase() === coderGithubIdentity.toLowerCase()
+  ) {
     return { verdict: "MISSING", evidenceId: null };
   }
   const wanted = prEvidence.filter(
@@ -29,6 +40,7 @@ export function resolveReviewerFactor(
       r.kind === "REVIEW_SUBMITTED" &&
       r.actorLogin?.toLowerCase() ===
         reviewerGithubIdentity.toLowerCase() &&
+      r.actorLogin?.toLowerCase() !== coderGithubIdentity?.toLowerCase() &&
       (r.commitSha === snapshot.headSha ||
         (r.payload as { headSha?: string } | null)?.headSha ===
           snapshot.headSha),
