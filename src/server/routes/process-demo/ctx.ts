@@ -13,6 +13,7 @@ import type { OperatorStore } from "../../lib/operators";
 import { getAgentRegistrationStore } from "../../lib/agent-registration/store";
 import { errorResponse } from "../../lib/error-response";
 import { githubWebhookSecret } from "../../lib/process-demo/github/sign";
+import { defaultProviders } from "../../lib/process-demo/providers";
 import type { ProcessDemoDeps } from "../../lib/process-demo/service";
 import { ProcessDemoError } from "../../lib/process-demo/service";
 import type { AgentRegistrationStore } from "../../lib/agent-registration/store";
@@ -30,6 +31,10 @@ export interface ProcessDemoRouteDeps {
   /** GitHub webhook secret — prod resolves PD_GITHUB_WEBHOOK_SECRET
    *  via `githubWebhookSecret()` when absent (S2). */
   webhookSecret?: string;
+  /** S3 provider adapters — prod resolves env-configured http
+   *  providers (PD_<NAME>_ENDPOINT/TOKEN) when absent; an
+   *  unconfigured provider answers PROVIDER_UNCONFIGURED. */
+  providers?: ProcessDemoDeps["providers"];
   now?: () => number;
 }
 
@@ -58,6 +63,10 @@ export function makeRouteCtx(deps: ProcessDemoRouteDeps): RouteCtx {
           ? deps.registrations
           : getAgentRegistrationStore(),
       ledger: deps.ledger,
+      providers:
+        deps.providers !== undefined
+          ? deps.providers
+          : defaultProviders(process.env),
       now: deps.now,
     };
   };
