@@ -39,14 +39,27 @@ External Arc Studio remains blocked (`arc-studio run` → Cloudflare
 403; `arc-studio login` is a browser flow — **user action needed**).
 Interim substitute (same pattern as S8): an independent `reviewer`
 subagent re-verified every FIXED claim in REVIEW-FINDINGS-260.md
-against the code, including the new S9 fixes — verdict appended to
-the findings doc when it lands.
+against the code, including the new S9 fixes.
+
+**Verdict: APPROVE WITH NITS** — all C/H + medium fixes verified real
+and mechanism-correct; M13's index predicate matches the code-level
+liveness definition exactly (HOLD stays live). One actionable nit
+found and fixed on the spot: `github.ts` raced-flip "409" +
+repo-not-found "404" + `orchestrate.ts` exec-not-found "404" were
+plain `Error` objects that `ctx.fail` collapsed to 500 — now
+`errorResponse` typed statuses (commit `dbbec564`, +2 specs).
+Doc-vs-code corrections folded into the findings doc
+(`ROLE_CONFLICT`, `RECIPIENT_SEALED`). Documented-accepted nits:
+reviewer-factor oldest-exec `find` (unreachable), `SUPERSEDED`/
+`CANCELLED` vocabulary-only statuses (deliberate — role seat never
+re-staffs), hardcoded terminal-state list in the index predicate
+(future states need a new migration).
 
 ## Gate
 
 - `tsc --noEmit` clean (server + database-epic-260)
 - `eslint` clean (0 errors)
-- `vitest` **111/111** process-demo (106 → +5 S9 specs)
+- `vitest` **113/113** process-demo (106 → +5 S9 specs, +2 verify-nit specs)
 - `check:openapi` clean
 - Deploy mirror `deploy/database/` synced (contract + migration)
 
