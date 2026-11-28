@@ -460,6 +460,10 @@
       "model": "SpendEvent",
       "namespace": "public"
     },
+    "stateTransitionProjection": {
+      "model": "StateTransitionProjection",
+      "namespace": "public"
+    },
     "surveyAnswer": {
       "model": "SurveyAnswer",
       "namespace": "public"
@@ -14053,6 +14057,177 @@
               "table": "spendEvent"
             }
           },
+          "StateTransitionProjection": {
+            "fields": {
+              "anchorStatus": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "commitmentHash": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "commitmentId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              },
+              "evidenceRoot": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "fromState": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "policyHash": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "sourceEventRefs": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "subjectAssetRef": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "subjectNamespace": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "subjectRefType": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "subjectValue": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "toState": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "txHash": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              },
+              "verificationResult": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "anchorStatus": {
+                  "column": "anchorStatus"
+                },
+                "commitmentHash": {
+                  "column": "commitmentHash"
+                },
+                "commitmentId": {
+                  "column": "commitmentId"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "evidenceRoot": {
+                  "column": "evidenceRoot"
+                },
+                "fromState": {
+                  "column": "fromState"
+                },
+                "policyHash": {
+                  "column": "policyHash"
+                },
+                "sourceEventRefs": {
+                  "column": "sourceEventRefs"
+                },
+                "subjectAssetRef": {
+                  "column": "subjectAssetRef"
+                },
+                "subjectNamespace": {
+                  "column": "subjectNamespace"
+                },
+                "subjectRefType": {
+                  "column": "subjectRefType"
+                },
+                "subjectValue": {
+                  "column": "subjectValue"
+                },
+                "toState": {
+                  "column": "toState"
+                },
+                "txHash": {
+                  "column": "txHash"
+                },
+                "updatedAt": {
+                  "column": "updatedAt"
+                },
+                "verificationResult": {
+                  "column": "verificationResult"
+                }
+              },
+              "namespaceId": "public",
+              "table": "stateTransitionProjection"
+            }
+          },
           "SurveyAnswer": {
             "fields": {
               "agentId": {
@@ -25430,6 +25605,118 @@
               },
               "uniques": []
             },
+            "stateTransitionProjection": {
+              "columns": {
+                "anchorStatus": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "commitmentHash": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "commitmentId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                },
+                "evidenceRoot": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "fromState": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "policyHash": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "sourceEventRefs": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": false
+                },
+                "subjectAssetRef": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": false
+                },
+                "subjectNamespace": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "subjectRefType": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "subjectValue": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "toState": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "txHash": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "updatedAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                },
+                "verificationResult": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "createdAt"
+                  ],
+                  "name": "stp_created_9575dbd7",
+                  "prefix": "stp_created",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "subjectNamespace",
+                    "subjectRefType",
+                    "subjectValue",
+                    "createdAt"
+                  ],
+                  "name": "stp_subject_created_6243bf9a",
+                  "prefix": "stp_subject_created",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "commitmentId"
+                ]
+              },
+              "uniques": []
+            },
             "surveyAnswer": {
               "columns": {
                 "agentId": {
@@ -25933,10 +26220,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "eec9c2ce07470875b45614074c3c244a64d271ad91d8eb9fd45ccc2864b0d0b4"
+    "storageHash": "d5655176384510ec5f58029fbac6648110df8c1a01f2601d1deb5e2734751d4f"
   },
   "execution": {
-    "executionHash": "2440cddea00bafb523a6d4d26eab0c556f59e774190f0d00b70b0a663af5a3e2",
+    "executionHash": "47d4017af8260b290d4e6bafa09c65050c4c88d96c3e61bdfd30779c9c7f3893",
     "mutations": {
       "defaults": [
         {
@@ -27772,6 +28059,21 @@
             "column": "updatedAt",
             "namespace": "public",
             "table": "spendEvent"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "onUpdate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "updatedAt",
+            "namespace": "public",
+            "table": "stateTransitionProjection"
           }
         },
         {

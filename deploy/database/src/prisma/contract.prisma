@@ -2520,3 +2520,38 @@ model ProcessDemoExecution {
   @@index([agentId, state])
   @@index([state, createdAt])
 }
+
+// ─── EPIC-237: State Transition Commitments (SLICE-237-6) ────────────
+// Rebuildable query projection over stored StateTransitionCommitment
+// artifacts + the 237-5 anchor outbox — the artifact store + anchor
+// records are the source of truth; this table is a rebuildable fold:
+// never store authoritative fields here that are absent from the
+// artifacts/anchor records (D-235-18, same rule as AgentTrustEdge).
+// The denormalized subject triple (namespace/refType/value of
+// subjectAssetRef.externalReferences[0]) carries the asset-history
+// index; the full ref + causation chain ride as Json (256MB PG rule —
+// no nested indexes). anchorStatus/txHash are folds of anchor records,
+// restored from those records on rebuild — never from memory.
+// createdAt is supplied (= StoredCommitment.storedAt), NOT defaulted —
+// a drop+rebuild must reproduce the same content bit-in-bit.
+model StateTransitionProjection {
+  commitmentId       String            @id // Q5 content key — row id IS the dedup identity
+  subjectNamespace   String            // denormalized externalReferences[0]
+  subjectRefType     String
+  subjectValue       String
+  fromState          String
+  toState            String
+  commitmentHash     String            // artifactHash.value — keccak256 sealed
+  policyHash         String            // policyHash.value — verified digest
+  evidenceRoot       String            // evidenceRoot.value — sha256 evidence set
+  verificationResult String            // "ACCEPTED" literal today
+  anchorStatus       String            // none|pending|anchored|failed_final (237-5 fold)
+  txHash             String?
+  subjectAssetRef    Json              // full AssetRef — queries use the denormalized triple
+  sourceEventRefs    Json              // causationEventRefs verbatim (SpecEventRef[])
+  createdAt          TimestamptzString // = StoredCommitment.storedAt — rebuild-deterministic
+  updatedAt          temporal.updatedAtString()
+
+  @@index([subjectNamespace, subjectRefType, subjectValue, createdAt], name: "stp_subject_created")
+  @@index([createdAt], name: "stp_created")
+}
