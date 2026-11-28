@@ -2480,6 +2480,14 @@ model ProcessDemoAssignment {
 
   @@index([taskId, role, status])
   @@index([agentId, status])
+  // S9/M13: the ACTIVE-seat invariant was code-level only — a raced
+  // createAssignment pair could both insert. DB-level truth.
+  @@index(
+    [taskId, role],
+    unique: true,
+    where: "(status = 'ACTIVE')",
+    name: "processDemoAssignment_one_active_role"
+  )
 }
 
 // Execution record = binding (D-260-6) + state machine (D-260-13).
@@ -2511,6 +2519,8 @@ model ProcessDemoExecution {
   startedAtMs            BigInt?
   submittedAtMs          BigInt?
   closedAtMs             BigInt?
+  // stamped on every state change — sweep deadlines anchor here.
+  stateEnteredAtMs       BigInt?
   createdAtMs            BigInt
   payload                Json
   createdAt              TimestamptzString @default(now())
@@ -2519,4 +2529,394 @@ model ProcessDemoExecution {
   @@index([taskId, state])
   @@index([agentId, state])
   @@index([state, createdAt])
+  // S9/M13: one live execution per (taskId, role) — HOLD states count
+  // as live (a parked exec still occupies the role seat).
+  @@index(
+    [taskId, role],
+    unique: true,
+    where: "(state NOT IN ('ACCEPTED','REJECTED','CANCELLED','AGENT_NOT_STARTED','AGENT_STALLED','SUBMISSION_MISSING','CI_STALLED','REVIEW_INCOMPLETE','VERIFIER_UNAVAILABLE'))",
+    name: "processDemoExecution_one_live_role"
+  )
+}
+
+// ─── EPIC-260 / SLICE-260-2: GitHub evidence layer (D-260-3/7/8) ──
+
+// Demo-repo allowlist: the ONLY GitHub repositories the collector
+// accepts webhooks for — arbitrary repos reject (D-260-20.3 dedicated
+// demo repo). Matched on repositoryId (numeric — survives renames);
+// owner/name are denormalized display fields.
+model ProcessDemoRepository {
+  id            String            @id @default(uuid())
+  repositoryId  BigInt            @unique // GitHub repo id — stable across renames
+  owner         String
+  name          String
+  fullName      String // owner/name
+  defaultBranch String?
+  status        String // active|disabled
+  addedBy       String? // operator principal
+  payload       Json
+  createdAt     TimestamptzString @default(now())
+  updatedAt     temporal.updatedAtString()
+
+  @@index([status])
+  @@index([fullName])
+}
+
+// One row per X-GitHub-Delivery GUID — receipt dedupe + forensic
+// record. signatureOk is always true: bad-signature deliveries are
+// 401'd BEFORE this row exists — a forged deliveryId must never be
+// able to squat the dedupe key. payload = raw untrusted body
+// (D-260-20.4) — forensics only, never interpreted as instructions.
+model ProcessDemoWebhookDelivery {
+  id            String            @id @default(uuid())
+  deliveryId    String            @unique // X-GitHub-Delivery
+  event         String // X-GitHub-Event
+  action        String?
+  repositoryId  BigInt?
+  signatureOk   Boolean
+  outcome       String // received|duplicate|repo_not_allowed|
+  //                     ignored_unsupported|recorded|error
+  error         String?
+  payloadHash   String // sha256 hex of raw body
+  payload       Json
+  receivedAtMs  BigInt
+  processedAtMs BigInt?
+  createdAt     TimestamptzString @default(now())
+  updatedAt     temporal.updatedAtString()
+
+  @@index([event, createdAt])
+  @@index([repositoryId])
+}
+
+// Normalized evidence artifact (D-260-7 work/process evidence — the
+// evidence layer, NOT the financial ledger). dedupeKey is
+// deterministic per logical fact — webhook redeliveries and repeat
+// observations converge, never duplicate (G30). executionId/taskId/
+// agentId are the BINDING: set from the branch convention
+// (pd/<executionId>) at collect time, or retro-bound when a
+// submission snapshot pins the PR. actorMatch records whether the GH
+// actor login equals the bound execution's githubIdentity — an
+// accountability link, never proof of authorship (D-260-6).
+// payload carries ONLY normalized bounded fields (sha, pr#, url,
+// login, timestamps, state) — free text stays in the delivery row.
+model ProcessDemoEvidence {
+  id            String            @id @default(uuid())
+  dedupeKey     String            @unique
+  kind          String // COMMIT_CREATED|PULL_REQUEST_OPENED|
+  //                     REVIEW_SUBMITTED|CI_STARTED|CI_COMPLETED
+  repositoryId  BigInt
+  taskId        String?
+  executionId   String?
+  agentId       String?
+  prNumber      Int?
+  commitSha     String?
+  actorLogin    String?
+  actorMatch    Boolean?
+  url           String?
+  occurredAtMs  BigInt
+  receivedAtMs  BigInt
+  deliveryId    String // → ProcessDemoWebhookDelivery.deliveryId
+  snapshotId    String? // → snapshot that retro-bound this row
+  payloadHash   String
+  payload       Json
+  createdAt     TimestamptzString @default(now())
+  updatedAt     temporal.updatedAtString()
+
+  @@index([kind, repositoryId, createdAt])
+  @@index([executionId, kind])
+  @@index([taskId, kind])
+  @@index([repositoryId, prNumber, kind])
+}
+
+// Immutable submission snapshot (D-260-8): pinned at submit —
+// task/execution/iteration/pr/head/base/ts. A new commit after a
+// verdict = a NEW row (iteration+1); a verdict never migrates across
+// snapshots. (executionId, headSha) unique: a same-SHA re-submit is
+// an idempotent replay, not a new revision.
+model ProcessDemoSubmissionSnapshot {
+  id            String            @id @default(uuid())
+  taskId        String
+  executionId   String
+  iteration     Int
+  repositoryId  BigInt
+  prNumber      Int
+  headSha       String
+  baseSha       String
+  submittedAtMs BigInt
+  recordedBy    String // operator/agent principal that pinned it
+  payload       Json
+  createdAt     TimestamptzString @default(now())
+  updatedAt     temporal.updatedAtString()
+
+  @@unique([executionId, iteration])
+  @@unique([executionId, headSha])
+  @@index([taskId, createdAt])
+}
+
+// ─── EPIC-260 / SLICE-260-3: provider orchestration (D-260-5/13/20) ─
+
+// Provider session audit trail: one row per agent launch — initial
+// launch AND every rework iteration (executionId,iteration unique).
+// The session is the provider's CLAIM of work; the collector's
+// evidence is the fact — sweep timeouts compare the two.
+model ProcessDemoSession {
+  id          String            @id @default(uuid())
+  executionId String
+  // launch iteration — 1 at first launch, +1 per rework.
+  iteration   Int
+  provider    String
+  // provider-assigned session ref — (provider,sessionRef) unique.
+  sessionRef  String
+  status      String // starting|running|completed|failed|cancelled
+  spec        Json // TaskSpec as delivered (branch, instructions…)
+  startedAtMs BigInt
+  endedAtMs   BigInt?
+  payload     Json
+  createdAt   TimestamptzString @default(now())
+  updatedAt   temporal.updatedAtString()
+
+  @@unique([executionId, iteration])
+  @@unique([provider, sessionRef])
+  @@index([executionId, status])
+  @@index([status, startedAtMs])
+}
+
+// ─── EPIC-260 / SLICE-260-4: acceptance & settlement (D-260-10..13) ─
+
+// AcceptanceVerdict (D-260-2 stable interface, D-260-10 three-factor
+// acceptance): the verifier's signed decision on a PINNED snapshot.
+// Factors are recorded as resolved — reviewerVerdict/ciVerdict name
+// the bound-evidence outcome, never a copied claim; verifierOutcome
+// is the independent check (presence/consistency of evidence —
+// D-260-10: never trusts another agent's text verdict). A decided
+// verdict (ACCEPTED|REJECTED) is terminal for its snapshot — HOLD may
+// be superseded by a later verdict on the same or a new snapshot.
+model ProcessDemoAcceptanceVerdict {
+  id                   String            @id @default(uuid())
+  taskId               String
+  executionId          String // decided (coder) execution
+  snapshotId           String // the judged pinned revision (D-260-8)
+  iteration            Int
+  verifierAssignmentId String? // verifier role assignment (O8)
+  verifierAgentId      String?
+  reviewerVerdict      String // APPROVED|CHANGES_REQUESTED|MISSING
+  reviewerEvidenceId   String?
+  ciVerdict            String // PASSED|FAILED|MISSING
+  ciEvidenceId         String?
+  verifierOutcome      String // APPROVE|REJECT
+  decision             String // ACCEPTED|REJECTED|HOLD
+  reasonCodes          Json // string[]
+  signature            String? // signer-seam signature (O8)
+  signer               String?
+  decidedBy            String // submitting principal
+  decidedAtMs          BigInt
+  payload              Json
+  createdAt            TimestamptzString @default(now())
+  updatedAt            temporal.updatedAtString()
+
+  @@index([taskId, decidedAtMs], map: "pdVerdict_task_decided")
+  @@index([snapshotId], map: "pdVerdict_snapshot")
+  @@index([executionId, decidedAtMs], map: "pdVerdict_exec_decided")
+}
+
+// EscrowObligation (D-260-2 stable interface, D-260-12): ONE payout
+// obligation per (taskId, role) — the contract cannot split one
+// escrow, so each payable participant gets their own job slot.
+// correlationId groups the task's jobs into one economic task for the
+// viewer. recipientWallet is COPIED from the execution binding
+// (assignedWallet — never re-derived at settle; D-260-11 self-pay
+// prevention). Status is the public settlement matrix value
+// (r2: ledger-fact × on-chain receipt) — settleInitiated+escrowState
+// are the raw facts it derives from. jobRef = deterministic bytes32
+// slot (keccak("pd260:"+taskId+":"+role)) — a retried deposit hits
+// the SAME hold slot, never a second escrow.
+model ProcessDemoEscrowObligation {
+  id               String            @id @default(uuid())
+  taskId           String
+  correlationId    String // shared across the task's jobs (D-260-12)
+  executionId      String
+  role             String // coder|reviewer (verifier unpaid in v1)
+  recipientWallet  String // snapshot from execution.assignedWallet
+  amount           String // decimal USDC — never a float
+  currency         String // USDC
+  condition        String // FINAL_ACCEPTANCE|REVIEW_COMPLETED
+  status           String // NOT_SETTLED|PENDING|PENDING_ON_CHAIN|
+  //                        CONFIRMED|INCONSISTENT|UNVERIFIED|RECLAIMED
+  jobRef           String // 0x bytes32 chain slot (deterministic)
+  settleInitiated  Boolean           @default(false)
+  escrowState      String // none|held|released|reclaimed — chain fact
+  conditionMetAtMs BigInt?
+  depositTxHash    String?
+  releaseTxHash    String?
+  reclaimTxHash    String?
+  settledAtMs      BigInt?
+  payload          Json
+  createdAt        TimestamptzString @default(now())
+  updatedAt        temporal.updatedAtString()
+
+  @@unique([taskId, role])
+  @@index([correlationId])
+  @@index([status])
+  @@index([executionId])
+}
+
+// SettlementReceipt (D-260-2): verified on-chain receipt fact per
+// obligation tx (r2: chainId, txHash, block, status, confirmations,
+// checked_at, verification source). txHash unique — replay/webhook
+// redelivery records once; settlement state is recoverable from
+// events + these receipts.
+model ProcessDemoSettlementReceipt {
+  id            String            @id @default(uuid())
+  obligationId  String
+  txHash        String            @unique
+  chainId       String
+  purpose       String // deposit|approve|release|reclaim
+  receiptStatus String // pending|confirmed|reverted|unavailable
+  blockNumber   BigInt?
+  confirmations Int?
+  checkedAtMs   BigInt
+  source        String // verification source (r2 — never an explorer link)
+  payload       Json
+  createdAt     TimestamptzString @default(now())
+  updatedAt     temporal.updatedAtString()
+
+  @@index([obligationId, purpose])
+}
+
+// ═══ SLICE-260-5 — economic model + resource metering ═════════════
+//
+// Three separate economies (D-260-16): PAYMENT (estimate/obligations —
+// this model family + S4 escrow), RESOURCE (token estimate + usage),
+// PERFORMANCE (rework iterations / verdicts). They never merge into
+// one number — actualPaid is derived from confirmed payments only,
+// never from tokens.
+
+// TaskEstimate (D-260-15, D-260-2 stable interface): the operator's
+// money estimate — insert-only, versioned. A change = a NEW version
+// row with a required reason (G26); the old version stays in history.
+// Frozen semantics = there is no update path at all. The rework
+// budget lives here: includedReworkIterations bounds the coder's
+// rework rounds (G25 — exceed → HOLD_FOR_OPERATOR).
+model ProcessDemoTaskEstimate {
+  id                       String            @id @default(uuid())
+  taskId                   String
+  version                  Int // 1,2,3… monotonically per task
+  currency                 String // USDC
+  total                    String // decimal — never a float
+  roleBudgets              Json // {coder:"x",reviewer:"y"} decimals
+  includedReworkIterations Int
+  reason                   String? // required for version>1 (G26)
+  createdBy                String? // operator principal
+  createdAtMs              BigInt
+  payload                  Json
+  createdAt                TimestamptzString @default(now())
+  updatedAt                temporal.updatedAtString()
+
+  @@unique([taskId, version], map: "pdTaskEst_task_version")
+  @@index([taskId, createdAtMs], map: "pdTaskEst_task_created")
+}
+
+// SliceEstimate (D-260-17 / r6): the RESOURCE estimate for one work
+// slice (= one execution). Insert-only, versioned — a budget bump is
+// a new version with reason, which doubles as the operator-approval
+// audit trail for extra budget (G40). The four estimate
+// characteristics stay SEPARATE fields (complexity / role requirement
+// / token estimate / reward) — no merged blob.
+model ProcessDemoSliceEstimate {
+  id                    String            @id @default(uuid())
+  executionId           String
+  taskId                String
+  role                  String // coder|reviewer|verifier
+  version               Int
+  complexityEstimate    String? // freeform (low|medium|high|…)
+  roleRequirement       String // e.g. "senior solidity reviewer"
+  estimatedInputTokens  BigInt
+  estimatedOutputTokens BigInt
+  rewardAmount          String // decimal — never a float
+  rewardCurrency        String
+  estimationVersion     String // estimator/model version tag (r6)
+  reason                String? // required for version>1
+  createdBy             String? // operator principal
+  createdAtMs           BigInt
+  payload               Json
+  createdAt             TimestamptzString @default(now())
+  updatedAt             temporal.updatedAtString()
+
+  @@unique([executionId, version], map: "pdSliceEst_exec_version")
+  @@index([taskId], map: "pdSliceEst_task")
+}
+
+// ExecutionUsage (D-260-17): append-only token-usage facts per
+// operation. Token categories NEVER collapse (G35/G36 — providers
+// count cached/reasoning differently); `source` records WHO reported
+// the numbers (agent_reported|provider_reported|verified) — a claim
+// and a verified fact are different rows, not a flag flip.
+// (executionId, operationId) unique — a re-reported operation
+// records once (idempotent intake).
+model ProcessDemoExecutionUsage {
+  id                String            @id @default(uuid())
+  executionId       String
+  operationId       String
+  inputTokens       BigInt?
+  outputTokens      BigInt?
+  cachedInputTokens BigInt?
+  reasoningTokens   BigInt?
+  source            String // agent_reported|provider_reported|verified
+  provider          String?
+  model             String?
+  recordedAtMs      BigInt
+  payload           Json
+  createdAt         TimestamptzString @default(now())
+  updatedAt         temporal.updatedAtString()
+
+  @@unique([executionId, operationId], map: "pdUsage_exec_op")
+  @@index([executionId, recordedAtMs], map: "pdUsage_exec_recorded")
+}
+
+// BudgetEvent (D-260-17/G38): the first crossing of each budget band
+// per (execution, live estimate-version). A new SliceEstimate version
+// (operator-approved extra budget) opens a new epoch — the same
+// threshold may legitimately fire again under it.
+model ProcessDemoBudgetEvent {
+  id              String            @id @default(uuid())
+  executionId     String
+  taskId          String // denormalized for task-scoped reads
+  estimateVersion Int // slice-estimate epoch that was live
+  kind            String // BUDGET_WARNING|BUDGET_EXHAUSTED
+  usedTokens      BigInt // budget basis: Σ input+output
+  budgetTokens    BigInt // est input+output at crossing
+  pctBp           Int // used/budget in basis points
+  atMs            BigInt
+  payload         Json
+  createdAt       TimestamptzString @default(now())
+  updatedAt       temporal.updatedAtString()
+
+  @@unique(
+    [executionId, estimateVersion, kind],
+    map: "pdBudgetEvt_exec_ver_kind",
+  )
+  @@index([executionId, atMs], map: "pdBudgetEvt_exec_at")
+  @@index([taskId, atMs], map: "pdBudgetEvt_task_at")
+}
+
+// OverrunClassification (D-260-16): append-only operator verdicts on
+// WHY actual usage exceeded the estimate — never an automatic
+// penalty and never an automatic payment (G39/G40). Re-classification
+// adds a row; the latest atMs wins on read.
+model ProcessDemoOverrunClassification {
+  id           String            @id @default(uuid())
+  executionId  String
+  reason       String // estimation_error|context_overhead|
+  //                    inefficient_execution|model_limitation|
+  //                    scope_change|rework
+  notes        String?
+  classifiedBy String
+  usedTokens   BigInt // totals at classification time
+  budgetTokens BigInt
+  atMs         BigInt
+  payload      Json
+  createdAt    TimestamptzString @default(now())
+  updatedAt    temporal.updatedAtString()
+
+  @@index([executionId, atMs], map: "pdOverrun_exec_at")
 }
