@@ -15,6 +15,7 @@
  * (D-235-12) — the emitted shape is the lockstep mirror.
  */
 import { createHash } from "node:crypto";
+import { z } from "zod";
 import { canonicalJson } from "../../eaas/verdict";
 
 /** Mirror of DIGEST_DOMAIN_SEPARATORS (process-contracts v1/digests). */
@@ -26,7 +27,21 @@ export const DIGEST_DOMAIN_SEPARATORS = {
 export type DigestDomainSeparator =
   (typeof DIGEST_DOMAIN_SEPARATORS)[keyof typeof DIGEST_DOMAIN_SEPARATORS];
 
-/** Mirror of DigestDescriptorSchema (process-contracts v1). */
+const DIGEST_VALUE_RE = /^(0x)?[0-9a-fA-F]{64}$/;
+
+/** Mirror of DigestDescriptorSchema (process-contracts v1/digests). */
+export const DigestDescriptorSchema = z
+  .object({
+    canonicalization: z.literal("RFC8785"),
+    hashAlgorithm: z.literal("SHA-256"),
+    domainSeparator: z.enum([
+      DIGEST_DOMAIN_SEPARATORS.POLICY,
+      DIGEST_DOMAIN_SEPARATORS.ACCEPTANCE_CRITERIA,
+      DIGEST_DOMAIN_SEPARATORS.EVIDENCE_ROOT,
+    ]),
+    value: z.string().regex(DIGEST_VALUE_RE),
+  })
+  .strict();
 export interface DigestDescriptor {
   canonicalization: "RFC8785";
   hashAlgorithm: "SHA-256";
