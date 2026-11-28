@@ -171,10 +171,12 @@ export function registerGithubRoutes(r: Hono, ctx: RouteCtx): void {
           `invalid status: ${b.error.issues[0]?.message ?? "schema mismatch"}`,
         );
       }
+      const repoId = Number(c.req.param("repositoryId"));
+      if (!Number.isSafeInteger(repoId) || repoId <= 0) {
+        return ctx.badBody(c, "repositoryId must be a positive integer");
+      }
       const store = ctx.getDb().processDemo.repositories;
-      const repo = await store.getByRepositoryId(
-        Number(c.req.param("repositoryId")),
-      );
+      const repo = await store.getByRepositoryId(repoId);
       if (!repo) {
         return ctx.fail(
           c,
@@ -188,7 +190,18 @@ export function registerGithubRoutes(r: Hono, ctx: RouteCtx): void {
         repo.status === b.data.status
           ? repo
           : await store.applyStatus(repo.id, repo.status, b.data.status);
-      return c.json({ ok: true, repository: updated ?? repo });
+      if (!updated) {
+        // CAS lost — the status moved under us; report it, don't
+        // echo the stale row as if the flip landed.
+        return ctx.fail(
+          c,
+          Object.assign(new Error("repository status raced — re-read"), {
+            code: "RESOURCE_CONFLICT",
+            status: 409,
+          }),
+        );
+      }
+      return c.json({ ok: true, repository: updated });
     },
   );
 

@@ -119,14 +119,25 @@ export async function pinSubmissionSnapshot(
 
   // Collector-seen check (D-260-7): the pinned head must equal the
   // latest observed PR head — no trusting the submit claim itself.
+  // S8/M8: and the latest row must not be bound to a DIFFERENT
+  // execution — pinning another exec's PR is a cross-exec claim,
+  // not a submission.
   const prEvidence = await deps.stores.evidence.listByPr(
     repositoryId,
     input.prNumber,
     { kind: "PULL_REQUEST_OPENED" },
   );
-  const latestHead = prEvidence.length
-    ? shaOf(prEvidence[prEvidence.length - 1]!)
-    : null;
+  const latestRow = prEvidence.at(-1);
+  if (
+    latestRow?.executionId &&
+    latestRow.executionId !== executionId
+  ) {
+    throw conflict(
+      `PR #${input.prNumber} is already bound to execution ${latestRow.executionId} — cannot pin it to ${executionId}`,
+      "SUBMISSION_FOREIGN_PR",
+    );
+  }
+  const latestHead = latestRow ? shaOf(latestRow) : null;
   if (latestHead === null || latestHead.toLowerCase() !== headSha) {
     throw conflict(
       `submission claims head ${headSha} but collector last saw ${latestHead ?? "nothing"} for PR #${input.prNumber}`,

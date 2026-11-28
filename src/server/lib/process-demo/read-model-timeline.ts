@@ -19,6 +19,19 @@ import type {
 import type { ProcessDemoDeps } from "./service";
 import type { DemoTimelineItem } from "./read-model-contracts";
 
+/** S8/M11: stateReason is operator-facing text — provider session
+ *  refs and URLs are internal plumbing, not public surface. Strip
+ *  them at the projection boundary (the row keeps the verbatim). */
+export function sanitizeStateReason(
+  reason: string | null | undefined,
+): string | null {
+  if (!reason) return null;
+  return reason
+    .replace(/https?:\/\/\S+/g, "[url]")
+    .replace(/\bsession\s+\S+/g, "session")
+    .replace(/\bsessionRef=\S+/g, "sessionRef");
+}
+
 export interface TimelineSources {
   assignments: ProcessDemoAssignmentRow[];
   snapshots: ProcessDemoSnapshotRow[];
@@ -136,7 +149,10 @@ export async function buildTimeline(
         detail: {
           state: exec.state,
           ...(exec.stateReason
-            ? { stateReason: exec.stateReason }
+            ? {
+                stateReason:
+                  sanitizeStateReason(exec.stateReason) ?? undefined,
+              }
             : {}),
         },
       });
