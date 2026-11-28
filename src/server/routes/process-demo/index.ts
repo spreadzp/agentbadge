@@ -11,6 +11,15 @@
  *   POST /admin/process-demo/executions/:id/transition  state machine move
  *   POST /admin/process-demo/executions/:id/recipient   audited rebind
  *                                                       (D-260-20.2)
+ *   POST /admin/process-demo/repositories[+status]    GH allowlist
+ *   POST /admin/process-demo/executions/:id/submissions pin snapshot
+ *   GET  …/executions/:id/{submissions,evidence}      revisions+evidence
+ *   GET  …/tasks/:id/{submissions,evidence}           task rollup reads
+ *   GET  /admin/process-demo/github/deliveries        delivery audit
+ *   POST /webhooks/github                             GH intake — auth
+ *                                                       is the HMAC
+ *                                                       signature, NOT
+ *                                                       operatorAuth
  *
  * Mounted under `/admin/` → no-store cache headers for free, and the
  * capability gate's verb fallback scopes GETs `read`, writes `workflow`.
@@ -31,6 +40,8 @@ import {
 import { registerAgentRoutes } from "./agents";
 import { registerTaskRoutes } from "./tasks";
 import { registerExecutionRoutes } from "./executions";
+import { registerGithubRoutes } from "./github";
+import { registerSubmissionRoutes } from "./submissions";
 
 export type { ProcessDemoRouteDeps } from "./ctx";
 
@@ -47,5 +58,7 @@ export function createProcessDemoRoutes(
   registerAgentRoutes(r, ctx);
   registerTaskRoutes(r, ctx);
   registerExecutionRoutes(r, ctx);
+  registerGithubRoutes(r, ctx);
+  registerSubmissionRoutes(r, ctx);
   return r;
 }
