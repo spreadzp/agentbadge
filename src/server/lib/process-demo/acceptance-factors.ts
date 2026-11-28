@@ -58,14 +58,38 @@ export function resolveReviewerFactor(
   };
 }
 
+/** S9/H5: a CI row counts only when its sender login is allowlisted —
+ *  commit_sha binding is content-addressed, but ANY GitHub app can
+ *  emit a signed webhook delivery; the allowlist is what separates
+ *  "CI ran" from "someone posted a green check". Unset/empty ⇒
+ *  nothing is trusted (fail-closed). */
+export function ciSenderTrusted(
+  row: ProcessDemoEvidenceRow,
+  allowlist: readonly string[] | null | undefined,
+): boolean {
+  if (!allowlist || allowlist.length === 0) return false;
+  const sender =
+    row.actorLogin ??
+    (row.payload as { senderLogin?: string } | null)?.senderLogin;
+  if (!sender) return false;
+  const s = sender.toLowerCase();
+  return allowlist.some((login) => login.toLowerCase() === s);
+}
+
 /** CI verdict pinned to the snapshot's headSha — a green check on a
- *  DIFFERENT commit is MISSING, never carried over (the AC case). */
+ *  DIFFERENT commit is MISSING, never carried over (the AC case).
+ *  S9/H5: rows from non-allowlisted senders are MISSING too — the
+ *  webhook signature proves origin, not that the sender IS the CI. */
 export function resolveCiFactor(
   snapshot: { headSha: string },
   boundEvidence: ProcessDemoEvidenceRow[],
+  ciAllowlist?: readonly string[] | null,
 ): { verdict: CiVerdict; evidenceId: string | null } {
   const wanted = boundEvidence.filter(
-    (r) => r.kind === "CI_COMPLETED" && r.commitSha === snapshot.headSha,
+    (r) =>
+      r.kind === "CI_COMPLETED" &&
+      r.commitSha === snapshot.headSha &&
+      ciSenderTrusted(r, ciAllowlist),
   );
   const latest = wanted.at(-1);
   if (!latest) return { verdict: "MISSING", evidenceId: null };

@@ -111,7 +111,9 @@ export async function createAssignment(
   // demo profile was created still blocks assignment (D-260-9).
   await requireActiveRegistration(input.agentId, deps);
 
-  return deps.stores.atomic(async (s) => {
+  // S9/M12: the emit fires AFTER commit — an emit inside the atomic
+  // leaves a phantom ledger row if the tx rolls back.
+  const created = await deps.stores.atomic(async (s) => {
     // D-260-11: one ACTIVE per (task, role).
     if (await s.assignments.findActive(input.taskId, input.role)) {
       throw conflict(
@@ -180,26 +182,26 @@ export async function createAssignment(
     if (task.status === "OPEN") {
       await s.tasks.applyStatus(task.id, "OPEN", "IN_PROGRESS");
     }
-
-    emitOf(
-      deps,
-      execution,
-      TASK_ASSIGNED_SEQ,
-      "work_offer",
-      {
-        taskRef: input.taskId,
-        terms: {
-          demoEvent: "TASK_ASSIGNED",
-          assignmentId: assignment.id,
-          executionId: execution.id,
-          role: input.role,
-          assignedWallet: execution.assignedWallet,
-        },
-      },
-      operator,
-    );
     return { assignment, execution, replayed: false };
   });
+  emitOf(
+    deps,
+    created.execution,
+    TASK_ASSIGNED_SEQ,
+    "work_offer",
+    {
+      taskRef: input.taskId,
+      terms: {
+        demoEvent: "TASK_ASSIGNED",
+        assignmentId: created.assignment.id,
+        executionId: created.execution.id,
+        role: input.role,
+        assignedWallet: created.execution.assignedWallet,
+      },
+    },
+    operator,
+  );
+  return created;
 }
 
 // ─── Transitions ──────────────────────────────────────────────────

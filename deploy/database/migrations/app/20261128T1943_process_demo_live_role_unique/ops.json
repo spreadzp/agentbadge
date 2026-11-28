@@ -1,0 +1,80 @@
+[
+  {
+    "id": "index.processDemoAssignment.processDemoAssignment_one_active_role_df1bfa6b",
+    "label": "Create index \"processDemoAssignment_one_active_role_df1bfa6b\" on \"processDemoAssignment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoAssignment_one_active_role_df1bfa6b",
+        "table": "processDemoAssignment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoAssignment_one_active_role_df1bfa6b\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoAssignment_one_active_role_df1bfa6b\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoAssignment_one_active_role_df1bfa6b\"",
+        "sql": "CREATE UNIQUE INDEX \"processDemoAssignment_one_active_role_df1bfa6b\" ON \"public\".\"processDemoAssignment\" (\"taskId\", \"role\") WHERE ((status = 'ACTIVE'))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoAssignment_one_active_role_df1bfa6b\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoAssignment_one_active_role_df1bfa6b\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoExecution.processDemoExecution_one_live_role_27e55f8c",
+    "label": "Create index \"processDemoExecution_one_live_role_27e55f8c\" on \"processDemoExecution\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoExecution_one_live_role_27e55f8c",
+        "table": "processDemoExecution"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoExecution_one_live_role_27e55f8c\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoExecution_one_live_role_27e55f8c\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoExecution_one_live_role_27e55f8c\"",
+        "sql": "CREATE UNIQUE INDEX \"processDemoExecution_one_live_role_27e55f8c\" ON \"public\".\"processDemoExecution\" (\"taskId\", \"role\") WHERE ((state NOT IN ('ACCEPTED','REJECTED','CANCELLED','AGENT_NOT_STARTED','AGENT_STALLED','SUBMISSION_MISSING','CI_STALLED','REVIEW_INCOMPLETE','VERIFIER_UNAVAILABLE')))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoExecution_one_live_role_27e55f8c\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoExecution_one_live_role_27e55f8c\""
+        ]
+      }
+    ]
+  }
+]

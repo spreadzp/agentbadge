@@ -82,6 +82,11 @@ export interface ProcessDemoDeps {
   verifier?: VerifierAdapter | null;
   /** S4 verdict signature seam (operator key); absent → unsigned. */
   verdictSigner?: VerdictSigner | null;
+  /** S9/H5: GitHub logins whose status/check_run deliveries count as
+   *  CI evidence. Unset ⇒ NO sender is trusted (fail-closed — a
+   *  forged webhook can never green-light a snapshot). Prod resolves
+   *  PD_CI_ALLOWLIST (comma-separated). */
+  ciAllowlist?: readonly string[] | null;
   now?: () => number;
 }
 
