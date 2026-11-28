@@ -23,10 +23,7 @@ import { wireOperators } from "./wiring/operators";
 import { wireWitness } from "./wiring/witness";
 import { wireStaticOps, wireOpenApi } from "./wiring/ops";
 import { startBackgroundJobs, wireErrorHandler } from "./wiring/background";
-import {
-  startForensicsIndexer,
-  stopForensicsIndexer,
-} from "./lib/forensics/indexer";
+import { startForensicsIndexer, stopForensicsIndexer } from "./lib/forensics/indexer";
 import { startFxDeltaEngine } from "./lib/fx-delta/boot";
 import { rateLimitMiddleware, createRateLimiter } from "./middleware/rate-limit";
 import { agentKeyAuth } from "./middleware/agent-key-auth";

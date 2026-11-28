@@ -6,7 +6,11 @@
  *          throw → no charge (Sluzen terms §2.1). settled.body → response.
  * Sluzen down/timeout/5xx/429 → fail-closed 503 sluzen_unavailable.
  *          NO challenge caching (nonce is per-request), NO rail fallback.
- * 409 payment_already_settled → passed through to the caller.
+ * 409 payment_already_settled → passed through to the caller. SDK≥1.7.2
+ *          recovers tx_replay/nonce_replay 409s with a txHash into a 200
+ *          (same-process signature replay returns the cached settlement), so
+ *          a raw 409 here means "settled under a different call" — a real
+ *          double-charge attempt, not a ledger retry.
  *
  * The gate is a pure factory: apiBase/resource/timeout/handler/fetchFn are
  * injected so tests mock the network via fetchFn and the handler is a plain
@@ -82,7 +86,8 @@ export function createSluzenGate(opts: SluzenGateOptions): MiddlewareHandler {
         );
       } catch (e) {
         const status = e instanceof FacilitatorRequestError ? e.status : 0;
-        return unavailable(c, undefined, `challenge status ${status}`);
+        const callId = e instanceof FacilitatorRequestError ? e.callId : undefined;
+        return unavailable(c, callId, `challenge status ${status}`);
       }
     }
 
@@ -108,21 +113,22 @@ export function createSluzenGate(opts: SluzenGateOptions): MiddlewareHandler {
       });
     } catch (e) {
       if (e instanceof FacilitatorRequestError) {
+        const callId = e.callId ? { callId: e.callId } : {};
         // Replay of an already-settled payment — honest signal to the caller.
         if (e.status === 409) {
-          logger.info("sluzen gate: replay rejected", { reason: e.reason });
-          return c.json({ error: "payment_already_settled", reason: e.reason }, 409);
+          logger.info("sluzen gate: replay rejected", { reason: e.reason, callId: e.callId });
+          return c.json({ error: "payment_already_settled", reason: e.reason, ...callId }, 409);
         }
         // Challenge-level reject (invalid payment) → fresh 402 via caller retry.
         if (e.status === 402) {
-          return c.json({ error: "payment_invalid", reason: e.reason }, 402);
+          return c.json({ error: "payment_invalid", reason: e.reason, ...callId }, 402);
         }
         // Other 4xx (400 missing/malformed signature, 404 unknown resource)
         // are CLIENT faults — never blame the facilitator with 503.
         if (e.status >= 400 && e.status < 500 && e.status !== 429) {
-          return c.json({ error: "payment_invalid", reason: e.reason }, 402);
+          return c.json({ error: "payment_invalid", reason: e.reason, ...callId }, 402);
         }
-        return unavailable(c, undefined, `settle status ${e.status} ${e.reason}`);
+        return unavailable(c, e.callId, `settle status ${e.status} ${e.reason}`);
       }
       // Handler threw — SDK never submitted → caller not charged (terms §2.1).
       logger.error("sluzen gate: handler failed pre-settle", { error: String(e) });

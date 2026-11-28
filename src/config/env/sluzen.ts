@@ -21,6 +21,12 @@ export interface SluzenEnvConfig {
   apiKey?: string;
   /** Fail-closed budget for facilitator calls (SLUZEN_TIMEOUT_MS, default 8000). */
   timeoutMs: number;
+  /**
+   * CAIP-2 network numeral the registered route lives on (D-210-7:
+   * xrpl:0 = mainnet, xrpl:1 = testnet — flipped vs SDK≤1.7.x comments).
+   * Derived from apiBase ("testnet" host → xrpl:1); SLUZEN_NETWORK overrides.
+   */
+  network: string;
 }
 
 const DEFAULT_TIMEOUT_MS = 8000;
@@ -48,5 +54,8 @@ export function loadSluzen(errors: string[]): SluzenEnvConfig | undefined {
     apiKey: process.env.SLUZEN_API_KEY,
     /** Fail-closed budget for challenge/verify/settle calls. */
     timeoutMs,
+    network:
+      process.env.SLUZEN_NETWORK ??
+      (apiBase.includes("testnet") ? "xrpl:1" : "xrpl:0"),
   };
 }

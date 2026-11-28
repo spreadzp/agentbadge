@@ -21,12 +21,12 @@ import { opsBearerAuth } from "../middleware/ops-auth";
 
 const STARTED_AT = Date.now();
 
-function pilotPayload() {
+function pilotPayload(network: string) {
   return {
     service: "agentbadge",
     rail: "sluzen/xrpl",
     pilot: true,
-    network: "xrpl:0",
+    network,
     message: "AgentBadge Sluzen pilot — this resource was paid with testnet XRP",
     uptimeSec: Math.floor((Date.now() - STARTED_AT) / 1000),
   };
@@ -52,7 +52,7 @@ export async function wireSluzenX402(app: Hono): Promise<boolean> {
       apiBase: cfg.apiBase,
       resource: cfg.resourceUrl,
       timeoutMs: cfg.timeoutMs,
-      handler: () => pilotPayload(),
+      handler: () => pilotPayload(cfg.network),
     }),
   );
 

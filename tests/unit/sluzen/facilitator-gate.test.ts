@@ -5,8 +5,9 @@
  *   POST /facilitator/settle    → 200 {txHash, network, callId} | 409 | 402 | 5xx
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, beforeEach } from "vitest";
 import { Hono } from "hono";
+import { clearFacilitatorSettleCache } from "@sluzen/sdk";
 import { createSluzenGate } from "../../../src/server/lib/sluzen/facilitator-gate";
 
 const API_BASE = "https://api.sluzen.network";
@@ -17,7 +18,7 @@ const PAYMENT_REQUIRED = Buffer.from(
     accepts: [
       {
         scheme: "exact",
-        network: "xrpl:0",
+        network: "xrpl:1",
         asset: "XRP",
         payTo: "rIssuerAddr",
         maxAmountRequired: "100",
@@ -65,18 +66,22 @@ function challengeOk() {
 }
 function settleOk() {
   return () =>
-    new Response(JSON.stringify({ success: true, txHash: "TXHASH123", network: "xrpl:0", callId: "call-1" }), { status: 200 });
+    new Response(JSON.stringify({ success: true, txHash: "TXHASH123", network: "xrpl:1", callId: "call-1" }), { status: 200 });
 }
 
 describe("sluzen facilitator gate", () => {
-  it("402 without signature: PAYMENT-REQUIRED header + xrpl:0 accepts", async () => {
+  // SDK≥1.7.2 keeps in-process settle caches keyed by paymentSignature —
+  // drop them so tests stay isolated even when signatures repeat.
+  beforeEach(() => clearFacilitatorSettleCache());
+
+  it("402 without signature: PAYMENT-REQUIRED header + xrpl:1 accepts", async () => {
     const { fn, calls } = mockFetch({ "/facilitator/challenge": challengeOk() });
     const res = await app({ apiBase: API_BASE, resource: RESOURCE, handler: okHandler, fetchFn: fn })
       .request("/api/sluzen-pilot");
     expect(res.status).toBe(402);
     expect(res.headers.get("PAYMENT-REQUIRED")).toBe(PAYMENT_REQUIRED);
     const decoded = JSON.parse(atob(PAYMENT_REQUIRED));
-    expect(decoded.accepts[0].network).toBe("xrpl:0");
+    expect(decoded.accepts[0].network).toBe("xrpl:1");
     expect(calls[0].url).toBe(`${API_BASE}/facilitator/challenge`);
     expect(calls[0].body).toEqual({ resource: RESOURCE });
   });
@@ -97,13 +102,13 @@ describe("sluzen facilitator gate", () => {
         order.push("handler");
         return okHandler();
       },
-    }).request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig" } });
+    }).request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig-settle" } });
     expect(res.status).toBe(200);
     expect(order).toEqual(["handler", "settle"]);
     expect(await res.json()).toEqual(okHandler());
     const pr = JSON.parse(atob(res.headers.get("PAYMENT-RESPONSE")!));
-    expect(pr).toMatchObject({ txHash: "TXHASH123", network: "xrpl:0", callId: "call-1" });
-    expect(calls[0].body).toMatchObject({ resource: RESOURCE, paymentSignature: "sig" });
+    expect(pr).toMatchObject({ txHash: "TXHASH123", network: "xrpl:1", callId: "call-1" });
+    expect(calls[0].body).toMatchObject({ resource: RESOURCE, paymentSignature: "sig-settle" });
   });
 
   it("handler throw → settle POST never happens → caller not charged", async () => {
@@ -115,7 +120,7 @@ describe("sluzen facilitator gate", () => {
       handler: () => {
         throw new Error("boom");
       },
-    }).request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig" } });
+    }).request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig-handler-throw" } });
     expect(res.status).toBe(503);
     expect(calls.filter((c) => c.url.endsWith("/facilitator/settle"))).toHaveLength(0);
   });
@@ -123,12 +128,43 @@ describe("sluzen facilitator gate", () => {
   it("409 replay → 409 payment_already_settled", async () => {
     const { fn } = mockFetch({
       "/facilitator/settle": () =>
-        new Response(JSON.stringify({ reason: "payment_already_settled" }), { status: 409 }),
+        new Response(JSON.stringify({ cause: "payment_already_settled" }), { status: 409 }),
     });
     const res = await app({ apiBase: API_BASE, resource: RESOURCE, handler: okHandler, fetchFn: fn })
-      .request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig" } });
+      .request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig-409" } });
     expect(res.status).toBe(409);
     expect((await res.json()).error).toBe("payment_already_settled");
+  });
+
+  it("409 tx_replay + txHash → SDK recovers to 200 (no double ledger submit)", async () => {
+    // SDK≥1.7.2: ledger-level replay carrying the original txHash is a
+    // successful dedupe — caller gets 200 + PAYMENT-RESPONSE txHash, handler
+    // body is produced locally, no second submit. Only payment_already_settled
+    // (settled under a different call) surfaces as raw 409.
+    const { fn } = mockFetch({
+      "/facilitator/settle": () =>
+        new Response(
+          JSON.stringify({ cause: "tx_replay", txHash: "TXREPLAY1", network: "xrpl:1", callId: "call-2" }),
+          { status: 409 },
+        ),
+    });
+    const res = await app({ apiBase: API_BASE, resource: RESOURCE, handler: okHandler, fetchFn: fn })
+      .request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig-tx-replay" } });
+    expect(res.status).toBe(200);
+    const pr = JSON.parse(atob(res.headers.get("PAYMENT-RESPONSE")!));
+    expect(pr).toMatchObject({ txHash: "TXREPLAY1", callId: "call-2" });
+  });
+
+  it("same-signature retry → cached settlement, no second /settle POST", async () => {
+    // SDK≥1.7.2 same-process dedupe: second request with the same signature
+    // returns the cached settlement without hitting the facilitator again.
+    const { fn, calls } = mockFetch({ "/facilitator/settle": settleOk() });
+    const a = app({ apiBase: API_BASE, resource: RESOURCE, handler: okHandler, fetchFn: fn });
+    const first = await a.request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig-dedupe" } });
+    const second = await a.request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig-dedupe" } });
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(calls.filter((c) => c.url.endsWith("/facilitator/settle"))).toHaveLength(1);
   });
 
   it.each([
@@ -145,7 +181,7 @@ describe("sluzen facilitator gate", () => {
   it("settle 5xx → 503 fail-closed (handler already ran but caller not charged)", async () => {
     const { fn } = mockFetch({ "/facilitator/settle": () => new Response("{}", { status: 500 }) });
     const res = await app({ apiBase: API_BASE, resource: RESOURCE, handler: okHandler, fetchFn: fn })
-      .request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig" } });
+      .request("/api/sluzen-pilot", { headers: { "PAYMENT-SIGNATURE": "sig-5xx" } });
     expect(res.status).toBe(503);
     expect((await res.json()).error).toBe("sluzen_unavailable");
   });

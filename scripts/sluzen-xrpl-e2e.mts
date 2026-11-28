@@ -3,14 +3,16 @@
  *
  * Prerequisites:
  *   - staging deployed with SLUZEN_ENABLED=true + SLUZEN_RESOURCE_URL
- *     registered at api.sluzen.network (xrpl:0 route — Guido GATE).
+ *     registered at api-testnet.sluzen.network (xrpl:1 route — trial GATE).
  *   - env: SLUZEN_E2E_BASE_URL (e.g. https://staging.agentbadge.xyz)
  *          SLUZEN_XRPL_SEED   (buyer wallet — rotated testnet faucet seed)
  *          XRPL_NODE          (default wss://s.altnet.rippletest.net:51233)
  *
  * Run: bun --env-file=.env run scripts/sluzen-xrpl-e2e.mts
  *
- * Evidence: unpaid 402 → paid 200 (+txHash) → same signature replay → 409.
+ * Evidence: unpaid 402 → paid 200 (+txHash) → same signature replay →
+ * dedupe (SDK≥1.7.2: same-process replay returns 200 + SAME txHash —
+ * no second ledger submit; raw 409 only cross-process/cache-clear).
  * Prints JSON evidence block to paste into evidence/210-6-e2e.md.
  */
 
@@ -70,7 +72,10 @@ if (prRaw) {
   }
 }
 
-// --- 3. Replay: same signature twice → second must 409 -----------------------
+// --- 3. Replay: same signature twice → dedupe proof --------------------------
+// Server-side facilitatorSettle (SDK≥1.7.2) caches settlements per signature:
+// replay → 200 + the SAME txHash in PAYMENT-RESPONSE (no second ledger submit).
+// A raw 409 payment_already_settled is also honest dedupe evidence.
 const again = await fetch(url);
 const challengeB64 = again.headers.get(PAYMENT_REQUIRED_HEADER);
 if (again.status !== 402 || !challengeB64) throw new Error("fresh challenge expected");
@@ -79,11 +84,31 @@ const signature = await signExactPayment({
   walletSeed: SEED,
   node: process.env.XRPL_NODE ?? "wss://s.altnet.rippletest.net:51233",
 });
+const txHashOf = (h: string | null): string | undefined => {
+  try {
+    return h ? JSON.parse(Buffer.from(h, "base64").toString("utf8")).txHash : undefined;
+  } catch {
+    return undefined;
+  }
+};
 const first = await fetch(url, { headers: { [PAYMENT_SIGNATURE_HEADER]: signature } });
-evidence.manualFirst = first.status;
+const firstTx = txHashOf(first.headers.get(PAYMENT_RESPONSE_HEADER));
+evidence.manualFirst = { status: first.status, txHash: firstTx };
 const replay = await fetch(url, { headers: { [PAYMENT_SIGNATURE_HEADER]: signature } });
-evidence.replay = { status: replay.status, body: await replay.json().catch(() => null) };
-if (replay.status !== 409) evidence.replayWarn = `expected 409, got ${replay.status}`;
+const replayTx = txHashOf(replay.headers.get(PAYMENT_RESPONSE_HEADER));
+evidence.replay = {
+  status: replay.status,
+  txHash: replayTx,
+  sameTxHashAsFirst: firstTx != null && replayTx === firstTx,
+  body: await replay.json().catch(() => null),
+};
+// Dedupe is proven by 200+same txHash (SDK cache) or a raw 409. Anything else
+// (e.g. 200 with a NEW txHash = double charge) is a red flag.
+if (replay.status === 200 && !evidence.replay.sameTxHashAsFirst) {
+  evidence.replayWarn = `replay 200 but txHash differs (${firstTx} → ${replayTx}) — possible double submit`;
+} else if (replay.status !== 200 && replay.status !== 409) {
+  evidence.replayWarn = `unexpected replay status ${replay.status}`;
+}
 
 evidence.finishedAt = new Date().toISOString();
 evidence.explorer = evidence.txHash

@@ -31,7 +31,7 @@ describe("wireSluzenX402", () => {
 
   it("SLUZEN_ENABLED unset → route not mounted (404)", async () => {
     const app = new Hono();
-    expect(wireSluzenX402(app)).toBe(false);
+    expect(await wireSluzenX402(app)).toBe(false);
     const res = await app.request("/api/sluzen-pilot");
     expect(res.status).toBe(404);
   });
@@ -41,7 +41,7 @@ describe("wireSluzenX402", () => {
     const app = new Hono();
     // requiredUrl pushes a config error → throwIfErrors (misconfig = loud,
     // never a silently unmounted paid route).
-    expect(() => wireSluzenX402(app)).toThrow(/SLUZEN_RESOURCE_URL/);
+    await expect(wireSluzenX402(app)).rejects.toThrow(/SLUZEN_RESOURCE_URL/);
   });
 
   it("enabled + resourceUrl → gate active: unpaid 402, health route present", async () => {
@@ -54,7 +54,7 @@ describe("wireSluzenX402", () => {
       METRICS_BEARER_TOKEN: "test-ops-token",
     });
     const app = new Hono();
-    expect(wireSluzenX402(app)).toBe(true);
+    expect(await wireSluzenX402(app)).toBe(true);
 
     const res = await app.request("/api/sluzen-pilot");
     expect(res.status).toBe(503);
