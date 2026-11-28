@@ -120,7 +120,9 @@ export async function createAssignment(
       );
     }
     // Same agent may never hold two roles on one task (coder==reviewer
-    // reject — the AC case).
+    // reject — the AC case). S8/H3: identity-level too — two agentIds
+    // can share one GH login, so compare the bound githubIdentity of
+    // every ACTIVE execution on the task, not just agentId.
     const held = await s.assignments.listActiveByTaskAgent(
       input.taskId,
       input.agentId,
@@ -128,6 +130,18 @@ export async function createAssignment(
     if (held.length > 0) {
       throw conflict(
         `agent already holds ACTIVE role ${held[0]!.role} on this task — role independence violated`,
+        "ROLE_CONFLICT",
+      );
+    }
+    const taskExecs = await s.executions.listByTask(input.taskId);
+    const clash = taskExecs.find(
+      (e) =>
+        !TERMINAL_EXECUTION_STATES.has(e.state as ExecutionState) &&
+        e.githubIdentity.toLowerCase() === agent.githubIdentity.toLowerCase(),
+    );
+    if (clash) {
+      throw conflict(
+        `GitHub identity ${agent.githubIdentity} is already bound as ${clash.role} on this task — one identity, one role`,
         "ROLE_CONFLICT",
       );
     }

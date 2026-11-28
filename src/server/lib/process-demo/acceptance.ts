@@ -99,6 +99,7 @@ export async function submitVerdict(
     { prNumber: snapshot.prNumber, headSha: snapshot.headSha },
     prEvidence,
     reviewer?.githubIdentity ?? null,
+    exec.githubIdentity ?? null,
   );
   const ciFactor = resolveCiFactor({ headSha: snapshot.headSha }, bound);
 

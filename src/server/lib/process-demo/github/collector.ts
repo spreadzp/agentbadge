@@ -56,8 +56,8 @@ export interface WebhookIngestInput {
   signatureHeader?: string;
   /** Raw request body (capped upstream). */
   rawBody: string;
-  /** X-GitHub-Hook-Action for `ping` disambiguation — unused, the
-   *  event name already discriminates. */
+  /** X-GitHub-Hook-Action — recorded on the delivery row for audit
+   *  (the event name still discriminates handling). */
   action?: string;
 }
 
@@ -144,6 +144,7 @@ export async function ingestGitHubWebhook(
       id: randomUUID(),
       deliveryId: input.deliveryId,
       event: input.event,
+      action: input.action ?? null,
       repositoryId,
       signatureOk: true,
       outcome: "received",
