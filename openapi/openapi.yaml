@@ -1045,6 +1045,132 @@ paths:
                 required:
                   - error
                   - code
+  /api/demo/tasks:
+    get:
+      operationId: getApiDemoTasks
+      tags:
+        - Process Demo Public
+      summary: Demo task cards
+      responses:
+        "200":
+          description: Projection snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                required:
+                  - ok
+                additionalProperties: {}
+        "304":
+          description: Unchanged (If-None-Match)
+        "429":
+          description: Rate limited
+  /api/demo/tasks/{id}:
+    get:
+      operationId: getApiDemoTasksById
+      tags:
+        - Process Demo Public
+      summary: Demo task view + timeline
+      responses:
+        "200":
+          description: Projection snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                required:
+                  - ok
+                additionalProperties: {}
+        "304":
+          description: Unchanged (If-None-Match)
+        "429":
+          description: Rate limited
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+  /api/demo/project:
+    get:
+      operationId: getApiDemoProject
+      tags:
+        - Process Demo Public
+      summary: Project aggregate
+      responses:
+        "200":
+          description: Projection snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                required:
+                  - ok
+                additionalProperties: {}
+        "304":
+          description: Unchanged (If-None-Match)
+        "429":
+          description: Rate limited
+  /api/demo/agents:
+    get:
+      operationId: getApiDemoAgents
+      tags:
+        - Process Demo Public
+      summary: Provenance cards + earnings
+      responses:
+        "200":
+          description: Projection snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                required:
+                  - ok
+                additionalProperties: {}
+        "304":
+          description: Unchanged (If-None-Match)
+        "429":
+          description: Rate limited
+  /api/demo/showcase:
+    get:
+      operationId: getApiDemoShowcase
+      tags:
+        - Process Demo Public
+      summary: Canonical run — default page
+      responses:
+        "200":
+          description: Projection snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                required:
+                  - ok
+                additionalProperties: {}
+        "304":
+          description: Unchanged (If-None-Match)
+        "429":
+          description: Rate limited
   /api/settlement/plans:
     post:
       operationId: postApiSettlementPlans
