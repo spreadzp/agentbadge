@@ -131,27 +131,25 @@ export class ViemEscrowAdapter implements EscrowAdapter {
   }
 
   async hold(jobRef: string): Promise<EscrowHoldView> {
-    const h = (await this.client.readContract({
+    // S10: Arc proxy decodes holds() as a bare tuple — read both shapes.
+    const raw = (await this.client.readContract({
       address: this.contract,
       abi: TASK_ESCROW_ABI,
       functionName: "holds",
       args: [jobRef],
-    })) as {
-      poster: string;
-      claimer: string;
-      amount: bigint;
-      timeoutAt: bigint;
-      completedAt: bigint;
-      state: number;
+    })) as unknown;
+    const o = raw as {
+      poster?: string; claimer?: string; amount?: bigint;
+      timeoutAt?: bigint; completedAt?: bigint; state?: number;
     };
-    const state = HOLD_STATES[h.state] ?? "none";
+    const t = raw as readonly [string, string, bigint, bigint, bigint, number];
     return {
-      state,
-      approved: h.completedAt > 0n,
-      poster: h.poster,
-      claimer: h.claimer,
-      amountAtomic: h.amount.toString(),
-      timeoutAt: Number(h.timeoutAt),
+      state: HOLD_STATES[o.state ?? t[5]] ?? "none",
+      approved: (o.completedAt ?? t[4]) > 0n,
+      poster: o.poster ?? t[0],
+      claimer: o.claimer ?? t[1],
+      amountAtomic: (o.amount ?? t[2]).toString(),
+      timeoutAt: Number(o.timeoutAt ?? t[3]),
     };
   }
 
