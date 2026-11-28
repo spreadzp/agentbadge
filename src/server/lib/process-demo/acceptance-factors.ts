@@ -1,0 +1,91 @@
+/**
+ * EPIC-260 / SLICE-260-4 — acceptance factor resolution +
+ * reviewer's assignment conclusion (split for the lint size cap).
+ */
+import type {
+  ProcessDemoEvidenceRow,
+  ProcessDemoExecutionRow,
+} from "@agentbadge/database";
+
+import type { ExecutionState } from "./contracts";
+import { transitionExecution } from "./lifecycle";
+import type { CiVerdict, ReviewerVerdict } from "./settlement-contracts";
+import type { ProcessDemoDeps } from "./service";
+
+/** Substantive review evidence on the snapshot's PR, authored by the
+ *  reviewer's bound identity, ON the pinned revision — the review's
+ *  commit_id (or the PR head it saw) must equal the pinned headSha.
+ *  A review of an earlier iteration does not carry forward. */
+export function resolveReviewerFactor(
+  snapshot: { prNumber: number; headSha: string },
+  prEvidence: ProcessDemoEvidenceRow[],
+  reviewerGithubIdentity: string | null,
+): { verdict: ReviewerVerdict; evidenceId: string | null } {
+  if (!reviewerGithubIdentity) {
+    return { verdict: "MISSING", evidenceId: null };
+  }
+  const wanted = prEvidence.filter(
+    (r) =>
+      r.kind === "REVIEW_SUBMITTED" &&
+      r.actorLogin?.toLowerCase() ===
+        reviewerGithubIdentity.toLowerCase() &&
+      (r.commitSha === snapshot.headSha ||
+        (r.payload as { headSha?: string } | null)?.headSha ===
+          snapshot.headSha),
+  );
+  const latest = wanted.at(-1);
+  const state = String(
+    (latest?.payload as { state?: string } | null)?.state ?? "",
+  ).toLowerCase();
+  if (state !== "approved" && state !== "changes_requested") {
+    return { verdict: "MISSING", evidenceId: null };
+  }
+  return {
+    verdict: state === "approved" ? "APPROVED" : "CHANGES_REQUESTED",
+    evidenceId: latest!.id,
+  };
+}
+
+/** CI verdict pinned to the snapshot's headSha — a green check on a
+ *  DIFFERENT commit is MISSING, never carried over (the AC case). */
+export function resolveCiFactor(
+  snapshot: { headSha: string },
+  boundEvidence: ProcessDemoEvidenceRow[],
+): { verdict: CiVerdict; evidenceId: string | null } {
+  const wanted = boundEvidence.filter(
+    (r) => r.kind === "CI_COMPLETED" && r.commitSha === snapshot.headSha,
+  );
+  const latest = wanted.at(-1);
+  if (!latest) return { verdict: "MISSING", evidenceId: null };
+  const p = latest.payload as { conclusion?: string; state?: string };
+  const ok = p.conclusion === "success" || p.state === "success";
+  return { verdict: ok ? "PASSED" : "FAILED", evidenceId: latest.id };
+}
+
+/** The submitted review concludes the reviewer's assignment
+ *  (D-260-12). Walk the reviewer exec through to ACCEPTED. */
+export async function closeReviewerAssignment(
+  exec: ProcessDemoExecutionRow,
+  deps: ProcessDemoDeps,
+  operator: string,
+): Promise<void> {
+  const execs = await deps.stores.executions.listByTask(exec.taskId);
+  const reviewer = execs.find((e) => e.role === "reviewer");
+  if (!reviewer) return;
+  const path: Partial<Record<string, ExecutionState>> = {
+    RUNNING: "SUBMITTED",
+    SUBMITTED: "REVIEW",
+    REVIEW: "ACCEPTED",
+  };
+  for (let cur = reviewer; ; ) {
+    const to = path[cur.state];
+    if (!to) return;
+    cur = await transitionExecution(
+      reviewer.id,
+      to,
+      deps,
+      operator,
+      "review assignment concluded by task verdict",
+    );
+  }
+}

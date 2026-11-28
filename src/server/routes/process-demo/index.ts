@@ -20,6 +20,10 @@
  *   GET  …/executions/:id/orchestration               sessions + detected
  *   POST /admin/process-demo/orchestrate/sweep        deadline → typed
  *                                                       failure terminals
+ *   POST …/executions/:id/verdict                     S4 three-factor
+ *   GET  …/executions/:id/verdicts                    acceptance verdicts
+ *   POST …/tasks/:id/{fund,settle,reconcile,reclaim}  S4 escrow lifecycle
+ *   GET  …/tasks/:id/settlement                       obligations+receipts
  *   POST /webhooks/github                             GH intake — auth
  *                                                       is the HMAC
  *                                                       signature, NOT
@@ -45,7 +49,9 @@ import { registerAgentRoutes } from "./agents";
 import { registerTaskRoutes } from "./tasks";
 import { registerExecutionRoutes } from "./executions";
 import { registerGithubRoutes } from "./github";
+import { registerAcceptanceRoutes } from "./acceptance";
 import { registerOrchestrateRoutes } from "./orchestrate";
+import { registerSettlementRoutes } from "./settlement";
 import { registerSubmissionRoutes } from "./submissions";
 
 export type { ProcessDemoRouteDeps } from "./ctx";
@@ -66,5 +72,7 @@ export function createProcessDemoRoutes(
   registerGithubRoutes(r, ctx);
   registerSubmissionRoutes(r, ctx);
   registerOrchestrateRoutes(r, ctx);
+  registerAcceptanceRoutes(r, ctx);
+  registerSettlementRoutes(r, ctx);
   return r;
 }
