@@ -43,7 +43,7 @@ Disposition legend: **FIXED** = code change landed + regression spec ·
 |---|---|---|---|
 | H3 | Reviewer factor counts a review authored by the **same GH identity** as the coder — self-review satisfies the "independent reviewer" factor | **FIXED** | `acceptance-factors` reviewerVerdict excludes reviews whose `githubIdentity` equals the coder exec's bound identity; `createAssignment` rejects a second role whose `githubIdentity` matches the other role's bound identity (new conflict code `IDENTITY_CONFLICT`). Regressions: identity-conflict spec + reviewer-factor exclusion spec. |
 | H4 | `resolveBinding` bound `boundVia:"branch"` on the `pd/<exec>` marker alone — any GH actor can push a forged branch name and claim an exec's binding (cross-exec evidence injection) | **FIXED** | Branch-via binding now requires actor provenance (`actorLogin === bound exec's githubIdentity`); forged-marker rows record unbound (`actorMatch` stays null) but land for forensics. Reviews/CI never branch-bind. Regression: forged-branch spec in `process-demo-02-webhook.test.ts` + `08-audit` review-on-forged-branch spec. |
-| H5 | `commit_sha` binding trusts the pushed SHA — content-addressed by design; a pushed SHA can't be forged, but a CI app could attest a foreign commit | **ACCEPTED** | Content-addressing makes the SHA self-authenticating; the real hardening is a CI-app/sender allowlist on status/check_run delivery — candidate for S9. Documented, not a v1 blocker. |
+| H5 | `commit_sha` binding trusts the pushed SHA — content-addressed by design; a pushed SHA can't be forged, but a CI app could attest a foreign commit | **FIXED (S9)** | `ciAllowlist` (PD_CI_ALLOWLIST, comma-separated logins) gates which senders count as CI evidence — `resolveCiFactor` and the CI_STALLED sweep ignore non-allowlisted CI rows; unset ⇒ nothing trusted (fail-closed). Forged rows still record+bind as audit trail. Regression: `08-audit` H5 specs (forged → CI_MISSING HOLD; allowlisted → ACCEPTED). |
 
 ### Medium (fixed)
 
@@ -65,8 +65,8 @@ Disposition legend: **FIXED** = code change landed + regression spec ·
 
 | ID | Claim | Disposition |
 |---|---|---|
-| M12 | Emits inside `stores.atomic` → a rolled-back tx can leave phantom events | Single-operator demo + ledger dedupe keys make phantom emits idempotent; real hardening is outbox/after-commit emit — S9. |
-| M13 | Verdict + assignment race: two live execs for a role possible under concurrency | Needs a partial-unique index the migration tooling can't express (`WHERE state NOT IN (terminal)`); documented, S9 DDL follow-up. |
+| M12 | Emits inside `stores.atomic` → a rolled-back tx can leave phantom events | **FIXED (S9)** — `work_offer` (createAssignment) and `deliver` (pinSubmission) emits fire after the atomic commits. Regression: `08-audit` M12 spec asserts `ledger.append` never observes `inAtomic`. |
+| M13 | Verdict + assignment race: two live execs for a role possible under concurrency | **FIXED (S9)** — the contract expresses both seats as partial-unique `@@index … where:` (migration `20261128T1943_process_demo_live_role_unique`); in-mem stores mirror the rejects. Terminal frees the seat; HOLD stays live. Regression: `08-audit` M13 specs. |
 | nits | assorted (prose hygiene, redundant fields, ordering nits) | Triaged; a handful landed with the medium batch, rest deferred to S9 polish. |
 
 ### Rejected
@@ -157,7 +157,10 @@ real run — they stay open until S10.
 - Audit-prompt prepared: `out/arc-studio/prompts/260-audit-process-demo.txt`
 - Interim adversarial review: **REQUEST CHANGES → resolved** —
   2 Critical + 3 High + 11 Medium verified against code; all C/H +
-  10 mediums fixed; H5 + M12/M13 accepted-residual (S9); gate green
+  10 mediums fixed; gate green
+- S9 residual closure: **H5 + M12 + M13 all fixed** (CI-sender
+  allowlist, emit-after-commit, partial-unique role seats) — no
+  accepted-residual findings remain; gate 111/111
 - External Arc Studio run: **blocked on `arc-studio login`** (user
   action) — prepared prompt ready; when it completes, its findings
   supersede/extend this file
