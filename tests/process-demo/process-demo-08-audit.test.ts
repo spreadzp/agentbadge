@@ -600,6 +600,29 @@ describe("M13 role-seat uniqueness (store parity)", () => {
   });
 });
 
+// ─── VERIFY-nit: typed error surfaces (ctx.fail → 500 collapse) ────
+
+describe("typed route errors (verify nit)", () => {
+  it("repo status on an unknown repository → 404 RESOURCE_NOT_FOUND", async () => {
+    const r = await req(
+      "POST",
+      `/admin/process-demo/repositories/${REPO_ID}/status`,
+      { status: "disabled" },
+    );
+    expect(r.status).toBe(404);
+    expect(r.body.code).toBe("RESOURCE_NOT_FOUND");
+  });
+
+  it("orchestration view on an unknown execution → 404 RESOURCE_NOT_FOUND", async () => {
+    const r = await req(
+      "GET",
+      `/admin/process-demo/executions/${"0".repeat(36)}/orchestration`,
+    );
+    expect(r.status).toBe(404);
+    expect(r.body.code).toBe("RESOURCE_NOT_FOUND");
+  });
+});
+
 // ─── M11: stateReason sanitization ────────────────────────────────
 
 describe("M11 projection hygiene", () => {

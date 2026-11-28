@@ -30,6 +30,7 @@ import {
 } from "../../lib/process-demo/orchestrate";
 import { reworkExecution } from "../../lib/process-demo/rework";
 import { sweepExecutions } from "../../lib/process-demo/sweep";
+import { errorResponse } from "../../lib/error-response";
 import { BASE, rowSchema, TAG, type RouteCtx } from "./ctx";
 
 async function actorOf(c: Context, ctx: RouteCtx) {
@@ -157,12 +158,11 @@ export function registerOrchestrateRoutes(r: Hono, ctx: RouteCtx): void {
         const deps = ctx.domain();
         const exec = await deps.stores.executions.getById(c.req.param("id"));
         if (!exec) {
-          return ctx.fail(
+          return errorResponse(
             c,
-            Object.assign(new Error("execution not found"), {
-              code: "RESOURCE_NOT_FOUND",
-              status: 404,
-            }),
+            404,
+            "RESOURCE_NOT_FOUND",
+            "execution not found",
           );
         }
         const sessions = await deps.stores.sessions.listByExecution(exec.id);
