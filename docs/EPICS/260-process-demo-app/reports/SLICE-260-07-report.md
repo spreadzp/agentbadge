@@ -1,8 +1,10 @@
 # SLICE-260-07 Report — Next.js Public Demo UI
 
-**Status**: DONE — app repo commit `94da7ed` in
-`../agentbadge-demo` (separate public-repo track per O2 — not part of
-the server monorepo); server-side CORS commit `97ec1ec6` on
+**Status**: DONE — app repo commits `94da7ed` + `1383b1b` + `d1ad5e0`
+in `../agentbadge-demo` (separate public-repo track per O2 — not part
+of the server monorepo); **deployed publicly at
+`https://agentbadge-demo.vercel.app`** (Vercel Free, verified
+end-to-end 2026-11-28); server-side CORS commit `97ec1ec6` on
 `epic-260-process-demo`. No DB changes.
 
 **Date**: 2026-11-28 · **MYPROJ-3187**
@@ -43,8 +45,31 @@ business logic — a replayed projection.
 | Rework видна как петля; новый submission = новый SHA | screenshot `s7-showcase-desktop-final.png`: rework entry with return glyph + "iteration 2 begins", i1/i2 badges, second submission `9f8e7d6c` vs first `a1b2c3d4` |
 | Tokens и USDC раздельно; "+15% over" не меняет выплату | EconomicsCard two-column split + footnote; delta column shows `% vs frozen estimate — reporting variance · payout unchanged` |
 | Денежные цифры трассируются до tx | PaymentPanel deposit/release/reclaim links → arcscan; amounts render only CONFIRMED legs; aggregate strip = server-computed totals (reconcile endpoint = machine check) |
-| Vercel-ready, публичная страница, gate зелёный | `next build` ✓ (partial prerender all data pages), `tsc --noEmit` ✓, `eslint .` ✓ — app gate script `bun run gate`; dev verified on :5566 against fixture :5567 |
+| Vercel-ready, публичная страница, gate зелёный | `next build` ✓ (partial prerender all data pages), `tsc --noEmit` ✓, `eslint .` ✓ — app gate script `bun run gate`; **deployed publicly at agentbadge-demo.vercel.app — all routes 200, SSR data, ETag/304 verified** |
 | Mobile-friendly | 390px screenshot verified — single column, ledger readable |
+
+## Public deploy (Vercel Free)
+
+- URL: **https://agentbadge-demo.vercel.app** — `/`, `/project`,
+  `/tasks/[id]`, `/agents` all 200 with SSR data; `/api/demo/*` returns
+  the contract projection with ETag + `must-revalidate`;
+  If-None-Match → 304.
+- **Self-contained mode**: with no public API origin available yet,
+  `app/api/demo/[...path]/route.ts` serves the same fixture projection
+  the dev server does — `fixture/handler.mjs` is the single routing
+  table for both. `.env.production` sets `NEXT_PUBLIC_DEMO_API=`
+  (empty = same origin); flipping it to the live API origin in Vercel
+  project env repoints the whole app with zero code changes.
+- **Bug found by live verification**: SSR self-fetch via
+  `https://VERCEL_URL` hit preview-protection HTML on the immutable
+  deployment URL (`Unexpected token '<'` — the honest error boundary
+  rendered instead of a broken page). Fixed by resolving the relative
+  base from the inbound Host/X-Forwarded-* headers
+  (`lib/api-server.ts`); `next/headers` forced a split from the
+  client-reachable `lib/api.ts`.
+- Deployment URL `agentbadge-demo-o09573c58-spreads-projects.vercel.app`;
+  prod alias `agentbadge-demo.vercel.app`. Vercel CLI user `spread`,
+  project `agentbadge-demo`.
 
 ## Server-side change (this slice)
 
@@ -76,10 +101,12 @@ business logic — a replayed projection.
 
 ## Known gaps / handoff to S8+
 
-- Vercel deploy not performed here — repo is ready (single public env
-  `NEXT_PUBLIC_DEMO_API`); production also needs
-  `CORS_ALLOWED_ORIGINS=<vercel origin>` on the API side (wildcard `*`
-  is the dev default).
+- The deployed page currently serves the **fixture projection** — it
+  proves the full UI contract publicly but is not live server data.
+  To go live: point the public API origin at the server + set
+  `NEXT_PUBLIC_DEMO_API=https://<api-origin>` in Vercel env and
+  `CORS_ALLOWED_ORIGINS=https://agentbadge-demo.vercel.app` on the
+  API side (wildcard `*` is the dev default).
 - No OG/social images, no favicon beyond the scaffold default.
 - Showcase pin is operator-side (`PD_SHOWCASE_TASK_ID`) — no public
   pin-management surface (intentional).
