@@ -14,6 +14,11 @@ import { getAgentRegistrationStore } from "../../lib/agent-registration/store";
 import { errorResponse } from "../../lib/error-response";
 import { githubWebhookSecret } from "../../lib/process-demo/github/sign";
 import { defaultProviders } from "../../lib/process-demo/providers";
+import {
+  defaultEscrowAdapter,
+  defaultVerifierAdapter,
+  defaultVerdictSigner,
+} from "../../lib/process-demo/settlement-adapters";
 import type { ProcessDemoDeps } from "../../lib/process-demo/service";
 import { ProcessDemoError } from "../../lib/process-demo/service";
 import type { AgentRegistrationStore } from "../../lib/agent-registration/store";
@@ -35,6 +40,15 @@ export interface ProcessDemoRouteDeps {
    *  providers (PD_<NAME>_ENDPOINT/TOKEN) when absent; an
    *  unconfigured provider answers PROVIDER_UNCONFIGURED. */
   providers?: ProcessDemoDeps["providers"];
+  /** S4 TaskEscrow seam — prod resolves PD_ESCROW_* env (absent →
+   *  ESCROW_UNCONFIGURED, never a silent fake). */
+  escrow?: ProcessDemoDeps["escrow"];
+  /** S4 independent verifier — PD_VERIFIER_ENDPOINT (absent →
+   *  VERIFIER_UNCONFIGURED). */
+  verifier?: ProcessDemoDeps["verifier"];
+  /** S4 verdict signature seam — PD_VERDICT_SIGNER_KEY /
+   *  ARC_RECEIPT_SIGNER_KEY (absent → unsigned verdicts). */
+  verdictSigner?: ProcessDemoDeps["verdictSigner"];
   now?: () => number;
 }
 
@@ -67,6 +81,18 @@ export function makeRouteCtx(deps: ProcessDemoRouteDeps): RouteCtx {
         deps.providers !== undefined
           ? deps.providers
           : defaultProviders(process.env),
+      escrow:
+        deps.escrow !== undefined
+          ? deps.escrow
+          : defaultEscrowAdapter(process.env),
+      verifier:
+        deps.verifier !== undefined
+          ? deps.verifier
+          : defaultVerifierAdapter(process.env),
+      verdictSigner:
+        deps.verdictSigner !== undefined
+          ? deps.verdictSigner
+          : defaultVerdictSigner(process.env),
       now: deps.now,
     };
   };

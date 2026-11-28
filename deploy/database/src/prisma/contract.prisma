@@ -2664,3 +2664,105 @@ model ProcessDemoSession {
   @@index([executionId, status])
   @@index([status, startedAtMs])
 }
+
+// ─── EPIC-260 / SLICE-260-4: acceptance & settlement (D-260-10..13) ─
+
+// AcceptanceVerdict (D-260-2 stable interface, D-260-10 three-factor
+// acceptance): the verifier's signed decision on a PINNED snapshot.
+// Factors are recorded as resolved — reviewerVerdict/ciVerdict name
+// the bound-evidence outcome, never a copied claim; verifierOutcome
+// is the independent check (presence/consistency of evidence —
+// D-260-10: never trusts another agent's text verdict). A decided
+// verdict (ACCEPTED|REJECTED) is terminal for its snapshot — HOLD may
+// be superseded by a later verdict on the same or a new snapshot.
+model ProcessDemoAcceptanceVerdict {
+  id                   String            @id @default(uuid())
+  taskId               String
+  executionId          String // decided (coder) execution
+  snapshotId           String // the judged pinned revision (D-260-8)
+  iteration            Int
+  verifierAssignmentId String? // verifier role assignment (O8)
+  verifierAgentId      String?
+  reviewerVerdict      String // APPROVED|CHANGES_REQUESTED|MISSING
+  reviewerEvidenceId   String?
+  ciVerdict            String // PASSED|FAILED|MISSING
+  ciEvidenceId         String?
+  verifierOutcome      String // APPROVE|REJECT
+  decision             String // ACCEPTED|REJECTED|HOLD
+  reasonCodes          Json // string[]
+  signature            String? // signer-seam signature (O8)
+  signer               String?
+  decidedBy            String // submitting principal
+  decidedAtMs          BigInt
+  payload              Json
+  createdAt            TimestamptzString @default(now())
+  updatedAt            temporal.updatedAtString()
+
+  @@index([taskId, decidedAtMs], map: "pdVerdict_task_decided")
+  @@index([snapshotId], map: "pdVerdict_snapshot")
+  @@index([executionId, decidedAtMs], map: "pdVerdict_exec_decided")
+}
+
+// EscrowObligation (D-260-2 stable interface, D-260-12): ONE payout
+// obligation per (taskId, role) — the contract cannot split one
+// escrow, so each payable participant gets their own job slot.
+// correlationId groups the task's jobs into one economic task for the
+// viewer. recipientWallet is COPIED from the execution binding
+// (assignedWallet — never re-derived at settle; D-260-11 self-pay
+// prevention). Status is the public settlement matrix value
+// (r2: ledger-fact × on-chain receipt) — settleInitiated+escrowState
+// are the raw facts it derives from. jobRef = deterministic bytes32
+// slot (keccak("pd260:"+taskId+":"+role)) — a retried deposit hits
+// the SAME hold slot, never a second escrow.
+model ProcessDemoEscrowObligation {
+  id               String            @id @default(uuid())
+  taskId           String
+  correlationId    String // shared across the task's jobs (D-260-12)
+  executionId      String
+  role             String // coder|reviewer (verifier unpaid in v1)
+  recipientWallet  String // snapshot from execution.assignedWallet
+  amount           String // decimal USDC — never a float
+  currency         String // USDC
+  condition        String // FINAL_ACCEPTANCE|REVIEW_COMPLETED
+  status           String // NOT_SETTLED|PENDING|PENDING_ON_CHAIN|
+  //                        CONFIRMED|INCONSISTENT|UNVERIFIED|RECLAIMED
+  jobRef           String // 0x bytes32 chain slot (deterministic)
+  settleInitiated  Boolean           @default(false)
+  escrowState      String // none|held|released|reclaimed — chain fact
+  conditionMetAtMs BigInt?
+  depositTxHash    String?
+  releaseTxHash    String?
+  reclaimTxHash    String?
+  settledAtMs      BigInt?
+  payload          Json
+  createdAt        TimestamptzString @default(now())
+  updatedAt        temporal.updatedAtString()
+
+  @@unique([taskId, role])
+  @@index([correlationId])
+  @@index([status])
+  @@index([executionId])
+}
+
+// SettlementReceipt (D-260-2): verified on-chain receipt fact per
+// obligation tx (r2: chainId, txHash, block, status, confirmations,
+// checked_at, verification source). txHash unique — replay/webhook
+// redelivery records once; settlement state is recoverable from
+// events + these receipts.
+model ProcessDemoSettlementReceipt {
+  id            String            @id @default(uuid())
+  obligationId  String
+  txHash        String            @unique
+  chainId       String
+  purpose       String // deposit|approve|release|reclaim
+  receiptStatus String // pending|confirmed|reverted|unavailable
+  blockNumber   BigInt?
+  confirmations Int?
+  checkedAtMs   BigInt
+  source        String // verification source (r2 — never an explorer link)
+  payload       Json
+  createdAt     TimestamptzString @default(now())
+  updatedAt     temporal.updatedAtString()
+
+  @@index([obligationId, purpose])
+}

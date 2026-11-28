@@ -36,6 +36,11 @@ import {
   type ExecutionState,
 } from "./contracts";
 import type { ProviderAdapter } from "./orchestrate-contracts";
+import type {
+  EscrowAdapter,
+  VerifierAdapter,
+  VerdictSigner,
+} from "./settlement-contracts";
 import { emitEconomicEvent, isoFromMs } from "../econ-ledger/emit";
 
 // ─── Errors ───────────────────────────────────────────────────────
@@ -71,6 +76,12 @@ export interface ProcessDemoDeps {
   /** S3 provider adapters keyed by execution.provider (hermes/devin);
    *  absent → launch errors PROVIDER_UNCONFIGURED, never a fake. */
   providers?: Record<string, ProviderAdapter> | null;
+  /** S4 TaskEscrow lifecycle seam; absent → settlement routes 503. */
+  escrow?: EscrowAdapter | null;
+  /** S4 independent-verifier seam (O8); absent → VERIFIER_UNCONFIGURED. */
+  verifier?: VerifierAdapter | null;
+  /** S4 verdict signature seam (operator key); absent → unsigned. */
+  verdictSigner?: VerdictSigner | null;
   now?: () => number;
 }
 
@@ -96,6 +107,7 @@ export const emitOf = (
   kind: string,
   payload: Record<string, unknown>,
   actor: string,
+  amountUsdc?: string,
 ): void => {
   emitEconomicEvent(
     {
@@ -107,6 +119,7 @@ export const emitOf = (
       counterparty: exec.agentId,
       at: isoFromMs(nowOf(deps)),
       payload,
+      ...(amountUsdc !== undefined ? { amountUsdc } : {}),
     },
     deps.ledger ?? undefined,
   );
@@ -188,13 +201,16 @@ export async function createDemoTask(
 // ─── Task rollup ──────────────────────────────────────────────────
 
 /**
- * Fold execution states into the task-level status (v1 rollup —
- * settlement-aware statuses land in SLICE-260-4):
+ * Fold execution states into the task-level status:
  *   any HOLD*                 → HOLD
  *   any non-terminal          → IN_PROGRESS
  *   all CANCELLED             → CANCELLED
  *   any REJECTED              → REJECTED
- *   all ACCEPTED              → ACCEPTED
+ *   all ACCEPTED              → settlement rollup (S4):
+ *     no obligations          → ACCEPTED
+ *     all CONFIRMED           → SETTLED
+ *     otherwise               → PARTIALLY_SETTLED (r2 — never PAID
+ *                               on a single receipt)
  *   mixed terminal / failures → HOLD (operator reviews)
  */
 export async function rollupTask(
@@ -217,13 +233,26 @@ export async function rollupTask(
   } else if (states.some((s) => s === "REJECTED")) {
     next = "REJECTED";
   } else if (states.every((s) => s === "ACCEPTED")) {
-    next = "ACCEPTED";
+    next = await settlementRollup(taskId, deps);
   } else {
     next = "HOLD";
   }
   if (task.status !== next) {
     await deps.stores.tasks.applyStatus(task.id, task.status, next);
   }
+}
+
+/** Task-level aggregate over obligation statuses — ACCEPTED when the
+ *  task has no funded obligations (funding is a separate act). */
+async function settlementRollup(
+  taskId: string,
+  deps: ProcessDemoDeps,
+): Promise<string> {
+  const obs = await deps.stores.obligations.listByTask(taskId);
+  if (obs.length === 0) return "ACCEPTED";
+  return obs.every((o) => o.status === "CONFIRMED")
+    ? "SETTLED"
+    : "PARTIALLY_SETTLED";
 }
 
 // ─── Reads (binding lookup — AC: available by execution_id) ───────

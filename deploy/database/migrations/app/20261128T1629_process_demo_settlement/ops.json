@@ -1,0 +1,476 @@
+[
+  {
+    "id": "table.processDemoAcceptanceVerdict",
+    "label": "Create table \"processDemoAcceptanceVerdict\"",
+    "summary": "Creates table \"processDemoAcceptanceVerdict\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "processDemoAcceptanceVerdict"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"processDemoAcceptanceVerdict\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoAcceptanceVerdict\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"processDemoAcceptanceVerdict\"",
+        "sql": "CREATE TABLE \"public\".\"processDemoAcceptanceVerdict\" (\n  \"ciEvidenceId\" text,\n  \"ciVerdict\" text NOT NULL,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"decidedAtMs\" int8 NOT NULL,\n  \"decidedBy\" text NOT NULL,\n  \"decision\" text NOT NULL,\n  \"executionId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"iteration\" int4 NOT NULL,\n  \"payload\" json NOT NULL,\n  \"reasonCodes\" json NOT NULL,\n  \"reviewerEvidenceId\" text,\n  \"reviewerVerdict\" text NOT NULL,\n  \"signature\" text,\n  \"signer\" text,\n  \"snapshotId\" text NOT NULL,\n  \"taskId\" text NOT NULL,\n  \"updatedAt\" timestamptz NOT NULL,\n  \"verifierAgentId\" text,\n  \"verifierAssignmentId\" text,\n  \"verifierOutcome\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"processDemoAcceptanceVerdict\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoAcceptanceVerdict\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.processDemoEscrowObligation",
+    "label": "Create table \"processDemoEscrowObligation\"",
+    "summary": "Creates table \"processDemoEscrowObligation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "processDemoEscrowObligation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"processDemoEscrowObligation\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEscrowObligation\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"processDemoEscrowObligation\"",
+        "sql": "CREATE TABLE \"public\".\"processDemoEscrowObligation\" (\n  \"amount\" text NOT NULL,\n  \"condition\" text NOT NULL,\n  \"conditionMetAtMs\" int8,\n  \"correlationId\" text NOT NULL,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"currency\" text NOT NULL,\n  \"depositTxHash\" text,\n  \"escrowState\" text NOT NULL,\n  \"executionId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"jobRef\" text NOT NULL,\n  \"payload\" json NOT NULL,\n  \"recipientWallet\" text NOT NULL,\n  \"reclaimTxHash\" text,\n  \"releaseTxHash\" text,\n  \"role\" text NOT NULL,\n  \"settleInitiated\" bool DEFAULT false NOT NULL,\n  \"settledAtMs\" int8,\n  \"status\" text NOT NULL,\n  \"taskId\" text NOT NULL,\n  \"updatedAt\" timestamptz NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"processDemoEscrowObligation\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEscrowObligation\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.processDemoSettlementReceipt",
+    "label": "Create table \"processDemoSettlementReceipt\"",
+    "summary": "Creates table \"processDemoSettlementReceipt\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "processDemoSettlementReceipt"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"processDemoSettlementReceipt\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoSettlementReceipt\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"processDemoSettlementReceipt\"",
+        "sql": "CREATE TABLE \"public\".\"processDemoSettlementReceipt\" (\n  \"blockNumber\" int8,\n  \"chainId\" text NOT NULL,\n  \"checkedAtMs\" int8 NOT NULL,\n  \"confirmations\" int4,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"obligationId\" text NOT NULL,\n  \"payload\" json NOT NULL,\n  \"purpose\" text NOT NULL,\n  \"receiptStatus\" text NOT NULL,\n  \"source\" text NOT NULL,\n  \"txHash\" text NOT NULL,\n  \"updatedAt\" timestamptz NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"processDemoSettlementReceipt\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoSettlementReceipt\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.processDemoEscrowObligation.processDemoEscrowObligation_taskId_role_key",
+    "label": "Add unique constraint on \"processDemoEscrowObligation\" (taskId, role)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "processDemoEscrowObligation_taskId_role_key",
+        "table": "processDemoEscrowObligation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"processDemoEscrowObligation_taskId_role_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoEscrowObligation_taskId_role_key",
+          "public",
+          "\"public\".\"processDemoEscrowObligation\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"processDemoEscrowObligation_taskId_role_key\"",
+        "sql": "ALTER TABLE \"public\".\"processDemoEscrowObligation\" ADD CONSTRAINT \"processDemoEscrowObligation_taskId_role_key\" UNIQUE (\"taskId\", \"role\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"processDemoEscrowObligation_taskId_role_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoEscrowObligation_taskId_role_key",
+          "public",
+          "\"public\".\"processDemoEscrowObligation\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.processDemoSettlementReceipt.processDemoSettlementReceipt_txHash_key",
+    "label": "Add unique constraint on \"processDemoSettlementReceipt\" (txHash)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "processDemoSettlementReceipt_txHash_key",
+        "table": "processDemoSettlementReceipt"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"processDemoSettlementReceipt_txHash_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoSettlementReceipt_txHash_key",
+          "public",
+          "\"public\".\"processDemoSettlementReceipt\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"processDemoSettlementReceipt_txHash_key\"",
+        "sql": "ALTER TABLE \"public\".\"processDemoSettlementReceipt\" ADD CONSTRAINT \"processDemoSettlementReceipt_txHash_key\" UNIQUE (\"txHash\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"processDemoSettlementReceipt_txHash_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoSettlementReceipt_txHash_key",
+          "public",
+          "\"public\".\"processDemoSettlementReceipt\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoAcceptanceVerdict.pdVerdict_exec_decided",
+    "label": "Create index \"pdVerdict_exec_decided\" on \"processDemoAcceptanceVerdict\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "pdVerdict_exec_decided",
+        "table": "processDemoAcceptanceVerdict"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"pdVerdict_exec_decided\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdVerdict_exec_decided\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"pdVerdict_exec_decided\"",
+        "sql": "CREATE INDEX \"pdVerdict_exec_decided\" ON \"public\".\"processDemoAcceptanceVerdict\" (\"executionId\", \"decidedAtMs\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"pdVerdict_exec_decided\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdVerdict_exec_decided\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoAcceptanceVerdict.pdVerdict_snapshot",
+    "label": "Create index \"pdVerdict_snapshot\" on \"processDemoAcceptanceVerdict\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "pdVerdict_snapshot",
+        "table": "processDemoAcceptanceVerdict"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"pdVerdict_snapshot\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdVerdict_snapshot\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"pdVerdict_snapshot\"",
+        "sql": "CREATE INDEX \"pdVerdict_snapshot\" ON \"public\".\"processDemoAcceptanceVerdict\" (\"snapshotId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"pdVerdict_snapshot\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdVerdict_snapshot\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoAcceptanceVerdict.pdVerdict_task_decided",
+    "label": "Create index \"pdVerdict_task_decided\" on \"processDemoAcceptanceVerdict\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "pdVerdict_task_decided",
+        "table": "processDemoAcceptanceVerdict"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"pdVerdict_task_decided\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdVerdict_task_decided\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"pdVerdict_task_decided\"",
+        "sql": "CREATE INDEX \"pdVerdict_task_decided\" ON \"public\".\"processDemoAcceptanceVerdict\" (\"taskId\", \"decidedAtMs\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"pdVerdict_task_decided\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdVerdict_task_decided\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoEscrowObligation.processDemoEscrowObligation_correlationId_idx_d20f6416",
+    "label": "Create index \"processDemoEscrowObligation_correlationId_idx_d20f6416\" on \"processDemoEscrowObligation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoEscrowObligation_correlationId_idx_d20f6416",
+        "table": "processDemoEscrowObligation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoEscrowObligation_correlationId_idx_d20f6416\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEscrowObligation_correlationId_idx_d20f6416\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoEscrowObligation_correlationId_idx_d20f6416\"",
+        "sql": "CREATE INDEX \"processDemoEscrowObligation_correlationId_idx_d20f6416\" ON \"public\".\"processDemoEscrowObligation\" (\"correlationId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoEscrowObligation_correlationId_idx_d20f6416\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEscrowObligation_correlationId_idx_d20f6416\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoEscrowObligation.processDemoEscrowObligation_executionId_idx_91c14e03",
+    "label": "Create index \"processDemoEscrowObligation_executionId_idx_91c14e03\" on \"processDemoEscrowObligation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoEscrowObligation_executionId_idx_91c14e03",
+        "table": "processDemoEscrowObligation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoEscrowObligation_executionId_idx_91c14e03\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEscrowObligation_executionId_idx_91c14e03\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoEscrowObligation_executionId_idx_91c14e03\"",
+        "sql": "CREATE INDEX \"processDemoEscrowObligation_executionId_idx_91c14e03\" ON \"public\".\"processDemoEscrowObligation\" (\"executionId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoEscrowObligation_executionId_idx_91c14e03\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEscrowObligation_executionId_idx_91c14e03\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoEscrowObligation.processDemoEscrowObligation_status_idx_e98638ab",
+    "label": "Create index \"processDemoEscrowObligation_status_idx_e98638ab\" on \"processDemoEscrowObligation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoEscrowObligation_status_idx_e98638ab",
+        "table": "processDemoEscrowObligation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoEscrowObligation_status_idx_e98638ab\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEscrowObligation_status_idx_e98638ab\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoEscrowObligation_status_idx_e98638ab\"",
+        "sql": "CREATE INDEX \"processDemoEscrowObligation_status_idx_e98638ab\" ON \"public\".\"processDemoEscrowObligation\" (\"status\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoEscrowObligation_status_idx_e98638ab\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoEscrowObligation_status_idx_e98638ab\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoSettlementReceipt.processDemoSettlementReceipt_obligationId_purpose_idx_6ccaf19e",
+    "label": "Create index \"processDemoSettlementReceipt_obligationId_purpose_idx_6ccaf19e\" on \"processDemoSettlementReceipt\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoSettlementReceipt_obligationId_purpose_idx_6ccaf19e",
+        "table": "processDemoSettlementReceipt"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoSettlementReceipt_obligationId_purpose_idx_6ccaf19e\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoSettlementReceipt_obligationId_purpose_idx_6ccaf19e\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoSettlementReceipt_obligationId_purpose_idx_6ccaf19e\"",
+        "sql": "CREATE INDEX \"processDemoSettlementReceipt_obligationId_purpose_idx_6ccaf19e\" ON \"public\".\"processDemoSettlementReceipt\" (\"obligationId\", \"purpose\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoSettlementReceipt_obligationId_purpose_idx_6ccaf19e\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoSettlementReceipt_obligationId_purpose_idx_6ccaf19e\""
+        ]
+      }
+    ]
+  }
+]
