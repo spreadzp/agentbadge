@@ -74,11 +74,17 @@ const replayCache = new Map<
 export async function shipmentReplay(
   ledger: EconLedgerStore,
   shipmentId: string,
+  /** 267-04 (D-266-31): `beforeLedgerSeq` bounds the read `seq <
+   *  bound` — a caller who pinned W replays the state at W, immune
+   *  to mid-read appends. The bound MUST ride the cache key: an
+   *  unbounded replay is a different snapshot. */
+  opts?: { beforeLedgerSeq?: bigint },
 ): Promise<ShipmentReplayResponse | null> {
-  const cached = replayCache.get(shipmentId);
+  const key = `${shipmentId}@${opts?.beforeLedgerSeq ?? "all"}`;
+  const cached = replayCache.get(key);
   if (cached && Date.now() - cached.at < REPLAY_CACHE_TTL_MS) return cached.res;
-  const res = await buildReplay(ledger, shipmentId);
-  replayCache.set(shipmentId, { at: Date.now(), res });
+  const res = await buildReplay(ledger, shipmentId, opts);
+  replayCache.set(key, { at: Date.now(), res });
   if (replayCache.size > REPLAY_CACHE_MAX) {
     // oldest-first eviction — Map iterates in insertion order.
     replayCache.delete(replayCache.keys().next().value!);
@@ -89,11 +95,13 @@ export async function shipmentReplay(
 async function buildReplay(
   ledger: EconLedgerStore,
   shipmentId: string,
+  opts?: { beforeLedgerSeq?: bigint },
 ): Promise<ShipmentReplayResponse | null> {
   // 216-3 (audit M-7): bound the stream read at the query — cap+1 rows
   // is enough to detect an over-cap stream without projecting it.
   const state = await shipmentState(ledger, shipmentId, {
     limit: REPLAY_MAX_EVENTS + 1,
+    ...opts,
   });
   if (state.events.length === 0 || state.client === undefined) return null;
   const refuse = (reason: string): null => {

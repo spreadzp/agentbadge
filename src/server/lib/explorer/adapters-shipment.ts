@@ -70,6 +70,8 @@ export function shipmentToExplorer(
     index: hop.index,
     kind: "hop",
     status: hop.status,
+    // Canonical ref chain (D-266-39): step → its source process.
+    sourceRef,
     participants: hopParticipants(hop),
     evidence: hopEvidence(hop),
     provenance: {

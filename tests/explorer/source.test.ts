@@ -17,6 +17,7 @@ import {
 } from "../../src/server/lib/econ-ledger/supply-chain/shipment";
 import { InMemoryHopExecutor } from "../../src/server/lib/econ-ledger/supply-chain/executor";
 import type { HopSpec } from "../../src/server/lib/econ-ledger/supply-chain/types";
+import { SHIPMENT_SOURCE } from "../../src/server/lib/econ-ledger/supply-chain/state";
 import {
   ExplorerReadError,
   readExplorerProcess,
@@ -29,6 +30,7 @@ import type { DemoTaskView } from "../../src/server/lib/process-demo/read-model-
 
 const CLIENT = ("0x" + "aa".repeat(20)) as `0x${string}`;
 const CARRIER = ("0x" + "bb".repeat(20)) as `0x${string}`;
+const WAREHOUSE = ("0x" + "cc".repeat(20)) as `0x${string}`;
 const HOPS: HopSpec[] = [
   {
     receiver: CARRIER,
@@ -36,6 +38,16 @@ const HOPS: HopSpec[] = [
     what: "pallet-A1",
     where: "factory",
     why: "linehaul",
+  },
+];
+const HOPS2: HopSpec[] = [
+  HOPS[0]!,
+  {
+    receiver: WAREHOUSE,
+    amountUsdc: "4",
+    what: "pallet-A1",
+    where: "hub-east",
+    why: "crossdock",
   },
 ];
 const SID = "shp-xplr-1";
@@ -46,17 +58,19 @@ const makeDb = () => {
   return { ...db, db: {} as Database["db"] } as Database;
 };
 
-async function seeded() {
+/** Per-test shipment id — the module-level replayCache keys by
+ *  shipmentId, so tests must not share a stream. */
+async function seeded(sid = SID) {
   const db = makeDb();
   const executor = new InMemoryHopExecutor();
   const deps = { ledger: db.econLedger, executor };
   await createShipment(
-    { shipmentId: SID, client: CLIENT, hops: HOPS },
+    { shipmentId: sid, client: CLIENT, hops: HOPS },
     deps,
   );
-  await acceptShipment(SID, 0, SID, CARRIER, deps);
+  await acceptShipment(sid, 0, sid, CARRIER, deps);
   await handoffHop(
-    SID,
+    sid,
     0,
     { proofOfDelivery: "pod-0" },
     CLIENT,
@@ -64,8 +78,8 @@ async function seeded() {
     deps,
     HOPS[0],
   );
-  await settleHop(SID, 0, "10", CLIENT, CARRIER, deps);
-  await verifyHop(SID, 0, "pass", CLIENT, CARRIER, deps);
+  await settleHop(sid, 0, "10", CLIENT, CARRIER, deps);
+  await verifyHop(sid, 0, "pass", CLIENT, CARRIER, deps);
   return db;
 }
 
@@ -90,32 +104,89 @@ describe("readExplorerProcess — shipment", () => {
     expect(read.snapshot.generatedAt).toBe("1970-01-01T00:00:01.000Z");
   });
 
-  it("stream grown between replay + coverage read → DEGRADED", async () => {
-    const db = await seeded();
+  it("timeline shortfalls the covered set → honest DEGRADED (G70)", async () => {
+    const sid = "shp-xplr-degraded";
+    const db = await seeded(sid);
     const ledger = db.econLedger;
     const wrapped = Object.create(ledger, {
       listBySourceId: {
         value: async (
           source: string,
           sourceId: string,
-          opts?: { limit?: number },
+          opts?: { limit?: number; beforeLedgerSeq?: bigint },
         ) => {
           const rows = await ledger.listBySourceId(source, sourceId, opts);
-          // The coverage read passes a SMALL limit (timeline.length+1);
-          // replay's own stream read uses REPLAY_MAX_EVENTS+1. Pretend
-          // the append-only stream grew by one event between them.
-          const coverageRead = opts?.limit !== undefined && opts.limit <= 100;
-          return coverageRead ? [...rows, rows[rows.length - 1]!] : rows;
+          // The bounded call is replay's own stream read: drop the
+          // last row → replay's timeline shortfalls the peeked
+          // coverage set → honest DEGRADED, never a false CONSISTENT.
+          return opts?.beforeLedgerSeq !== undefined
+            ? rows.slice(0, -1)
+            : rows;
         },
       },
     });
     const spyDb = { ...db, econLedger: wrapped } as Database;
     const read = await readExplorerProcess(
-      { processId: SID, sourceType: "shipment" },
+      { processId: sid, sourceType: "shipment" },
       { getDb: () => spyDb, environment: "TESTNET" },
     );
     expect(read.snapshot.consistency).toBe("DEGRADED");
     expect(read.snapshot.appliedThroughSeq).toMatch(/^\d+$/);
+  });
+
+  it("replay pinned at W is immune to stream growth — same W, same data (G62)", async () => {
+    const sid = "shp-xplr-g62";
+    const db = makeDb();
+    const executor = new InMemoryHopExecutor();
+    const deps = { ledger: db.econLedger, executor };
+    // 2 hops: hop0 fully done, hop1 paid-but-unverified → a canonical
+    // fast-forward event is still available (verify of hop1).
+    await createShipment(
+      { shipmentId: sid, client: CLIENT, hops: HOPS2 },
+      deps,
+    );
+    await acceptShipment(sid, 0, sid, CARRIER, deps);
+    await handoffHop(sid, 0, { proofOfDelivery: "pod-0" }, CLIENT, CARRIER, deps, HOPS2[0]);
+    await settleHop(sid, 0, "10", CLIENT, CARRIER, deps);
+    await verifyHop(sid, 0, "pass", WAREHOUSE, CARRIER, deps);
+    await acceptShipment(sid, 1, sid, WAREHOUSE, deps);
+    await handoffHop(sid, 1, { proofOfDelivery: "pod-1" }, CARRIER, WAREHOUSE, deps, HOPS2[1]);
+    await settleHop(sid, 1, "4", CLIENT, WAREHOUSE, deps);
+
+    const rowsOf = () =>
+      db.econLedger
+        .listBySourceId(SHIPMENT_SOURCE, sid, {})
+        .then((rows) =>
+          rows.reduce((max, r) => (r.ledgerSeq > max ? r.ledgerSeq : max), 0n),
+        );
+    const W = await rowsOf();
+    const base = await shipmentReplay(db.econLedger, sid, {
+      beforeLedgerSeq: W + 1n,
+    });
+    expect(base!.status).toBe("in_progress");
+
+    // Fast-forward: canonical verify of hop1 — stream grows past W.
+    await verifyHop(sid, 1, "pass", CLIENT, WAREHOUSE, deps);
+
+    const grown = await shipmentReplay(db.econLedger, sid);
+    const pinned = await shipmentReplay(db.econLedger, sid, {
+      beforeLedgerSeq: W + 1n,
+    });
+    expect(grown!.status).toBe("completed");
+    expect(grown!.timeline.length).toBe(base!.timeline.length + 1);
+    // Same W → byte-identical view even after the stream grew (the
+    // cache key must include the bound — an unbounded answer is a
+    // different snapshot).
+    expect(pinned).toEqual(base);
+    expect(pinned!.status).toBe("in_progress");
+
+    // Reader-level: after the append the NEXT read pins the new W.
+    const read = await readExplorerProcess(
+      { processId: sid, sourceType: "shipment" },
+      { getDb: () => db, environment: "TESTNET" },
+    );
+    expect(read.snapshot.appliedThroughSeq).toBe((await rowsOf()).toString());
+    expect(read.snapshot.consistency).toBe("CONSISTENT");
   });
 
   it("empty store → NO_REPLAY_AVAILABLE; disabled db → SOURCE_UNAVAILABLE", async () => {
