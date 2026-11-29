@@ -1,0 +1,11 @@
+=== SLICE-245-3 gate 2026-11-29T22:58:59Z ===
+
+--- vitest tests/process-runtime/ ---
+ ✓ tests/process-runtime/journal.test.ts (4 tests) 7ms
+ ✓ tests/process-runtime/dispatch.test.ts (22 tests) 62ms
+
+ Test Files  3 passed (3)
+      Tests  41 passed (41)
+   Start at  00:58:59
+   Duration  885ms (transform 111ms, setup 49ms, collect 1.27s, tests 81ms, environment 0ms, prepare 150ms)
+
