@@ -26,6 +26,21 @@ export interface EventLookupPort {
   get(ref: SpecEventRef): Promise<EconomicEventLike | null>;
 }
 
+/** The only spec this lookup serves (adapters buildSourceEvent pins
+ *  it) — a ref carrying another spec is a foreign pointer, not a
+ *  different view of the same event (237-10 H-5). */
+export const SERVED_EVENT_SPEC = "econ-events/1";
+
+/** 237-10 H-3: event → process projection — the same seam reconcile
+ *  already consumes (`projectionOf`). Lets verifyCandidate re-derive
+ *  the ACCEPTING VERDICT from the causation events themselves instead
+ *  of trusting the candidate's claimed transition. */
+export interface VerdictProjectionPort {
+  project(ev: EconomicEventLike): Promise<{
+    interpretation: { domainData?: Record<string, unknown> };
+  } | null>;
+}
+
 /** What the policy registry attests about a policyRef. */
 export interface PolicyBinding {
   /** Machine-readable definition when the registry stores one —
@@ -56,7 +71,8 @@ export const DOMAIN_TRANSITIONS: TransitionTable = {
   },
 };
 
-/** Closed reason-code set (slice; EVIDENCE_MISMATCH per 2026-11-10 review). */
+/** Closed reason-code set (slice; EVIDENCE_MISMATCH per 2026-11-10
+ *  review; NO_ACCEPTING_VERDICT per 237-10 audit H-3). */
 export const VERIFICATION_REJECTION = {
   EVENT_REF_MISSING: "EVENT_REF_MISSING",
   ACTOR_UNRESOLVED: "ACTOR_UNRESOLVED",
@@ -65,6 +81,7 @@ export const VERIFICATION_REJECTION = {
   EVIDENCE_MISMATCH: "EVIDENCE_MISMATCH",
   POLICY_HASH_MISMATCH: "POLICY_HASH_MISMATCH",
   TRANSITION_NOT_ALLOWED: "TRANSITION_NOT_ALLOWED",
+  NO_ACCEPTING_VERDICT: "NO_ACCEPTING_VERDICT",
 } as const;
 export type VerificationRejectionCode =
   (typeof VERIFICATION_REJECTION)[keyof typeof VERIFICATION_REJECTION];

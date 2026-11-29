@@ -36,23 +36,17 @@ import {
   DigestDescriptorSchema,
   portableDigest,
 } from "./digests";
-import {
-  VERIFIER_VERSION,
-  type VerificationRejection,
-  type VerificationResult,
-} from "./verification-types";
-import type { CommitmentSigner } from "./commitment-signer";
 
 const SEMVER_RE =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*)?(\+[0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*)?$/;
 const STATE_RE =
   /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
-const HEX_RE = /^(0x)?[0-9a-fA-F]+$/;
 
 export const STATE_TRANSITION_COMMITMENT_SCHEMA_ID =
   "state-transition-commitment/1";
 
-/** Mirror of CommitmentIdSchema — pinned namespaced ref, never a uuid. */
+/** Mirror of CommitmentIdSchema — pinned namespaced ref, never a uuid.
+ *  237-10 nits: value is pinned to the content-key shape (0x+64hex). */
 export const CommitmentIdSchema = ExternalReferenceSchema.superRefine(
   (r, ctx) => {
     if (
@@ -65,20 +59,30 @@ export const CommitmentIdSchema = ExternalReferenceSchema.superRefine(
           'commitmentId must be {namespace:"agentbadge:commitment", referenceType:"id"}',
       });
     }
+    if (!/^0x[0-9a-f]{64}$/.test(r.value)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["value"],
+        message: "commitmentId.value must be 0x + 64 lowercase hex",
+      });
+    }
   },
 );
 
 export const ArtifactHashSchema = z
   .object({
     algorithm: z.literal("KECCAK-256"),
-    value: z.string().regex(HEX_RE),
+    value: z.string().regex(/^0x[0-9a-f]{64}$/),
   })
   .strict();
 
+/** 237-10 nits: scheme is pinned (only eip712 exists — a free string
+ *  invited a downgrade surface); value is the canonical 65-byte sig —
+ *  compact/case variants verify but hash differently (malleability). */
 export const CommitmentSignatureSchema = z
   .object({
-    scheme: z.string().min(1).max(64),
-    value: z.string().min(1).max(1024).regex(HEX_RE),
+    scheme: z.literal("eip712"),
+    value: z.string().regex(/^0x[0-9a-f]{130}$/),
   })
   .strict();
 
@@ -140,8 +144,14 @@ export type UnsignedCommitment = Omit<
 /**
  * D-237-Q5 dedup key → commitmentId.value: sha256 of the canonical
  * tuple {subjectAssetRef, fromState, toState, causationEventRefs}.
+ * Structural input — a stored artifact satisfies it too (integrity.ts).
  */
-export function commitmentKeyOf(candidate: TransitionCandidate): string {
+export function commitmentKeyOf(
+  candidate: Pick<
+    TransitionCandidate,
+    "subjectAssetRef" | "fromState" | "toState" | "causationEventRefs"
+  >,
+): string {
   return (
     "0x" +
     createHash("sha256")
@@ -177,111 +187,4 @@ export function artifactHashOf(
   },
 ): Hex {
   return keccak256(toBytes(canonicalJson(artifact)));
-}
-
-/* ------------------------------- creation -------------------------------- */
-
-/** Narrow store surface — the real impl lives in store.ts (json file,
- *  verdict-store pattern). put is idempotent on commitmentId. */
-export interface CommitmentStorePort {
-  get(
-    commitmentId: string,
-  ): { artifact: StateTransitionCommitment } | undefined;
-  put(stored: {
-    artifact: StateTransitionCommitment;
-    storedAt: string;
-  }): void;
-}
-
-export interface CreateCommitmentDeps {
-  signer: CommitmentSigner;
-  store: CommitmentStorePort;
-  /** 237-5 outbox seam — invoked synchronously right after the artifact
-   *  put when created (D-237-Q2: anchor job "одной транзакцией" with
-   *  commitment creation; for file stores the synchronous call IS the
-   *  transaction boundary). Dedup hits do not re-enqueue. */
-  anchors?: { enqueue(artifact: StateTransitionCommitment): void };
-}
-
-export type CreateCommitmentResult =
-  | {
-      ok: true;
-      artifact: StateTransitionCommitment;
-      /** false → dedup hit: the stored artifact returned, no new write
-       *  (D-237-Q5 — re-verify of the same transition is idempotent). */
-      created: boolean;
-    }
-  | {
-      ok: false;
-      code: "VERDICT_REJECTED" | "ARTIFACT_INVALID";
-      message: string;
-      reasons?: VerificationRejection[];
-    };
-
-export async function createCommitment(
-  result: VerificationResult,
-  deps: CreateCommitmentDeps,
-): Promise<CreateCommitmentResult> {
-  if (result.verdict !== "ACCEPTED") {
-    return {
-      ok: false,
-      code: "VERDICT_REJECTED",
-      message: "REJECTED candidates never become commitments",
-      reasons: result.reasons,
-    };
-  }
-  const c = result.candidate;
-  const commitmentId = commitmentKeyOf(c);
-
-  // dedup (D-237-Q5): the content key IS the id — an existing row is
-  // by construction the same transition; return it, never rewrite.
-  const existing = deps.store.get(commitmentId);
-  if (existing) {
-    return { ok: true, artifact: existing.artifact, created: false };
-  }
-
-  const unsigned: UnsignedCommitment = {
-    schema: STATE_TRANSITION_COMMITMENT_SCHEMA_ID,
-    commitmentId: {
-      namespace: "agentbadge:commitment",
-      referenceType: "id",
-      value: commitmentId,
-    },
-    subjectAssetRef: c.subjectAssetRef,
-    fromState: c.fromState,
-    toState: c.toState,
-    causationEventRefs: c.causationEventRefs,
-    ...(c.relatedSettlementRefs !== undefined
-      ? { relatedSettlementRefs: c.relatedSettlementRefs }
-      : {}),
-    policyHash: result.policyHash,
-    evidenceRoot: evidenceRootOf(c),
-    verificationResult: "ACCEPTED",
-    verifierVersion: VERIFIER_VERSION,
-  };
-  const signature = {
-    scheme: "eip712",
-    value: await deps.signer.sign(unsigned),
-  };
-  const artifact = StateTransitionCommitmentSchema.safeParse({
-    ...unsigned,
-    signature,
-    artifactHash: {
-      algorithm: "KECCAK-256",
-      value: artifactHashOf({ ...unsigned, signature }),
-    },
-  });
-  if (!artifact.success) {
-    return {
-      ok: false,
-      code: "ARTIFACT_INVALID",
-      message: `built artifact failed schema: ${artifact.error.issues[0]?.message ?? "parse failed"}`,
-    };
-  }
-  deps.store.put({
-    artifact: artifact.data,
-    storedAt: new Date().toISOString(),
-  });
-  deps.anchors?.enqueue(artifact.data);
-  return { ok: true, artifact: artifact.data, created: true };
 }

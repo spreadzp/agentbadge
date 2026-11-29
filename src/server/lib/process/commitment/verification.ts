@@ -2,54 +2,53 @@
  * SLICE-237-2: central verification service — the single decision
  * point candidate → ACCEPTED | REJECTED (D-235-28). Pure (slice AC):
  * reads through narrow ports, decides, returns — no writes, no clock,
- * no env. REJECTED carries structured reason codes for verifier logs;
- * only ACCEPTED may become a commitment artifact (237-3) — it carries
- * the verified policyHash descriptor for createCommitment.
+ * no env. REJECTED carries structured reason codes; only ACCEPTED may
+ * become a commitment artifact — it carries the verified policyHash.
  *
- * Checks (slice order):
- *  1. every causationEventRef resolves to a ledger event —
- *     EVENT_REF_MISSING (a lookup outage fails CLOSED: miss + onWarn,
- *     never fabricated presence — the resolver convention)
- *  2. every actor slot of every loaded event re-resolves through the
- *     236-2 ActorResolver — ACTOR_UNRESOLVED (binary decision: only
- *     RESOLVED passes, AMBIGUOUS rejects as well); AND ≥1 subject
- *     externalReference is attested by the causal chain — ASSET_UNRESOLVED
- *  3. declared evidenceRefs ⊆ evidence attested in the causal events'
- *     payloads — EVIDENCE_MISSING; when the optional bytes port
- *     returns content, recomputed keccak256 must equal the declared
- *     hash — EVIDENCE_MISMATCH (review-added for 241-4 software cases)
- *  4. policyRef loads a policy binding: a stored definition → the
- *     recomputed `agentbadge.policy` digest must equal the declared
- *     hash; no definition → the registry-attested hash stands (v1
- *     floor — machine-readable Policy Definition is the Policy
- *     Engine phase, D-235-19). Unknown ref / hash-less binding →
- *     POLICY_HASH_MISMATCH
- *  5. fromState→toState is allowed for subjectAssetRef.domain in the
- *     v1 STATIC table — TRANSITION_NOT_ALLOWED (Landmine: a table,
- *     NOT a policy engine; rule interpretation is a later phase)
+ * Checks (collect-all — every violation reported):
+ *  1. every causationEventRef + relatedSettlementRef resolves —
+ *     EVENT_REF_MISSING; the returned event must BE the addressed one
+ *     (ref.id vs event key, ref.spec vs served spec — H-5)
+ *  2. every actor slot re-resolves — ACTOR_UNRESOLVED; AND the PRIMARY
+ *     subject ref (externalReferences[0]) is attested — ASSET_UNRESOLVED
+ *     (M-4: a victim-first ref list can't ride a secondary attested ref)
+ *  3. declared evidenceRefs ⊆ attested pairs — EVIDENCE_MISSING;
+ *     content bytes → keccak256 = declared hash — EVIDENCE_MISMATCH;
+ *     a fetch THROW fails closed (M-6)
+ *  4. policyRef binding → verified policyHash — POLICY_HASH_MISMATCH
+ *     (definition → recompute; hash-only → registry-attested v1 floor)
+ *  5. fromState→toState in the domain's static table —
+ *     TRANSITION_NOT_ALLOWED
+ *  6. ≥1 causation event re-projects to an accepting verdict matching
+ *     the candidate's transition + policyRef — NO_ACCEPTING_VERDICT
+ *     (H-3: the verdict is re-derived, not trusted from the candidate)
  *
  * NOT duplicated (Landmine): the EaaS verdict's own work-quality
  * judgement — it happened upstream; this service verifies the
  * TRANSITION's admissibility, a different layer.
  */
-import { keccak256 } from "viem";
 import type { EconomicEventLike } from "../adapters/types";
 import { actorSlots } from "../adapters/helpers";
 import type { ActorResolver } from "../resolver/actor-resolver";
 import type { SpecEventRef, TransitionCandidate } from "./candidate";
 import {
-  DIGEST_DOMAIN_SEPARATORS,
-  portableDigest,
-  type DigestDescriptor,
-} from "./digests";
+  attestsAsset,
+  checkAcceptingVerdict,
+  checkEvidence,
+  checkPolicy,
+  checkTransition,
+  portCall,
+  refKeyOf,
+  refMatchesEvent,
+} from "./verification-checks";
 import {
   DOMAIN_TRANSITIONS,
   VERIFICATION_REJECTION,
   type EventLookupPort,
   type EvidenceBytesPort,
-  type PolicyBinding,
   type PolicyLookupPort,
   type TransitionTable,
+  type VerdictProjectionPort,
   type VerificationRejection,
   type VerificationResult,
 } from "./verification-types";
@@ -58,32 +57,27 @@ export interface VerifyCandidateDeps {
   events: EventLookupPort;
   resolver: ActorResolver;
   policies: PolicyLookupPort;
+  /** 237-10 H-3 (required): re-projects events to find the accepting
+   *  verdict — same seam reconcile uses (adapters' projectionOf). */
+  verdicts: VerdictProjectionPort;
   evidenceBytes?: EvidenceBytesPort;
   transitions?: TransitionTable;
   /** Resolve ctx forwarded to the 236-2 resolver. */
   chainId?: number;
+  /** Port call ceiling — a hung port fails closed (M-6). */
+  portTimeoutMs?: number;
   onWarn?: (message: string, meta?: Record<string, unknown>) => void;
 }
 
-const HASH64_RE = /^(0x)?[0-9a-fA-F]{64}$/;
-const refKeyOf = (r: SpecEventRef) => `${r.spec}#${r.id}`;
-/** Payload fields that hold subject-position asset values (the causal
- *  chain attests the subject when one of them carries its ref value). */
-const SUBJECT_PAYLOAD_FIELDS = [
-  "shipmentId",
-  "deliverableHash",
-  "taskRef",
-] as const;
-const attestsAsset = (ev: EconomicEventLike, value: string): boolean =>
-  ev.sourceId === value ||
-  SUBJECT_PAYLOAD_FIELDS.some((f) => ev.payload?.[f] === value);
+const DEFAULT_PORT_TIMEOUT_MS = 10_000;
 
 export async function verifyCandidate(
   candidate: TransitionCandidate,
   deps: VerifyCandidateDeps,
 ): Promise<VerificationResult> {
   const reasons: VerificationRejection[] = [];
-  const transitions = deps.transitions ?? DOMAIN_TRANSITIONS;
+  const push = (r: VerificationRejection) => reasons.push(r);
+  const timeoutMs = deps.portTimeoutMs ?? DEFAULT_PORT_TIMEOUT_MS;
   const warn = (msg: string, meta?: Record<string, unknown>) => {
     try {
       deps.onWarn?.(msg, meta);
@@ -92,14 +86,16 @@ export async function verifyCandidate(
     }
   };
 
-  // 1. causation refs → loaded events (dedup by spec#id, order kept)
+  // 1. refs → loaded events (dedup by JSON-key, order kept). The
+  //    returned event must match the ref's identity — a port answering
+  //    a different event/spec counts as absent (H-5).
   const loaded = new Map<string, EconomicEventLike>();
-  for (const ref of candidate.causationEventRefs) {
+  const resolve = async (ref: SpecEventRef, field: string) => {
     const k = refKeyOf(ref);
-    if (loaded.has(k)) continue;
+    if (loaded.has(k)) return;
     let ev: EconomicEventLike | null = null;
     try {
-      ev = await deps.events.get(ref);
+      ev = await portCall(deps.events.get(ref), "event lookup", timeoutMs);
     } catch (err) {
       warn("verifyCandidate: event lookup failed", {
         ref: k,
@@ -107,14 +103,26 @@ export async function verifyCandidate(
       });
     }
     if (ev === null) {
-      reasons.push({
+      push({
         code: VERIFICATION_REJECTION.EVENT_REF_MISSING,
-        field: "causationEventRefs",
+        field,
         message: `${k} — no such event in the ledger`,
+      });
+    } else if (!refMatchesEvent(ref, ev)) {
+      push({
+        code: VERIFICATION_REJECTION.EVENT_REF_MISSING,
+        field,
+        message: `${k} — resolved event does not match the ref (spec/id)`,
       });
     } else {
       loaded.set(k, ev);
     }
+  };
+  for (const ref of candidate.causationEventRefs) {
+    await resolve(ref, "causationEventRefs");
+  }
+  for (const [i, ref] of (candidate.relatedSettlementRefs ?? []).entries()) {
+    await resolve(ref, `relatedSettlementRefs[${i}]`);
   }
   const events = [...loaded.values()];
 
@@ -125,9 +133,13 @@ export async function verifyCandidate(
     for (const slot of actorSlots(ev)) {
       let status = "UNRESOLVED";
       try {
-        const res = await deps.resolver.resolveActor(ev.source, slot.raw, {
-          chainId: deps.chainId,
-        });
+        const res = await portCall(
+          deps.resolver.resolveActor(ev.source, slot.raw, {
+            chainId: deps.chainId,
+          }),
+          "actor resolver",
+          timeoutMs,
+        );
         status = res.status;
       } catch (err) {
         warn("verifyCandidate: resolver failed", {
@@ -139,7 +151,7 @@ export async function verifyCandidate(
       const k = `${ev.source}|${slot.raw}`;
       if (status !== "RESOLVED" && !actorSeen.has(k)) {
         actorSeen.add(k);
-        reasons.push({
+        push({
           code: VERIFICATION_REJECTION.ACTOR_UNRESOLVED,
           field: slot.field,
           message: `${slot.raw} (${ev.source}) → ${status}`,
@@ -148,133 +160,25 @@ export async function verifyCandidate(
     }
   }
 
-  // 2b. subject asset — ≥1 externalReference attested by the causal
-  // chain (event sourceId or a subject-position payload field).
-  const subjectAttested = candidate.subjectAssetRef.externalReferences.some(
-    (ref) => events.some((ev) => attestsAsset(ev, ref.value)),
-  );
+  // 2b. subject asset — the PRIMARY reference (externalReferences[0])
+  // must be attested by the causal chain (M-4 designated-primary rule).
+  const primary = candidate.subjectAssetRef.externalReferences[0];
+  const subjectAttested =
+    primary !== undefined &&
+    events.some((ev) => attestsAsset(ev, primary.value));
   if (!subjectAttested) {
-    reasons.push({
+    push({
       code: VERIFICATION_REJECTION.ASSET_UNRESOLVED,
       field: "subjectAssetRef",
-      message: "no causation event attests the subject asset",
+      message: "no causation event attests the primary subject ref",
     });
   }
 
-  // 3. evidence — declared refs ⊆ (type,hash) pairs attested by the
-  // causal events' evidence payloads.
-  const attested = new Set<string>();
-  for (const ev of events) {
-    const list = ev.payload?.evidence;
-    if (!Array.isArray(list)) continue;
-    for (const e of list) {
-      if (e && typeof e === "object") {
-        const t = (e as { type?: unknown }).type;
-        const h = (e as { hash?: unknown }).hash;
-        if (typeof t === "string" && typeof h === "string") {
-          attested.add(`${t}|${h.toLowerCase()}`);
-        }
-      }
-    }
-  }
-  candidate.evidenceRefs.forEach((ref, i) => {
-    if (!attested.has(`${ref.type}|${ref.hash.toLowerCase()}`)) {
-      reasons.push({
-        code: VERIFICATION_REJECTION.EVIDENCE_MISSING,
-        field: `evidenceRefs[${i}]`,
-        message: `${ref.type}:${ref.hash} — not attested by causation events`,
-      });
-    }
-  });
-  if (deps.evidenceBytes) {
-    for (const [i, ref] of candidate.evidenceRefs.entries()) {
-      let bytes: Uint8Array | null = null;
-      try {
-        bytes = await deps.evidenceBytes.get(ref);
-      } catch (err) {
-        warn("verifyCandidate: evidence fetch failed", {
-          hash: ref.hash,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-      if (
-        bytes !== null &&
-        keccak256(bytes).toLowerCase() !== ref.hash.toLowerCase()
-      ) {
-        reasons.push({
-          code: VERIFICATION_REJECTION.EVIDENCE_MISMATCH,
-          field: `evidenceRefs[${i}]`,
-          message: `declared ${ref.hash} ≠ keccak256(content bytes)`,
-        });
-      }
-    }
-  }
-
-  // 4. policy binding by policyRef
-  let policyHash: DigestDescriptor | undefined;
-  let binding: PolicyBinding | null = null;
-  try {
-    binding = await deps.policies.get(candidate.policyRef);
-  } catch (err) {
-    warn("verifyCandidate: policy lookup failed", {
-      policyRef: candidate.policyRef,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
-  if (binding === null) {
-    reasons.push({
-      code: VERIFICATION_REJECTION.POLICY_HASH_MISMATCH,
-      field: "policyRef",
-      message: `unknown policyRef "${candidate.policyRef}" — nothing to bind`,
-    });
-  } else if (binding.definition !== undefined) {
-    const computed = portableDigest(
-      DIGEST_DOMAIN_SEPARATORS.POLICY,
-      binding.definition,
-    );
-    if (
-      binding.policyHash !== undefined &&
-      binding.policyHash.toLowerCase() !== computed.value
-    ) {
-      reasons.push({
-        code: VERIFICATION_REJECTION.POLICY_HASH_MISMATCH,
-        field: "policyRef",
-        message: `declared policyHash ≠ recomputed ${computed.value}`,
-      });
-    } else {
-      policyHash = computed;
-    }
-  } else if (
-    binding.policyHash !== undefined &&
-    HASH64_RE.test(binding.policyHash)
-  ) {
-    const v = binding.policyHash.toLowerCase();
-    policyHash = {
-      canonicalization: "RFC8785",
-      hashAlgorithm: "SHA-256",
-      domainSeparator: DIGEST_DOMAIN_SEPARATORS.POLICY,
-      value: v.startsWith("0x") ? v : `0x${v}`,
-    };
-  } else {
-    reasons.push({
-      code: VERIFICATION_REJECTION.POLICY_HASH_MISMATCH,
-      field: "policyRef",
-      message: "policy binding carries neither definition nor valid hash",
-    });
-  }
-
-  // 5. static transition table for the subject's domain
-  const allowed =
-    transitions[candidate.subjectAssetRef.domain]?.[candidate.fromState];
-  if (!allowed?.includes(candidate.toState)) {
-    reasons.push({
-      code: VERIFICATION_REJECTION.TRANSITION_NOT_ALLOWED,
-      field: "toState",
-      message:
-        `${candidate.fromState} → ${candidate.toState} not in the ` +
-        `${candidate.subjectAssetRef.domain} transition table`,
-    });
-  }
+  // 3–6 delegated to verification-checks.ts (same collect-all push).
+  await checkEvidence(candidate, events, deps, push, warn);
+  const policyHash = await checkPolicy(candidate, deps, push, warn);
+  checkTransition(candidate, deps.transitions ?? DOMAIN_TRANSITIONS, push);
+  await checkAcceptingVerdict(candidate, events, deps, push, warn);
 
   return reasons.length > 0
     ? { verdict: "REJECTED", candidate, reasons }

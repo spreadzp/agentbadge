@@ -11,9 +11,18 @@
  * memory (tests). A db backend belongs to EPIC-260's DB surface —
  * same boundary the verdict store notes.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+  fsyncSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
-import type { CommitmentStorePort } from "./artifact";
+import type { CommitmentStorePort } from "./create";
 import type { StateTransitionCommitment } from "./artifact";
 
 export interface StoredCommitment {
@@ -25,8 +34,11 @@ export interface StoredCommitment {
 
 export interface CommitmentStore extends CommitmentStorePort {
   name: "json" | "memory";
-  /** Idempotent by commitmentId.value — same id is a no-op. */
-  put(stored: StoredCommitment): void;
+  /** Idempotent by commitmentId.value — same id is a no-op. Returns
+   *  the row that is ACTUALLY stored (the written one, or the
+   *  pre-existing winner) so `created` is never claimed for content
+   *  that is not on disk (237-10 M-1). */
+  put(stored: StoredCommitment): { created: boolean; stored: StoredCommitment };
   get(commitmentId: string): StoredCommitment | undefined;
   /** Newest stored first. */
   list(limit?: number): StoredCommitment[];
@@ -46,17 +58,30 @@ interface CommitmentJsonFile {
 
 function readJsonFile(path: string): CommitmentJsonFile {
   if (!existsSync(path)) return { commitments: {} };
-  try {
-    const raw = JSON.parse(readFileSync(path, "utf8")) as CommitmentJsonFile;
-    return { commitments: raw.commitments ?? {} };
-  } catch {
-    return { commitments: {} };
+  // 237-10 C-1: a present-but-unreadable file THROWS — an empty map
+  // here let the next put rewrite the file with only the new row,
+  // silently erasing the artifact SoT. Absent file = empty; corrupt
+  // file = loud failure an operator must resolve.
+  const raw = JSON.parse(readFileSync(path, "utf8")) as CommitmentJsonFile;
+  if (raw === null || typeof raw !== "object" || typeof raw.commitments !== "object") {
+    throw new Error(`commitment store ${path}: file present but malformed`);
   }
+  return { commitments: raw.commitments };
 }
 
 function writeJsonFile(path: string, data: CommitmentJsonFile): void {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify(data, null, 2));
+  // 237-10 C-1: tmp + fsync + rename — a crash mid-write can tear the
+  // staging file, never the live one (rename is atomic on POSIX).
+  const tmp = `${path}.tmp`;
+  const fd = openSync(tmp, "w");
+  try {
+    writeFileSync(fd, JSON.stringify(data, null, 2));
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  renameSync(tmp, path);
 }
 
 export function createJsonCommitmentStore(
@@ -67,9 +92,11 @@ export function createJsonCommitmentStore(
     put(stored) {
       const data = readJsonFile(path);
       const id = stored.artifact.commitmentId.value;
-      if (data.commitments[id]) return; // idempotent
+      const existing = data.commitments[id];
+      if (existing) return { created: false, stored: existing }; // idempotent
       data.commitments[id] = stored;
       writeJsonFile(path, data);
+      return { created: true, stored };
     },
     get(commitmentId) {
       return readJsonFile(path).commitments[commitmentId];
@@ -89,7 +116,10 @@ export function createMemoryCommitmentStore(): CommitmentStore {
     name: "memory",
     put(stored) {
       const id = stored.artifact.commitmentId.value;
-      if (!rows.has(id)) rows.set(id, stored); // idempotent
+      const existing = rows.get(id);
+      if (existing) return { created: false, stored: existing }; // idempotent
+      rows.set(id, stored);
+      return { created: true, stored };
     },
     get(commitmentId) {
       return rows.get(commitmentId);

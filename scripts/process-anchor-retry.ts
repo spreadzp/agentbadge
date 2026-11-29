@@ -18,6 +18,10 @@ import { mkEoaSend } from "../src/server/lib/eaas/anchor";
 import { createJsonCommitmentStore } from "../src/server/lib/process/commitment/store";
 import { createJsonCommitmentAnchorStore } from "../src/server/lib/process/commitment/anchor-store";
 import { createCommitmentAnchorer } from "../src/server/lib/process/commitment/anchor-outbox";
+import {
+  commitmentProjector,
+  getTransitionProjectionStore,
+} from "../src/server/lib/process/commitment/projection";
 
 const commitmentId = process.argv[2];
 if (!commitmentId) {
@@ -50,6 +54,11 @@ const anchorer = createCommitmentAnchorer({
   memo: net.memo,
   selfAddress: ops.account.address,
   send,
+  chainId: chain.id,
+  // 237-6 hook: a manual retry that confirms still refreshes the
+  // projection row (missing row warns inside onAnchor — never fatal).
+  onAnchored: (rec) =>
+    commitmentProjector(getTransitionProjectionStore()).onAnchor(rec),
 });
 
 const res = await anchorer.retry(commitmentId);

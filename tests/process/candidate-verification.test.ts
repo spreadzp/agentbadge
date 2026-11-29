@@ -60,6 +60,20 @@ const events = JSON.parse(
 const eventById = new Map(
   events.filter((e) => e.idempotencyKey).map((e) => [e.idempotencyKey!, e]),
 );
+// 237-10 (H-3): the accepting-verdict check re-projects what the ledger
+// serves — the fixture verify ran UNDER a policy, so the SoT view
+// carries policyRef (idempotencyKey unchanged → refs still resolve).
+eventById.set(
+  events.find((e) => e.kind === "verify" && e.seq === 6)!.idempotencyKey!,
+  {
+    ...events.find((e) => e.kind === "verify" && e.seq === 6)!,
+    payload: {
+      ...events.find((e) => e.kind === "verify" && e.seq === 6)!.payload,
+      policyRef: POLICY,
+    },
+  },
+);
+
 
 const resolver = createActorResolver({
   actors: {
@@ -126,6 +140,7 @@ const makeDeps = (
   over: Record<string, unknown> = {},
 ): Parameters<typeof verifyCandidate>[1] => ({
   events: { get: async (ref) => eventById.get(ref.id) ?? null },
+    verdicts: { project: (ev) => registry.project(ev) },
   resolver,
   policies: policies(),
   chainId: CHAIN,
@@ -304,8 +319,11 @@ describe("verifyCandidate (SLICE-237-2)", () => {
     const r = await verifyCandidate(broken, makeDeps());
     expect(r.verdict).toBe("REJECTED");
     if (r.verdict !== "REJECTED") return;
+    // H-3: a tampered transition also fails the accepting-verdict
+    // check — the ledger's verdict attests the REAL pair only.
     expect(codes(r.reasons)).toEqual([
       VERIFICATION_REJECTION.TRANSITION_NOT_ALLOWED,
+      VERIFICATION_REJECTION.NO_ACCEPTING_VERDICT,
     ]);
   });
 
@@ -324,6 +342,7 @@ describe("verifyCandidate (SLICE-237-2)", () => {
     expect(codes(r.reasons)).toEqual([
       VERIFICATION_REJECTION.EVENT_REF_MISSING,
       VERIFICATION_REJECTION.TRANSITION_NOT_ALLOWED,
+      VERIFICATION_REJECTION.NO_ACCEPTING_VERDICT,
     ]);
   });
 

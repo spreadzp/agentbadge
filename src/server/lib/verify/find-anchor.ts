@@ -42,6 +42,12 @@ export function createFindAnchor(deps: {
     }) => Promise<{ timestamp: bigint }>;
   };
   memo: `0x${string}`;
+  /** 237-10 M-7: the Memo contract has no owner-gate — anyone may emit
+   *  Memo(sender, …, memoId, memo) for an existing memoId. When set,
+   *  logs are preferentially matched on this sender so a squatter's
+   *  earlier log can't shadow the real anchor; a squatter-only result
+   *  still surfaces (first log) so contextMatches reports it. */
+  expectedSender?: `0x${string}`;
 }): FindAnchorFn {
   return async (memoId) => {
     const logs = await deps.read.getLogs({
@@ -49,7 +55,15 @@ export function createFindAnchor(deps: {
       event: MEMO_ABI[2],
       args: { memoId },
     });
-    const log = logs[0];
+    const expected = deps.expectedSender?.toLowerCase();
+    const log =
+      (expected &&
+        logs.find(
+          (l) =>
+            (l.args as { sender?: string }).sender?.toLowerCase() ===
+            expected,
+        )) ||
+      logs[0];
     if (!log) return null;
     const block = await deps.read
       .getBlock({ blockNumber: log.blockNumber })

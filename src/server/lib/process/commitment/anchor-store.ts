@@ -16,7 +16,16 @@
  * commitmentAnchorHealth feeds the 237-6 projection API `anchorHealth`
  * field — failed_final must be VISIBLE, not buried in logs.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+  fsyncSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import type { Hex } from "viem";
 
@@ -54,19 +63,33 @@ function assertAnchorable(r: CommitmentAnchorRecord): void {
   }
 }
 
+/** 237-10 C-2: anchored is monotonic — once a row carries the
+ *  confirmed tx, no path regresses it to pending/failed_final (a
+ *  post-confirm consumer exception must never rewrite chain truth). */
+function assertNoAnchoredRegression(
+  cur: CommitmentAnchorRecord,
+  next: CommitmentAnchorRecord,
+): void {
+  if (cur.status === "anchored" && next.status !== "anchored") {
+    throw new Error(
+      `anchor record ${cur.commitmentId}: anchored → ${next.status} regression refused`,
+    );
+  }
+}
+
 /* ---------------------------------- JSON ---------------------------------- */
 
 function readJsonFile(path: string): Record<string, CommitmentAnchorRecord> {
   if (!existsSync(path)) return {};
-  try {
-    return (
-      (JSON.parse(readFileSync(path, "utf8")) as {
-        anchors?: Record<string, CommitmentAnchorRecord>;
-      }).anchors ?? {}
-    );
-  } catch {
-    return {};
+  // 237-10 C-1: present-but-corrupt THROWS — returning {} let the next
+  // write erase every anchor row (incl. confirmed txHash) silently.
+  const raw = JSON.parse(readFileSync(path, "utf8")) as {
+    anchors?: Record<string, CommitmentAnchorRecord>;
+  };
+  if (raw === null || typeof raw !== "object" || typeof raw.anchors !== "object") {
+    throw new Error(`anchor store ${path}: file present but malformed`);
   }
+  return raw.anchors;
 }
 
 function writeJsonFile(
@@ -74,7 +97,17 @@ function writeJsonFile(
   anchors: Record<string, CommitmentAnchorRecord>,
 ): void {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify({ anchors }, null, 2));
+  // 237-10 C-1: tmp + fsync + rename — mid-write crash tears the
+  // staging file, never the live one.
+  const tmp = `${path}.tmp`;
+  const fd = openSync(tmp, "w");
+  try {
+    writeFileSync(fd, JSON.stringify({ anchors }, null, 2));
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  renameSync(tmp, path);
 }
 
 export function createJsonCommitmentAnchorStore(
@@ -85,15 +118,20 @@ export function createJsonCommitmentAnchorStore(
     put: (r) => {
       assertAnchorable(r);
       const data = readJsonFile(path);
+      const cur = data[r.commitmentId];
+      if (cur) assertNoAnchoredRegression(cur, r);
       data[r.commitmentId] = r;
       writeJsonFile(path, data);
     },
     patch: (id, patch) => {
       const data = readJsonFile(path);
       const cur = data[id];
-      if (!cur) return;
+      // 237-10 C-1: silent no-op on a missing row hid the "anchor row
+      // lost mid-send" path — a missing row now throws loudly.
+      if (!cur) throw new Error(`anchor record ${id}: patch on missing row`);
       const next = { ...cur, ...patch };
       assertAnchorable(next);
+      assertNoAnchoredRegression(cur, next);
       data[id] = next;
       writeJsonFile(path, data);
     },
@@ -109,13 +147,16 @@ export function createMemoryCommitmentAnchorStore(): CommitmentAnchorStore {
     get: (id) => rows.get(id),
     put: (r) => {
       assertAnchorable(r);
+      const cur = rows.get(r.commitmentId);
+      if (cur) assertNoAnchoredRegression(cur, r);
       rows.set(r.commitmentId, { ...r });
     },
     patch: (id, patch) => {
       const cur = rows.get(id);
-      if (!cur) return;
+      if (!cur) throw new Error(`anchor record ${id}: patch on missing row`);
       const next = { ...cur, ...patch };
       assertAnchorable(next);
+      assertNoAnchoredRegression(cur, next);
       rows.set(id, next);
     },
     list: () => [...rows.values()].map((r) => ({ ...r })),

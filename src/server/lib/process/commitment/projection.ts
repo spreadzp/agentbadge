@@ -31,6 +31,7 @@ import type {
 import type { StateTransitionCommitment } from "./artifact";
 import type { CommitmentStore } from "./store";
 import { getDatabase } from "../../database";
+import { logger } from "@agentbadge/passport/logger";
 
 export type { SubjectRef };
 export type TransitionProjectionRow = StateTransitionProjectionRecord;
@@ -86,11 +87,22 @@ export function commitmentProjector(store: TransitionProjectionStore): {
   return {
     onCreated: (artifact, storedAt, anchor) =>
       store.upsert(projectionRowOf(artifact, storedAt, anchor)),
-    onAnchor: (rec) =>
-      store.patch(rec.commitmentId, {
-        anchorStatus: rec.status,
-        txHash: rec.txHash ?? null,
-      }),
+    onAnchor: async (rec) => {
+      try {
+        await store.patch(rec.commitmentId, {
+          anchorStatus: rec.status,
+          txHash: rec.txHash ?? null,
+        });
+      } catch (e) {
+        // 237-10 nit: the row may not exist yet (anchor confirmed before
+        // the projector saw the create) — a missing row warns, never
+        // breaks the outbox consumer hook.
+        logger.warn("transition projection anchor patch failed", {
+          commitmentId: rec.commitmentId,
+          err: e instanceof Error ? e.message : String(e),
+        });
+      }
+    },
   };
 }
 
@@ -103,18 +115,37 @@ export async function rebuildTransitionProjection(deps: {
   commitments: CommitmentStore;
   anchors?: CommitmentAnchorStore;
   store: TransitionProjectionStore;
-}): Promise<{ rebuilt: number }> {
+}): Promise<{ rebuilt: number; dropped?: string[] }> {
   const stored = deps.commitments.list(Number.MAX_SAFE_INTEGER);
-  await deps.store.replaceAll(
-    stored.map((s) =>
-      projectionRowOf(
-        s.artifact,
-        s.storedAt,
-        deps.anchors?.get(s.artifact.commitmentId.value),
-      ),
-    ),
+  // M-9: one batch list instead of a get() per commitment.
+  const anchorById = new Map(
+    (deps.anchors?.list() ?? []).map((r) => [r.commitmentId, r]),
   );
-  return { rebuilt: stored.length };
+  const rows: TransitionProjectionRow[] = [];
+  const dropped: string[] = [];
+  for (const s of stored) {
+    try {
+      // M-5: one poison artifact drops its own row, never the fold.
+      rows.push(
+        projectionRowOf(
+          s.artifact,
+          s.storedAt,
+          anchorById.get(s.artifact.commitmentId.value),
+        ),
+      );
+    } catch (e) {
+      dropped.push(s.artifact.commitmentId.value);
+      logger.warn("transition projection rebuild dropped artifact", {
+        commitmentId: s.artifact.commitmentId.value,
+        err: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+  await deps.store.replaceAll(rows);
+  return {
+    rebuilt: rows.length,
+    ...(dropped.length ? { dropped } : {}),
+  };
 }
 
 /* -------------------------------- singleton -------------------------------- */

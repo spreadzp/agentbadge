@@ -21,7 +21,7 @@ import {
   portableDigest,
 } from "../../src/server/lib/process/commitment/digests";
 import { verifyCandidate } from "../../src/server/lib/process/commitment/verification";
-import { createCommitment } from "../../src/server/lib/process/commitment/artifact";
+import { createCommitment } from "../../src/server/lib/process/commitment/create";
 import type { StateTransitionCommitment } from "../../src/server/lib/process/commitment/artifact";
 import { createCommitmentSigner } from "../../src/server/lib/process/commitment/commitment-signer";
 import { createMemoryCommitmentStore } from "../../src/server/lib/process/commitment/store";
@@ -65,6 +65,20 @@ const events = JSON.parse(
 const eventById = new Map(
   events.filter((e) => e.idempotencyKey).map((e) => [e.idempotencyKey!, e]),
 );
+// 237-10 (H-3): the accepting-verdict check re-projects what the ledger
+// serves — the fixture verify ran UNDER a policy, so the SoT view
+// carries policyRef (idempotencyKey unchanged → refs still resolve).
+eventById.set(
+  events.find((e) => e.kind === "verify" && e.seq === 6)!.idempotencyKey!,
+  {
+    ...events.find((e) => e.kind === "verify" && e.seq === 6)!,
+    payload: {
+      ...events.find((e) => e.kind === "verify" && e.seq === 6)!.payload,
+      policyRef: POLICY,
+    },
+  },
+);
+
 const resolver = createActorResolver({
   actors: {
     getById: async (w) =>
@@ -103,6 +117,7 @@ async function dogfoodAccepted() {
   if (!built.ok) throw new Error("fixture candidate must build");
   const accepted = await verifyCandidate(built.candidate, {
     events: { get: async (ref) => eventById.get(ref.id) ?? null },
+    verdicts: { project: (ev) => registry.project(ev) },
     resolver,
     policies: {
       get: async () => ({ definition: POLICY_DEF, policyHash: POLICY_DEF_HASH }),

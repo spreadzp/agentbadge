@@ -260,7 +260,8 @@ export function buildCandidate(
   }
 
   // causation = the hop's causal events + the accepting verdict itself;
-  // dedup by spec#id keeps first occurrence (verdict may ride hop refs).
+  // dedup keeps first occurrence (verdict may ride hop refs). 237-10
+  // M-8: JSON-pair key — `${spec}#${id}` collides on # in either field.
   const verdictRef: SpecEventRef = {
     spec: projection.sourceEvent.spec,
     id: projection.sourceEvent.id,
@@ -268,10 +269,8 @@ export function buildCandidate(
   const seen = new Set<string>();
   const causationEventRefs = [...ctx.data.hopEventRefs, verdictRef].filter(
     (r) => {
-      const k = `${r.spec}#${r.id}`;
-      const fresh = !seen.has(k);
-      seen.add(k);
-      return fresh;
+      const k = JSON.stringify([r.spec, r.id]);
+      return seen.has(k) ? false : (seen.add(k), true);
     },
   );
 

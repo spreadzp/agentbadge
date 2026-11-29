@@ -21,7 +21,7 @@ import {
   portableDigest,
 } from "../../src/server/lib/process/commitment/digests";
 import { verifyCandidate } from "../../src/server/lib/process/commitment/verification";
-import { createCommitment } from "../../src/server/lib/process/commitment/artifact";
+import { createCommitment } from "../../src/server/lib/process/commitment/create";
 import { createCommitmentSigner } from "../../src/server/lib/process/commitment/commitment-signer";
 import { createMemoryCommitmentStore } from "../../src/server/lib/process/commitment/store";
 import {
@@ -57,6 +57,20 @@ const events = JSON.parse(
 const eventById = new Map(
   events.filter((e) => e.idempotencyKey).map((e) => [e.idempotencyKey!, e]),
 );
+// 237-10 (H-3): the accepting-verdict check re-projects what the ledger
+// serves — the fixture verify ran UNDER a policy, so the SoT view
+// carries policyRef (idempotencyKey unchanged → refs still resolve).
+eventById.set(
+  events.find((e) => e.kind === "verify" && e.seq === 6)!.idempotencyKey!,
+  {
+    ...events.find((e) => e.kind === "verify" && e.seq === 6)!,
+    payload: {
+      ...events.find((e) => e.kind === "verify" && e.seq === 6)!.payload,
+      policyRef: POLICY,
+    },
+  },
+);
+
 const resolver = createActorResolver({
   actors: {
     getById: async (w) =>
@@ -95,6 +109,7 @@ async function dogfoodAccepted() {
   if (!built.ok) throw new Error("fixture candidate must build");
   const accepted = await verifyCandidate(built.candidate, {
     events: { get: async (ref) => eventById.get(ref.id) ?? null },
+    verdicts: { project: (ev) => registry.project(ev) },
     resolver,
     policies: {
       get: async () => ({ definition: POLICY_DEF, policyHash: POLICY_DEF_HASH }),
@@ -124,8 +139,10 @@ function sched() {
       while (q.length) {
         const t = q.shift()!;
         t.fn();
-        await Promise.resolve();
-        await Promise.resolve();
+        // 237-10: a real timer drains ALL pending microtasks before the
+        // next callback — the in-flight .finally cleanup must settle or
+        // the next scheduled attempt coalesces onto the finished send.
+        await new Promise<void>((r) => setImmediate(r));
       }
     },
   };
@@ -346,7 +363,9 @@ describe("anchor outbox (SLICE-237-5)", () => {
     expect(calls).toBe(1);
     const rec = anchors.get(artifact.commitmentId.value)!;
     expect(rec.status).toBe("anchored");
-    expect(rec.attempts).toBe(0); // fresh budget on resume
+    // M-2: resume keeps the remaining budget — 4 seeded + 1 resume
+    // send = 5; resetting to 0 let crash-loops never reach failed_final.
+    expect(rec.attempts).toBe(5);
   });
 
   it("retry: missing record / already anchored / artifact missing", async () => {

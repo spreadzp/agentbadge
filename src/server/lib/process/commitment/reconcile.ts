@@ -30,6 +30,8 @@ import { buildCandidate } from "./candidate";
 import type { SpecEventRef } from "./candidate";
 import type { StateTransitionCommitment } from "./artifact";
 import { evidenceRootOf } from "./artifact";
+import { artifactIntegrityIssues } from "./integrity";
+import { refMatchesEvent } from "./verification-checks";
 import type { CommitmentStore } from "./store";
 import type {
   EventLookupPort,
@@ -43,6 +45,9 @@ export const RECONCILE_MISMATCH = {
   POLICY_MISMATCH: "POLICY_MISMATCH",
   EVIDENCE_ROOT_MISMATCH: "EVIDENCE_ROOT_MISMATCH",
   EVENT_REF_BROKEN: "EVENT_REF_BROKEN",
+  /** 237-10 H-4: the stored artifact itself failed schema/hash/key/
+   *  signature checks — tamper, not drift. */
+  ARTIFACT_INTEGRITY: "ARTIFACT_INTEGRITY",
 } as const;
 export type ReconcileMismatchType =
   (typeof RECONCILE_MISMATCH)[keyof typeof RECONCILE_MISMATCH];
@@ -73,20 +78,26 @@ export interface ReconcileDeps {
   policies: PolicyLookupPort;
   evidenceBytes?: EvidenceBytesPort;
   chainId?: number;
+  /** Expected EIP-712 signer — enables the signature leg of the
+   *  integrity step (H-4). Omit for hash/id-only. */
+  expectedSigner?: string;
 }
 
-const keyOf = (r: SpecEventRef): string => `${r.spec}#${r.id}`;
+/** M-8: JSON-pair key — `${spec}#${id}` collides on # in either field. */
+const keyOf = (r: SpecEventRef): string => JSON.stringify([r.spec, r.id]);
 const eq = (a: SpecEventRef, b: SpecEventRef): boolean =>
   a.spec === b.spec && a.id === b.id;
 
-/** Resolve one ref; a lookup THROW counts as absent (fail-closed —
- *  an unanswerable lookup is a broken ref, not a fabricated event). */
+/** Resolve one ref; a lookup THROW or a NON-MATCHING event counts as
+ *  absent (fail-closed — an unanswerable lookup or a port answering a
+ *  different event is a broken ref, not a fabricated presence, H-5). */
 async function resolveRef(
   deps: ReconcileDeps,
   ref: SpecEventRef,
 ): Promise<EconomicEventLike | null> {
   try {
-    return await deps.events.get(ref);
+    const ev = await deps.events.get(ref);
+    return ev !== null && refMatchesEvent(ref, ev) ? ev : null;
   } catch {
     return null;
   }
@@ -111,18 +122,37 @@ export async function reconcileCommitment(
   const mismatches: ReconcileMismatch[] = [];
   const refs = artifact.causationEventRefs;
 
-  // 1. resolve every causation ref — absent = EVENT_REF_BROKEN
+  // 0. artifact integrity (H-4): schema + recomputed hash + dedup key
+  //    (+ signature when expectedSigner is supplied) — a tampered row
+  //    reports, it does not replay as "honest".
+  for (const issue of artifactIntegrityIssues(artifact, {
+    expectedSigner: deps.expectedSigner,
+    chainId: deps.chainId,
+  })) {
+    mismatches.push({
+      type: RECONCILE_MISMATCH.ARTIFACT_INTEGRITY,
+      message: issue,
+    });
+  }
+
+  // 1. resolve every causation ref + settlement ref — absent or
+  //    non-matching = EVENT_REF_BROKEN (settlement refs are now
+  //    checked too — they are signed claims, not pass-throughs, M-3a)
   const resolved = new Map<string, EconomicEventLike>();
-  for (const ref of refs) {
+  const resolveInto = async (ref: SpecEventRef, what: string) => {
     const ev = await resolveRef(deps, ref);
     if (ev) resolved.set(keyOf(ref), ev);
     else {
       mismatches.push({
         type: RECONCILE_MISMATCH.EVENT_REF_BROKEN,
         ref,
-        message: `causation event ${keyOf(ref)} not found in ledger`,
+        message: `${what} ${keyOf(ref)} not found in ledger`,
       });
     }
+  };
+  for (const ref of refs) await resolveInto(ref, "causation event");
+  for (const ref of artifact.relatedSettlementRefs ?? []) {
+    await resolveInto(ref, "settlement event");
   }
 
   // 2. find the accepting verify event among the resolved ones —
@@ -149,10 +179,15 @@ export async function reconcileCommitment(
     return { commitmentId: artifact.commitmentId.value, ok: false, mismatches };
   }
 
-  // 3. rebuild the candidate: hop refs = stored minus the verdict (in
-  //    stored order); evidence = hop events' payload.evidence in order
-  //    (the 237-1 assembly rule mirrored for replay).
-  const hopRefs = refs.filter((r) => !eq(r, verdictRef));
+  // 3. rebuild the candidate: hop refs mirror buildCandidate's rule —
+  //    the verdict drops ONLY from a trailing position (it arrives
+  //    appended there); a verdict riding mid-list stays put so the
+  //    reconstructed order equals the stored order (237-10 M-3b —
+  //    filtering it out everywhere re-appended it LAST and produced
+  //    false STATE_MISMATCH on honest artifacts).
+  const hopRefs = refs.filter(
+    (r, i) => !(i === refs.length - 1 && eq(r, verdictRef)),
+  );
   const evidenceRefs = hopRefs.flatMap((r) => {
     const ev = resolved.get(keyOf(r));
     const evd = (ev?.payload as { evidence?: unknown } | undefined)
@@ -198,11 +233,13 @@ export async function reconcileCommitment(
     });
   }
 
-  // 5. re-run policy verification (the 237-2 service, same ports)
+  // 5. re-run policy verification (the 237-2 service, same ports —
+  //    verdicts derive through the same adapter projection, H-3)
   const verdict = await verifyCandidate(c, {
     events: deps.events,
     resolver: deps.resolver,
     policies: deps.policies,
+    verdicts: { project: (ev) => deps.adapters.project(ev) },
     evidenceBytes: deps.evidenceBytes,
     chainId: deps.chainId,
   });
