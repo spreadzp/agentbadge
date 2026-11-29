@@ -18,6 +18,8 @@ import { authChallengeRoutes } from "./identity/auth-challenge";
 import { agentRoutes } from "./agents/agents";
 import { createAdminRoutes } from "./ops/admin";
 import { createFinopsRoutes } from "./finops/finops";
+import { createProcessDemoRoutes } from "./process-demo";
+import { createProcessDemoPublicRoutes } from "./process-demo/public";
 import { registerSettlementRoutes } from "./settlement/register";
 import { createUpgradeRoutes } from "./upgrade";
 import { auditRoutes } from "./observability/audit";
@@ -121,6 +123,8 @@ export function registerCoreRoutes(app: Hono): void {
   app.route("/", agentRoutes);
   app.route("/", createAdminRoutes()); // EPIC-264: /admin/{revoke,rebuild-cache}
   app.route("/", createFinopsRoutes()); // EPIC-226 SLICE-226-3: /admin/finance/*
+  app.route("/", createProcessDemoRoutes()); // EPIC-260-1: /admin/process-demo/*
+  app.route("/", createProcessDemoPublicRoutes()); // EPIC-260-6: /api/demo/* (public, GET-only)
   registerSettlementRoutes(app); // EPIC-227: settlement domain (227-3/4)
   app.route("/", createUpgradeRoutes());
   app.route("/", auditRoutes);

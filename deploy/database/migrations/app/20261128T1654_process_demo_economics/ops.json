@@ -1,0 +1,560 @@
+[
+  {
+    "id": "table.processDemoBudgetEvent",
+    "label": "Create table \"processDemoBudgetEvent\"",
+    "summary": "Creates table \"processDemoBudgetEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "processDemoBudgetEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"processDemoBudgetEvent\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoBudgetEvent\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"processDemoBudgetEvent\"",
+        "sql": "CREATE TABLE \"public\".\"processDemoBudgetEvent\" (\n  \"atMs\" int8 NOT NULL,\n  \"budgetTokens\" int8 NOT NULL,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"estimateVersion\" int4 NOT NULL,\n  \"executionId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"kind\" text NOT NULL,\n  \"payload\" json NOT NULL,\n  \"pctBp\" int4 NOT NULL,\n  \"updatedAt\" timestamptz NOT NULL,\n  \"usedTokens\" int8 NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"processDemoBudgetEvent\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoBudgetEvent\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.processDemoExecutionUsage",
+    "label": "Create table \"processDemoExecutionUsage\"",
+    "summary": "Creates table \"processDemoExecutionUsage\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "processDemoExecutionUsage"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"processDemoExecutionUsage\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoExecutionUsage\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"processDemoExecutionUsage\"",
+        "sql": "CREATE TABLE \"public\".\"processDemoExecutionUsage\" (\n  \"cachedInputTokens\" int8,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"executionId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"inputTokens\" int8,\n  \"model\" text,\n  \"operationId\" text NOT NULL,\n  \"outputTokens\" int8,\n  \"payload\" json NOT NULL,\n  \"provider\" text,\n  \"reasoningTokens\" int8,\n  \"recordedAtMs\" int8 NOT NULL,\n  \"source\" text NOT NULL,\n  \"updatedAt\" timestamptz NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"processDemoExecutionUsage\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoExecutionUsage\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.processDemoOverrunClassification",
+    "label": "Create table \"processDemoOverrunClassification\"",
+    "summary": "Creates table \"processDemoOverrunClassification\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "processDemoOverrunClassification"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"processDemoOverrunClassification\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoOverrunClassification\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"processDemoOverrunClassification\"",
+        "sql": "CREATE TABLE \"public\".\"processDemoOverrunClassification\" (\n  \"atMs\" int8 NOT NULL,\n  \"budgetTokens\" int8 NOT NULL,\n  \"classifiedBy\" text NOT NULL,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"executionId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"notes\" text,\n  \"payload\" json NOT NULL,\n  \"reason\" text NOT NULL,\n  \"updatedAt\" timestamptz NOT NULL,\n  \"usedTokens\" int8 NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"processDemoOverrunClassification\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoOverrunClassification\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.processDemoSliceEstimate",
+    "label": "Create table \"processDemoSliceEstimate\"",
+    "summary": "Creates table \"processDemoSliceEstimate\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "processDemoSliceEstimate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"processDemoSliceEstimate\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoSliceEstimate\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"processDemoSliceEstimate\"",
+        "sql": "CREATE TABLE \"public\".\"processDemoSliceEstimate\" (\n  \"complexityEstimate\" text,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"createdAtMs\" int8 NOT NULL,\n  \"createdBy\" text,\n  \"estimatedInputTokens\" int8 NOT NULL,\n  \"estimatedOutputTokens\" int8 NOT NULL,\n  \"estimationVersion\" text NOT NULL,\n  \"executionId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"payload\" json NOT NULL,\n  \"reason\" text,\n  \"rewardAmount\" text NOT NULL,\n  \"rewardCurrency\" text NOT NULL,\n  \"role\" text NOT NULL,\n  \"roleRequirement\" text NOT NULL,\n  \"taskId\" text NOT NULL,\n  \"updatedAt\" timestamptz NOT NULL,\n  \"version\" int4 NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"processDemoSliceEstimate\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoSliceEstimate\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.processDemoTaskEstimate",
+    "label": "Create table \"processDemoTaskEstimate\"",
+    "summary": "Creates table \"processDemoTaskEstimate\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "processDemoTaskEstimate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"processDemoTaskEstimate\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoTaskEstimate\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"processDemoTaskEstimate\"",
+        "sql": "CREATE TABLE \"public\".\"processDemoTaskEstimate\" (\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"createdAtMs\" int8 NOT NULL,\n  \"createdBy\" text,\n  \"currency\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"includedReworkIterations\" int4 NOT NULL,\n  \"payload\" json NOT NULL,\n  \"reason\" text,\n  \"roleBudgets\" json NOT NULL,\n  \"taskId\" text NOT NULL,\n  \"total\" text NOT NULL,\n  \"updatedAt\" timestamptz NOT NULL,\n  \"version\" int4 NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"processDemoTaskEstimate\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoTaskEstimate\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.processDemoBudgetEvent.pdBudgetEvt_exec_ver_kind",
+    "label": "Add unique constraint on \"processDemoBudgetEvent\" (executionId, estimateVersion, kind)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "pdBudgetEvt_exec_ver_kind",
+        "table": "processDemoBudgetEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"pdBudgetEvt_exec_ver_kind\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "pdBudgetEvt_exec_ver_kind",
+          "public",
+          "\"public\".\"processDemoBudgetEvent\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"pdBudgetEvt_exec_ver_kind\"",
+        "sql": "ALTER TABLE \"public\".\"processDemoBudgetEvent\" ADD CONSTRAINT \"pdBudgetEvt_exec_ver_kind\" UNIQUE (\"executionId\", \"estimateVersion\", \"kind\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"pdBudgetEvt_exec_ver_kind\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "pdBudgetEvt_exec_ver_kind",
+          "public",
+          "\"public\".\"processDemoBudgetEvent\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.processDemoExecutionUsage.pdUsage_exec_op",
+    "label": "Add unique constraint on \"processDemoExecutionUsage\" (executionId, operationId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "pdUsage_exec_op",
+        "table": "processDemoExecutionUsage"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"pdUsage_exec_op\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "pdUsage_exec_op",
+          "public",
+          "\"public\".\"processDemoExecutionUsage\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"pdUsage_exec_op\"",
+        "sql": "ALTER TABLE \"public\".\"processDemoExecutionUsage\" ADD CONSTRAINT \"pdUsage_exec_op\" UNIQUE (\"executionId\", \"operationId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"pdUsage_exec_op\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "pdUsage_exec_op",
+          "public",
+          "\"public\".\"processDemoExecutionUsage\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.processDemoSliceEstimate.pdSliceEst_exec_version",
+    "label": "Add unique constraint on \"processDemoSliceEstimate\" (executionId, version)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "pdSliceEst_exec_version",
+        "table": "processDemoSliceEstimate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"pdSliceEst_exec_version\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "pdSliceEst_exec_version",
+          "public",
+          "\"public\".\"processDemoSliceEstimate\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"pdSliceEst_exec_version\"",
+        "sql": "ALTER TABLE \"public\".\"processDemoSliceEstimate\" ADD CONSTRAINT \"pdSliceEst_exec_version\" UNIQUE (\"executionId\", \"version\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"pdSliceEst_exec_version\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "pdSliceEst_exec_version",
+          "public",
+          "\"public\".\"processDemoSliceEstimate\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.processDemoTaskEstimate.pdTaskEst_task_version",
+    "label": "Add unique constraint on \"processDemoTaskEstimate\" (taskId, version)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "pdTaskEst_task_version",
+        "table": "processDemoTaskEstimate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"pdTaskEst_task_version\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "pdTaskEst_task_version",
+          "public",
+          "\"public\".\"processDemoTaskEstimate\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"pdTaskEst_task_version\"",
+        "sql": "ALTER TABLE \"public\".\"processDemoTaskEstimate\" ADD CONSTRAINT \"pdTaskEst_task_version\" UNIQUE (\"taskId\", \"version\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"pdTaskEst_task_version\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "pdTaskEst_task_version",
+          "public",
+          "\"public\".\"processDemoTaskEstimate\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoBudgetEvent.pdBudgetEvt_exec_at",
+    "label": "Create index \"pdBudgetEvt_exec_at\" on \"processDemoBudgetEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "pdBudgetEvt_exec_at",
+        "table": "processDemoBudgetEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"pdBudgetEvt_exec_at\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdBudgetEvt_exec_at\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"pdBudgetEvt_exec_at\"",
+        "sql": "CREATE INDEX \"pdBudgetEvt_exec_at\" ON \"public\".\"processDemoBudgetEvent\" (\"executionId\", \"atMs\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"pdBudgetEvt_exec_at\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdBudgetEvt_exec_at\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoExecutionUsage.pdUsage_exec_recorded",
+    "label": "Create index \"pdUsage_exec_recorded\" on \"processDemoExecutionUsage\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "pdUsage_exec_recorded",
+        "table": "processDemoExecutionUsage"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"pdUsage_exec_recorded\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdUsage_exec_recorded\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"pdUsage_exec_recorded\"",
+        "sql": "CREATE INDEX \"pdUsage_exec_recorded\" ON \"public\".\"processDemoExecutionUsage\" (\"executionId\", \"recordedAtMs\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"pdUsage_exec_recorded\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdUsage_exec_recorded\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoOverrunClassification.pdOverrun_exec_at",
+    "label": "Create index \"pdOverrun_exec_at\" on \"processDemoOverrunClassification\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "pdOverrun_exec_at",
+        "table": "processDemoOverrunClassification"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"pdOverrun_exec_at\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdOverrun_exec_at\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"pdOverrun_exec_at\"",
+        "sql": "CREATE INDEX \"pdOverrun_exec_at\" ON \"public\".\"processDemoOverrunClassification\" (\"executionId\", \"atMs\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"pdOverrun_exec_at\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdOverrun_exec_at\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoSliceEstimate.pdSliceEst_task",
+    "label": "Create index \"pdSliceEst_task\" on \"processDemoSliceEstimate\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "pdSliceEst_task",
+        "table": "processDemoSliceEstimate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"pdSliceEst_task\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdSliceEst_task\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"pdSliceEst_task\"",
+        "sql": "CREATE INDEX \"pdSliceEst_task\" ON \"public\".\"processDemoSliceEstimate\" (\"taskId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"pdSliceEst_task\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdSliceEst_task\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoTaskEstimate.pdTaskEst_task_created",
+    "label": "Create index \"pdTaskEst_task_created\" on \"processDemoTaskEstimate\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "pdTaskEst_task_created",
+        "table": "processDemoTaskEstimate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"pdTaskEst_task_created\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdTaskEst_task_created\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"pdTaskEst_task_created\"",
+        "sql": "CREATE INDEX \"pdTaskEst_task_created\" ON \"public\".\"processDemoTaskEstimate\" (\"taskId\", \"createdAtMs\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"pdTaskEst_task_created\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pdTaskEst_task_created\""
+        ]
+      }
+    ]
+  }
+]

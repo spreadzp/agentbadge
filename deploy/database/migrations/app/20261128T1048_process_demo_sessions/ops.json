@@ -1,0 +1,245 @@
+[
+  {
+    "id": "table.processDemoSession",
+    "label": "Create table \"processDemoSession\"",
+    "summary": "Creates table \"processDemoSession\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "processDemoSession"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"processDemoSession\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoSession\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"processDemoSession\"",
+        "sql": "CREATE TABLE \"public\".\"processDemoSession\" (\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"endedAtMs\" int8,\n  \"executionId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"iteration\" int4 NOT NULL,\n  \"payload\" json NOT NULL,\n  \"provider\" text NOT NULL,\n  \"sessionRef\" text NOT NULL,\n  \"spec\" json NOT NULL,\n  \"startedAtMs\" int8 NOT NULL,\n  \"status\" text NOT NULL,\n  \"updatedAt\" timestamptz NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"processDemoSession\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoSession\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.processDemoExecution.stateEnteredAtMs",
+    "label": "Add column \"stateEnteredAtMs\" to \"processDemoExecution\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "stateEnteredAtMs",
+        "table": "processDemoExecution"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"stateEnteredAtMs\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "processDemoExecution",
+          "stateEnteredAtMs"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"stateEnteredAtMs\"",
+        "sql": "ALTER TABLE \"public\".\"processDemoExecution\" ADD COLUMN \"stateEnteredAtMs\" int8"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"stateEnteredAtMs\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "processDemoExecution",
+          "stateEnteredAtMs"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.processDemoSession.processDemoSession_executionId_iteration_key",
+    "label": "Add unique constraint on \"processDemoSession\" (executionId, iteration)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "processDemoSession_executionId_iteration_key",
+        "table": "processDemoSession"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"processDemoSession_executionId_iteration_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoSession_executionId_iteration_key",
+          "public",
+          "\"public\".\"processDemoSession\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"processDemoSession_executionId_iteration_key\"",
+        "sql": "ALTER TABLE \"public\".\"processDemoSession\" ADD CONSTRAINT \"processDemoSession_executionId_iteration_key\" UNIQUE (\"executionId\", \"iteration\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"processDemoSession_executionId_iteration_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoSession_executionId_iteration_key",
+          "public",
+          "\"public\".\"processDemoSession\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.processDemoSession.processDemoSession_provider_sessionRef_key",
+    "label": "Add unique constraint on \"processDemoSession\" (provider, sessionRef)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "processDemoSession_provider_sessionRef_key",
+        "table": "processDemoSession"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"processDemoSession_provider_sessionRef_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoSession_provider_sessionRef_key",
+          "public",
+          "\"public\".\"processDemoSession\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"processDemoSession_provider_sessionRef_key\"",
+        "sql": "ALTER TABLE \"public\".\"processDemoSession\" ADD CONSTRAINT \"processDemoSession_provider_sessionRef_key\" UNIQUE (\"provider\", \"sessionRef\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"processDemoSession_provider_sessionRef_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "processDemoSession_provider_sessionRef_key",
+          "public",
+          "\"public\".\"processDemoSession\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoSession.processDemoSession_executionId_status_idx_e8f5b362",
+    "label": "Create index \"processDemoSession_executionId_status_idx_e8f5b362\" on \"processDemoSession\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoSession_executionId_status_idx_e8f5b362",
+        "table": "processDemoSession"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoSession_executionId_status_idx_e8f5b362\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoSession_executionId_status_idx_e8f5b362\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoSession_executionId_status_idx_e8f5b362\"",
+        "sql": "CREATE INDEX \"processDemoSession_executionId_status_idx_e8f5b362\" ON \"public\".\"processDemoSession\" (\"executionId\", \"status\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoSession_executionId_status_idx_e8f5b362\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoSession_executionId_status_idx_e8f5b362\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.processDemoSession.processDemoSession_status_startedAtMs_idx_d2717133",
+    "label": "Create index \"processDemoSession_status_startedAtMs_idx_d2717133\" on \"processDemoSession\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "processDemoSession_status_startedAtMs_idx_d2717133",
+        "table": "processDemoSession"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"processDemoSession_status_startedAtMs_idx_d2717133\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoSession_status_startedAtMs_idx_d2717133\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"processDemoSession_status_startedAtMs_idx_d2717133\"",
+        "sql": "CREATE INDEX \"processDemoSession_status_startedAtMs_idx_d2717133\" ON \"public\".\"processDemoSession\" (\"status\", \"startedAtMs\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"processDemoSession_status_startedAtMs_idx_d2717133\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"processDemoSession_status_startedAtMs_idx_d2717133\""
+        ]
+      }
+    ]
+  }
+]
