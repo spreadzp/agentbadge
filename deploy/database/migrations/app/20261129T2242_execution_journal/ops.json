@@ -1,0 +1,200 @@
+[
+  {
+    "id": "table.executionJournalEntry",
+    "label": "Create table \"executionJournalEntry\"",
+    "summary": "Creates table \"executionJournalEntry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "executionJournalEntry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"executionJournalEntry\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"executionJournalEntry\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"executionJournalEntry\"",
+        "sql": "CREATE TABLE \"public\".\"executionJournalEntry\" (\n  \"attempt\" int4 NOT NULL,\n  \"commandId\" text NOT NULL,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"kind\" text NOT NULL,\n  \"lastError\" text,\n  \"leaseOwner\" text,\n  \"leaseUntilMs\" int8,\n  \"payload\" json NOT NULL,\n  \"processInstanceId\" text NOT NULL,\n  \"result\" json,\n  \"scheduledAtMs\" int8,\n  \"status\" text NOT NULL,\n  \"stepId\" text NOT NULL,\n  \"updatedAt\" timestamptz NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"executionJournalEntry\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"executionJournalEntry\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.executionJournalEntry.executionJournalEntry_commandId_key",
+    "label": "Add unique constraint on \"executionJournalEntry\" (commandId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "executionJournalEntry_commandId_key",
+        "table": "executionJournalEntry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"executionJournalEntry_commandId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "executionJournalEntry_commandId_key",
+          "public",
+          "\"public\".\"executionJournalEntry\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"executionJournalEntry_commandId_key\"",
+        "sql": "ALTER TABLE \"public\".\"executionJournalEntry\" ADD CONSTRAINT \"executionJournalEntry_commandId_key\" UNIQUE (\"commandId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"executionJournalEntry_commandId_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "executionJournalEntry_commandId_key",
+          "public",
+          "\"public\".\"executionJournalEntry\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.executionJournalEntry.ejr_instance_created",
+    "label": "Create index \"ejr_instance_created\" on \"executionJournalEntry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ejr_instance_created",
+        "table": "executionJournalEntry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ejr_instance_created\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ejr_instance_created\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ejr_instance_created\"",
+        "sql": "CREATE INDEX \"ejr_instance_created\" ON \"public\".\"executionJournalEntry\" (\"processInstanceId\", \"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ejr_instance_created\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ejr_instance_created\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.executionJournalEntry.ejr_status_lease",
+    "label": "Create index \"ejr_status_lease\" on \"executionJournalEntry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ejr_status_lease",
+        "table": "executionJournalEntry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ejr_status_lease\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ejr_status_lease\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ejr_status_lease\"",
+        "sql": "CREATE INDEX \"ejr_status_lease\" ON \"public\".\"executionJournalEntry\" (\"status\", \"leaseUntilMs\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ejr_status_lease\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ejr_status_lease\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.executionJournalEntry.ejr_status_scheduled",
+    "label": "Create index \"ejr_status_scheduled\" on \"executionJournalEntry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ejr_status_scheduled",
+        "table": "executionJournalEntry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ejr_status_scheduled\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ejr_status_scheduled\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ejr_status_scheduled\"",
+        "sql": "CREATE INDEX \"ejr_status_scheduled\" ON \"public\".\"executionJournalEntry\" (\"status\", \"scheduledAtMs\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ejr_status_scheduled\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ejr_status_scheduled\""
+        ]
+      }
+    ]
+  }
+]
