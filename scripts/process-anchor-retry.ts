@@ -23,6 +23,7 @@ import {
   commitmentProjector,
   getTransitionProjectionStore,
 } from "../src/server/lib/process/commitment/projection";
+import { createFindAnchor } from "../src/server/lib/verify/find-anchor";
 
 const commitmentId = process.argv[2];
 if (!commitmentId) {
@@ -68,6 +69,13 @@ const anchorer = createCommitmentAnchorer({
   send,
   expectedSigner,
   chainId: chain.id,
+  // F-4 heal path — chain lookup before a resend; expectedSender pins
+  // the lookup to OUR sender so a squatter's memo can't shadow it.
+  findAnchor: createFindAnchor({
+    read,
+    memo: net.memo,
+    expectedSender: ops.account.address,
+  }),
   // 237-6 hook: a manual retry that confirms still refreshes the
   // projection row (missing row warns inside onAnchor — never fatal).
   onAnchored: (rec) =>
