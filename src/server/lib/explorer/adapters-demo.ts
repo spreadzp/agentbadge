@@ -50,6 +50,8 @@ export function demoTaskToExplorer(
     kind: "execution",
     status: ex.state,
     label: ex.role,
+    // Canonical ref chain (D-266-39): step → its source process.
+    sourceRef,
     participants: [
       {
         slot: ex.role,
@@ -68,6 +70,7 @@ export function demoTaskToExplorer(
       kind: "obligation",
       status: o.status,
       label: o.role,
+      sourceRef,
     }),
   );
 

@@ -41,12 +41,22 @@ export async function shipmentState(
   /** `opts.limit` caps the underlying stream read (216-3 audit M-7) —
    *  callers pass cap+1 and refuse when the row count exceeds the cap,
    *  so an over-long stream never pays a full projection/scan. */
-  opts?: { light?: boolean; limit?: number },
+  /** `opts.limit` caps the underlying stream read (216-3 audit M-7) —
+   *  callers pass cap+1 and refuse when the row count exceeds the cap,
+   *  so an over-long stream never pays a full projection/scan.
+   *  `opts.beforeLedgerSeq` (267-04) bounds the read `seq < bound` —
+   *  the explorer pins a watermark W and replays the state at W
+   *  immune to concurrent appends (D-266-31). */
+  opts?: { light?: boolean; limit?: number; beforeLedgerSeq?: bigint },
 ): Promise<{ hops: AdvisoryShipmentHop[]; events: EconomicEvent[]; client?: string }> {
+  const listOpts =
+    opts?.limit !== undefined || opts?.beforeLedgerSeq !== undefined
+      ? { limit: opts.limit, beforeLedgerSeq: opts.beforeLedgerSeq }
+      : undefined;
   const rows = await ledger.listBySourceId(
     SHIPMENT_SOURCE,
     shipmentId,
-    opts?.limit !== undefined ? { limit: opts.limit } : undefined,
+    listOpts,
   );
   const events = rows.map((r: EconEventStored) => r.event);
   const hops = new Map<number, AdvisoryShipmentHop>();

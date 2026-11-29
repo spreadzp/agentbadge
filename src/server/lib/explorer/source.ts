@@ -4,14 +4,15 @@
  * Dispatches a registry-published processId to its canonical read,
  * adapts the result into ExplorerProcessDetail, and stamps an honest
  * SnapshotMeta (D-266-31):
- *   shipment          → "ledger:<W>" where W = max ledgerSeq of the
- *                       covered prefix; CONSISTENT only when the store
- *                       read matches the replay's coverage exactly —
- *                       a stream that grew mid-read is DEGRADED, never
- *                       silently stale (G69/G70).
- *   process-demo-task → "pdemo:<ms>" (no ledgerSeq exists — never a
- *                       fabricated watermark); DEGRADED when the
- *                       source's own reconcile marks settlement
+ *   shipment          → pin+bound (267-04): peek max ledgerSeq W of
+ *                       the shipment's own stream, replay bounded
+ *                       `seq < W+1` — the view IS the state at W by
+ *                       construction (G62); DEGRADED only when the
+ *                       timeline count shortfalls the covered set
+ *                       (projection anomaly, G70).
+ *   process-demo-task → "pdemo:<content-hash>" (no ledgerSeq exists
+ *                       — never a fabricated watermark); DEGRADED when
+ *                       the source's own reconcile marks settlement
  *                       "inconsistent".
  * No second replay engine: each source calls its canonical read
  * (shipmentReplay / buildTaskView), the adapter transforms verbatim.
@@ -120,9 +121,38 @@ async function readShipment(
   if (db.db === null) {
     throw new ExplorerReadError("SOURCE_UNAVAILABLE", "ledger disabled");
   }
+  // Pin+bound (D-266-31, 267-04): peek the stream's own max ledgerSeq
+  // W, then replay bounded `seq < W+1` — the response IS the state at
+  // W by construction, immune to appends that land mid-read (G62).
+  // The peek doubles as the over-cap check (cap+1 read, replay's own
+  // honesty bound) — an over-long stream refuses before projecting.
+  let peek;
+  try {
+    peek = await db.econLedger.listBySourceId(SHIPMENT_SOURCE, shipmentId, {
+      limit: REPLAY_MAX_EVENTS + 1,
+    });
+  } catch (err) {
+    logger.error("explorer watermark read failed", {
+      shipmentId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    throw new ExplorerReadError("DATA_UNAVAILABLE", "watermark read failed");
+  }
+  if (peek.length === 0 || peek.length > REPLAY_MAX_EVENTS) {
+    throw new ExplorerReadError(
+      "NO_REPLAY_AVAILABLE",
+      `no replayable shipment ${shipmentId}`,
+    );
+  }
+  const watermark = peek.reduce(
+    (max, r) => (r.ledgerSeq > max ? r.ledgerSeq : max),
+    0n,
+  );
   let replay;
   try {
-    replay = await shipmentReplay(db.econLedger, shipmentId);
+    replay = await shipmentReplay(db.econLedger, shipmentId, {
+      beforeLedgerSeq: watermark + 1n,
+    });
   } catch (err) {
     logger.error("explorer shipment replay failed", {
       shipmentId,
@@ -136,35 +166,18 @@ async function readShipment(
       `no replayable shipment ${shipmentId}`,
     );
   }
-  // Coverage check (bounded): one more row than the replay consumed —
-  // a larger count means the stream grew after the replay's own read
-  // and the view is honestly DEGRADED, never silently stale.
-  let covered;
-  try {
-    covered = await db.econLedger.listBySourceId(
-      SHIPMENT_SOURCE,
-      shipmentId,
-      { limit: Math.min(replay.timeline.length + 1, REPLAY_MAX_EVENTS + 1) },
-    );
-  } catch (err) {
-    logger.error("explorer coverage read failed", {
-      shipmentId,
-      error: err instanceof Error ? err.message : String(err),
-    });
-    throw new ExplorerReadError("DATA_UNAVAILABLE", "coverage read failed");
-  }
-  // Append-only + seq-ordered: equal counts ⇒ identical covered set.
-  const consistent = covered.length === replay.timeline.length;
-  const lastCovered = covered[Math.min(covered.length, replay.timeline.length) - 1];
-  const watermark = lastCovered?.ledgerSeq;
+  // Coverage sanity: replay's timeline is 1:1 with the stream — a
+  // shortfall vs the peeked set means the projection dropped events
+  // (over-cap hop prune, parse loss) → honestly DEGRADED, never a
+  // pretty CONSISTENT (G70).
+  const consistent = replay.timeline.length === peek.length;
   return {
     detail: shipmentToExplorer(replay, env),
     snapshot: {
-      snapshotVersion: `ledger:${watermark ?? 0}`,
+      snapshotVersion: `ledger:${watermark}`,
       generatedAt: new Date(now()).toISOString(),
       consistency: consistent ? "CONSISTENT" : "DEGRADED",
-      appliedThroughSeq:
-        watermark === undefined ? undefined : watermark.toString(),
+      appliedThroughSeq: watermark.toString(),
     },
   };
 }
