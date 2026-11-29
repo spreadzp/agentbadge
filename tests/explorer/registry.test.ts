@@ -122,9 +122,18 @@ describe("curated entries (registry-data)", () => {
     const ids = PUBLICATION_ENTRIES.map((e) => e.processId);
     expect(ids).toContain("dogfood-1794151620383");
     expect(ids).toContain("10d70100-85f7-4ad2-a042-22cc65c36c18");
-    for (const e of PUBLICATION_ENTRIES) {
+    const real = PUBLICATION_ENTRIES.filter((e) => e.processId !== "shp-explorer-withdrawn");
+    for (const e of real) {
       expect(e.visible).toBe(true);
     }
+  });
+
+  it("withdrawn probe entry exercises the hidden path (verify-epic-267)", () => {
+    const reg = getPublicationRegistry();
+    const check = reg.checkVisible("shp-explorer-withdrawn");
+    expect(check.ok).toBe(false);
+    if (!check.ok) expect(check.reason).toBe("PROCESS_HIDDEN");
+    expect(reg.listPublished().some((e) => e.processId === "shp-explorer-withdrawn")).toBe(false);
   });
 
   it("prod singleton serves the curated file", () => {

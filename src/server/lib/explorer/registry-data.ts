@@ -44,6 +44,18 @@ const entries: unknown[] = [
     publishedAt: "2026-11-29T00:00:00Z",
     visible: true,
   },
+  {
+    // Withdrawal path, exercised live by verify-epic-267.sh: a
+    // registered-but-hidden id serves 404 PROCESS_HIDDEN (G68). The
+    // visibility check short-circuits before any canonical read, so
+    // the process need not exist to prove the denial semantics.
+    processId: "shp-explorer-withdrawn",
+    sourceType: "shipment",
+    order: 2,
+    description: "Withdrawn — retained to prove the hidden-state API path.",
+    publishedAt: "2026-11-29T00:00:00Z",
+    visible: false,
+  },
 ];
 
 /** Validated at load — a bad entry throws here, before any request. */
