@@ -112,7 +112,7 @@ const reject = (
   message: string,
 ): CommandParseResult => ({ ok: false, rejection: { code, message } });
 
-const isSystemKind = (kind: string): kind is SystemCommandKind =>
+export const isSystemKind = (kind: string): kind is SystemCommandKind =>
   (SYSTEM_COMMAND_KINDS as readonly string[]).includes(kind);
 
 /**

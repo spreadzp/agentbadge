@@ -8,3 +8,6 @@ export * from "./workflow-validation";
 export * from "./commands";
 export * from "./ports";
 export * from "./instance";
+export * from "./locks";
+export * from "./checks";
+export * from "./dispatch";
