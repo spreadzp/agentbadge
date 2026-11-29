@@ -253,6 +253,8 @@ export interface CacheEnvConfig {
   token?: string;
 }
 
+export type { ProcessRuntimeEnvConfig } from "./process-runtime-types";
+import type { ProcessRuntimeEnvConfig } from "./process-runtime-types";
 export interface AppConfig {
   chainMode: ChainMode;
   hederaOperatorId: string;
@@ -293,4 +295,6 @@ export interface AppConfig {
   intel: IntelEnvConfig;
   /** EPIC-232 AI automation — present only when AI_AUTOMATION_ENABLED=true. */
   ai?: AiEnvConfig;
+  /** EPIC-245 — present only when PROCESS_RUNTIME_ENABLED=true. */
+  processRuntime?: ProcessRuntimeEnvConfig;
 }

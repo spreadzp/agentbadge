@@ -19,6 +19,7 @@ import { loadKeeperHub } from "./keeperhub";
 import { loadPassportChain } from "./passport-chain";
 import { loadMarketplace } from "./marketplace";
 import { loadPayments } from "./payments";
+import { loadProcessRuntime } from "./process-runtime";
 import { loadMcpAbuse } from "./mcp-abuse";
 import { loadScanPacks } from "./scan-packs";
 import { loadRequestInbox } from "./request-inbox";
@@ -213,6 +214,7 @@ export function loadConfig(): AppConfig {
   const agentWallet = loadAgentWallet(errors);
   const ai = loadAi(errors);
   const trust = loadTrust(errors);
+  const processRuntime = loadProcessRuntime(errors);
 
   const hederaNetwork = process.env.HEDERA_NETWORK ?? "testnet";
   const port = Number(process.env.PORT ?? 4021);
@@ -268,5 +270,6 @@ export function loadConfig(): AppConfig {
     requestInbox: loadRequestInbox(),
     intel: loadIntel(),
     ai,
+    processRuntime,
   };
 }

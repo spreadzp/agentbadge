@@ -1,0 +1,19 @@
+SLICE-245-1 gate evidence — 2026-11-30
+branch: epic-245-process-runtime (worktree ../wt-epic-245)
+
+vitest run tests/process-runtime/
+  Test Files  1 passed (1) | Tests 15 passed (15)
+
+bun run typecheck (tsc --noEmit)      — clean
+eslint process-runtime/ env/process-runtime* core.ts types.ts tests/process-runtime/ — 0 errors
+
+Scope:
+  src/server/lib/process-runtime/{types,workflow-validation,commands,ports,instance,index}.ts
+  src/config/env/{process-runtime,process-runtime-types}.ts + additive core.ts/types.ts wiring
+  tests/process-runtime/types.test.ts
+
+Decisions pinned:
+  - mirror-schemas lockstep packages/process-contracts/src/v1 (D-235-12, candidate.ts convention)
+  - kind closed enum: domain {CompleteStep,AcceptHandoff,SubmitEvidence,CancelProcess}
+    + system {RetryStep,WakeStep,TimeoutStep}; sys: deterministic commandId enforced
+  - kernel purity: source-scan bans hono/@prisma/@agentbadge/database/hedera-*/evm-*/viem/ethers/@hashgraph
