@@ -137,12 +137,15 @@ export async function reconcileCommitment(
 
   // 1. resolve every causation ref + settlement ref — absent or
   //    non-matching = EVENT_REF_BROKEN (settlement refs are now
-  //    checked too — they are signed claims, not pass-throughs, M-3a)
+  //    checked too — they are signed claims, not pass-throughs, M-3a;
+  //    a ref in both lists reports once, F-14)
   const resolved = new Map<string, EconomicEventLike>();
+  const reportedBroken = new Set<string>();
   const resolveInto = async (ref: SpecEventRef, what: string) => {
     const ev = await resolveRef(deps, ref);
     if (ev) resolved.set(keyOf(ref), ev);
-    else {
+    else if (!reportedBroken.has(keyOf(ref))) {
+      reportedBroken.add(keyOf(ref));
       mismatches.push({
         type: RECONCILE_MISMATCH.EVENT_REF_BROKEN,
         ref,
@@ -155,26 +158,24 @@ export async function reconcileCommitment(
     await resolveInto(ref, "settlement event");
   }
 
-  // 2. find the accepting verify event among the resolved ones —
-  //    outcome=pass ∧ commitmentPotential (canonical position = last).
-  let verdictRef: SpecEventRef | undefined;
-  let verdictProjection: ProcessEventProjection | undefined;
-  for (const ref of refs) {
-    const ev = resolved.get(keyOf(ref));
-    if (!ev) continue;
-    const p = await projectionOf(deps, ev);
-    const dd = p?.interpretation.domainData;
-    if (p && dd?.outcome === "pass" && dd.commitmentPotential !== undefined) {
-      verdictRef = ref;
-      verdictProjection = p;
-    }
-  }
-  if (!verdictRef || !verdictProjection) {
+  // 2. the accepting verdict is the TRAILING causation ref — the slot
+  //    buildCandidate appends it to (F-1/F-16: mid-list verdicts are
+  //    not consulted; a pass+potential elsewhere cannot stand in).
+  const verdictRef = refs.at(-1);
+  const verdictEv = verdictRef && resolved.get(keyOf(verdictRef));
+  const verdictProjection = verdictEv
+    ? await projectionOf(deps, verdictEv)
+    : undefined;
+  const dd = verdictProjection?.interpretation.domainData;
+  const accepting =
+    dd?.outcome === "pass" && dd.commitmentPotential !== undefined;
+  if (!verdictRef || !verdictProjection || !accepting) {
     mismatches.push({
       type: RECONCILE_MISMATCH.STATE_MISMATCH,
-      message: "no accepting verify event found among causation refs",
+      message:
+        "trailing causation ref is not an accepting verify event",
       expected: { verdictRef: refs.at(-1) },
-      actual: null,
+      actual: accepting ? "not trailing" : null,
     });
     return { commitmentId: artifact.commitmentId.value, ok: false, mismatches };
   }

@@ -63,7 +63,14 @@ function readJsonFile(path: string): CommitmentJsonFile {
   // silently erasing the artifact SoT. Absent file = empty; corrupt
   // file = loud failure an operator must resolve.
   const raw = JSON.parse(readFileSync(path, "utf8")) as CommitmentJsonFile;
-  if (raw === null || typeof raw !== "object" || typeof raw.commitments !== "object") {
+  if (
+    raw === null ||
+    typeof raw !== "object" ||
+    Array.isArray(raw) ||
+    raw.commitments === null ||
+    typeof raw.commitments !== "object" ||
+    Array.isArray(raw.commitments)
+  ) {
     throw new Error(`commitment store ${path}: file present but malformed`);
   }
   return { commitments: raw.commitments };
@@ -71,9 +78,10 @@ function readJsonFile(path: string): CommitmentJsonFile {
 
 function writeJsonFile(path: string, data: CommitmentJsonFile): void {
   mkdirSync(dirname(path), { recursive: true });
-  // 237-10 C-1: tmp + fsync + rename — a crash mid-write can tear the
-  // staging file, never the live one (rename is atomic on POSIX).
-  const tmp = `${path}.tmp`;
+  // 237-10 C-1 + F-13: per-process tmp + fsync + rename + dir fsync —
+  // a crash mid-write tears the staging file, never the live one;
+  // a power loss can't revert the rename on fsync-capable fs.
+  const tmp = `${path}.${process.pid}.tmp`;
   const fd = openSync(tmp, "w");
   try {
     writeFileSync(fd, JSON.stringify(data, null, 2));
@@ -82,6 +90,16 @@ function writeJsonFile(path: string, data: CommitmentJsonFile): void {
     closeSync(fd);
   }
   renameSync(tmp, path);
+  try {
+    const d = openSync(dirname(path), "r");
+    try {
+      fsyncSync(d);
+    } finally {
+      closeSync(d);
+    }
+  } catch {
+    /* dir fsync unsupported on some fs — file fsync+rename still landed */
+  }
 }
 
 export function createJsonCommitmentStore(

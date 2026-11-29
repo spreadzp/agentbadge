@@ -63,17 +63,31 @@ function assertAnchorable(r: CommitmentAnchorRecord): void {
   }
 }
 
-/** 237-10 C-2: anchored is monotonic — once a row carries the
- *  confirmed tx, no path regresses it to pending/failed_final (a
- *  post-confirm consumer exception must never rewrite chain truth). */
+/** 237-10 C-2 + F-5: anchored is monotonic — once a row carries the
+ *  confirmed tx, no path regresses it to pending/failed_final AND the
+ *  confirmed fields (artifactHash/memoId/txHash/blockNumber) are
+ *  immutable — first-confirm-wins. */
 function assertNoAnchoredRegression(
   cur: CommitmentAnchorRecord,
   next: CommitmentAnchorRecord,
 ): void {
-  if (cur.status === "anchored" && next.status !== "anchored") {
+  if (cur.status !== "anchored") return;
+  if (next.status !== "anchored") {
     throw new Error(
       `anchor record ${cur.commitmentId}: anchored → ${next.status} regression refused`,
     );
+  }
+  for (const k of [
+    "artifactHash",
+    "memoId",
+    "txHash",
+    "blockNumber",
+  ] as const) {
+    if (cur[k] !== next[k]) {
+      throw new Error(
+        `anchor record ${cur.commitmentId}: anchored.${k} is immutable`,
+      );
+    }
   }
 }
 
@@ -86,7 +100,14 @@ function readJsonFile(path: string): Record<string, CommitmentAnchorRecord> {
   const raw = JSON.parse(readFileSync(path, "utf8")) as {
     anchors?: Record<string, CommitmentAnchorRecord>;
   };
-  if (raw === null || typeof raw !== "object" || typeof raw.anchors !== "object") {
+  if (
+    raw === null ||
+    typeof raw !== "object" ||
+    Array.isArray(raw) ||
+    raw.anchors === null ||
+    typeof raw.anchors !== "object" ||
+    Array.isArray(raw.anchors)
+  ) {
     throw new Error(`anchor store ${path}: file present but malformed`);
   }
   return raw.anchors;
@@ -97,9 +118,10 @@ function writeJsonFile(
   anchors: Record<string, CommitmentAnchorRecord>,
 ): void {
   mkdirSync(dirname(path), { recursive: true });
-  // 237-10 C-1: tmp + fsync + rename — mid-write crash tears the
-  // staging file, never the live one.
-  const tmp = `${path}.tmp`;
+  // 237-10 C-1 + F-13: per-process tmp + fsync + rename + dir fsync —
+  // a mid-write crash tears staging, never the live file; a power loss
+  // can't revert the last rename on fsync-capable fs.
+  const tmp = `${path}.${process.pid}.tmp`;
   const fd = openSync(tmp, "w");
   try {
     writeFileSync(fd, JSON.stringify({ anchors }, null, 2));
@@ -108,6 +130,16 @@ function writeJsonFile(
     closeSync(fd);
   }
   renameSync(tmp, path);
+  try {
+    const d = openSync(dirname(path), "r");
+    try {
+      fsyncSync(d);
+    } finally {
+      closeSync(d);
+    }
+  } catch {
+    /* dir fsync unsupported on some fs — file fsync+rename still landed */
+  }
 }
 
 export function createJsonCommitmentAnchorStore(

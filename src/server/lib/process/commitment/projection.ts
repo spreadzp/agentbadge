@@ -29,6 +29,7 @@ import type {
   CommitmentAnchorStore,
 } from "./anchor-store";
 import type { StateTransitionCommitment } from "./artifact";
+import { artifactIntegrityIssues } from "./integrity";
 import type { CommitmentStore } from "./store";
 import { getDatabase } from "../../database";
 import { logger } from "@agentbadge/passport/logger";
@@ -115,6 +116,11 @@ export async function rebuildTransitionProjection(deps: {
   commitments: CommitmentStore;
   anchors?: CommitmentAnchorStore;
   store: TransitionProjectionStore;
+  /** 237-10 F-3b: integrity gate on the fold — a tampered artifact is
+   *  dropped (and reported), never projected. Supply expectedSigner +
+   *  chainId for the signature leg; hash/id legs always run. */
+  expectedSigner?: string;
+  chainId?: number;
 }): Promise<{ rebuilt: number; dropped?: string[] }> {
   const stored = deps.commitments.list(Number.MAX_SAFE_INTEGER);
   // M-9: one batch list instead of a get() per commitment.
@@ -125,6 +131,12 @@ export async function rebuildTransitionProjection(deps: {
   const dropped: string[] = [];
   for (const s of stored) {
     try {
+      // F-3b: the integrity gate rejects tampered artifacts before fold.
+      const issues = artifactIntegrityIssues(s.artifact, {
+        expectedSigner: deps.expectedSigner,
+        chainId: deps.chainId,
+      });
+      if (issues.length > 0) throw new Error(issues.join("; "));
       // M-5: one poison artifact drops its own row, never the fold.
       rows.push(
         projectionRowOf(

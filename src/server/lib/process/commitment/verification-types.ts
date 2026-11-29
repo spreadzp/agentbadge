@@ -37,7 +37,12 @@ export const SERVED_EVENT_SPEC = "econ-events/1";
  *  of trusting the candidate's claimed transition. */
 export interface VerdictProjectionPort {
   project(ev: EconomicEventLike): Promise<{
-    interpretation: { domainData?: Record<string, unknown> };
+    interpretation: {
+      domainData?: Record<string, unknown>;
+      /** 237-10 F-1: subjectRefs[0] must equal candidate.subjectAssetRef —
+       *  a verdict for subject A cannot attest subject B. */
+      subjectRefs?: unknown[];
+    };
   } | null>;
 }
 

@@ -6,6 +6,7 @@
  * entries and returns whatever the ACCEPTED path needs.
  */
 import { keccak256 } from "viem";
+import { canonicalJson } from "../../eaas/verdict";
 import type { EconomicEventLike } from "../adapters/types";
 import type { SpecEventRef, TransitionCandidate } from "./candidate";
 import {
@@ -63,11 +64,14 @@ export const portCall = <T>(
   timeoutMs: number,
 ): Promise<T> => {
   p.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // F-15: the loser-side timer is cleared on settle — a 10s stray per
+  // call pinned the process/event loop in long reconciles.
   return Promise.race([
-    p,
-    new Promise<T>((_, rej) =>
-      setTimeout(() => rej(new Error(`${what} timed out`)), timeoutMs),
-    ),
+    p.finally(() => clearTimeout(timer)),
+    new Promise<T>((_, rej) => {
+      timer = setTimeout(() => rej(new Error(`${what} timed out`)), timeoutMs);
+    }),
   ]);
 };
 
@@ -233,12 +237,16 @@ export function checkTransition(
   }
 }
 
-/** Check 6 (H-3): at least one causation event re-projects to an
- *  accepting verdict whose commitmentPotential equals the candidate's
- *  claimed transition + policyRef. */
+/** Check 6 (H-3 + 237-10 F-1): the TRAILING causation ref — the slot
+ *  buildCandidate appends the verdict to — must re-project to an
+ *  accepting verdict (outcome=pass ∧ commitmentPotential) whose
+ *  subjectRefs[0] IS the candidate's subject and whose potential
+ *  matches the claimed transition + policyRef. A verdict for subject
+ *  A cannot attest subject B; a verdict smuggled via
+ *  relatedSettlementRefs is never consulted (causation pool only). */
 export async function checkAcceptingVerdict(
   candidate: TransitionCandidate,
-  events: EconomicEventLike[],
+  causationEvents: EconomicEventLike[],
   deps: {
     verdicts: VerdictProjectionPort;
     portTimeoutMs?: number;
@@ -246,34 +254,37 @@ export async function checkAcceptingVerdict(
   push: Push,
   warn: Warn,
 ): Promise<void> {
+  const lastRef = candidate.causationEventRefs.at(-1);
+  const last =
+    lastRef &&
+    causationEvents.find((ev) => eventKeyOf(ev) === lastRef.id);
   let accepting = false;
-  for (const ev of events) {
-    let potential: Record<string, unknown> | undefined;
+  if (last) {
     try {
       const p = await portCall(
-        deps.verdicts.project(ev),
+        deps.verdicts.project(last),
         "verdict project",
         deps.portTimeoutMs ?? 10_000,
       );
       const dd = p?.interpretation.domainData;
-      if (dd?.outcome === "pass" && dd.commitmentPotential !== undefined) {
-        potential = dd.commitmentPotential as Record<string, unknown>;
-      }
+      const potential =
+        dd?.outcome === "pass" && dd.commitmentPotential !== undefined
+          ? (dd.commitmentPotential as Record<string, unknown>)
+          : undefined;
+      const verdictSubject = p?.interpretation.subjectRefs?.[0];
+      accepting =
+        potential !== undefined &&
+        potential.fromState === candidate.fromState &&
+        potential.toState === candidate.toState &&
+        potential.policyRef === candidate.policyRef &&
+        verdictSubject !== undefined &&
+        canonicalJson(verdictSubject) ===
+          canonicalJson(candidate.subjectAssetRef);
     } catch (err) {
       warn("verifyCandidate: verdict project failed", {
-        event: eventKeyOf(ev),
+        event: eventKeyOf(last),
         error: err instanceof Error ? err.message : String(err),
       });
-      continue;
-    }
-    if (
-      potential !== undefined &&
-      potential.fromState === candidate.fromState &&
-      potential.toState === candidate.toState &&
-      potential.policyRef === candidate.policyRef
-    ) {
-      accepting = true;
-      break;
     }
   }
   if (!accepting) {
@@ -281,8 +292,8 @@ export async function checkAcceptingVerdict(
       code: VERIFICATION_REJECTION.NO_ACCEPTING_VERDICT,
       field: "causationEventRefs",
       message:
-        "no causation event projects an accepting verdict matching " +
-        "the candidate transition + policyRef",
+        "trailing causation event is not an accepting verdict bound " +
+        "to the candidate's subject + transition + policyRef",
     });
   }
 }

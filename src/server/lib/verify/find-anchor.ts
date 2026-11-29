@@ -19,6 +19,10 @@ export interface AnchorLookupResult {
   /** Memo event `memo` bytes — must equal AnchorRecord.artifactHash. */
   memoData: Hex;
   blockTime?: number;
+  /** 237-10 F-8: when expectedSender was supplied, whether the returned
+   *  log actually came from it. false = only a squatter's log exists —
+   *  callers must treat the anchor as absent, not "anchored". */
+  senderMatch?: boolean;
 }
 
 export type FindAnchorFn = (
@@ -56,14 +60,14 @@ export function createFindAnchor(deps: {
       args: { memoId },
     });
     const expected = deps.expectedSender?.toLowerCase();
-    const log =
-      (expected &&
-        logs.find(
+    const matched = expected
+      ? logs.find(
           (l) =>
             (l.args as { sender?: string }).sender?.toLowerCase() ===
             expected,
-        )) ||
-      logs[0];
+        )
+      : undefined;
+    const log = matched ?? logs[0];
     if (!log) return null;
     const block = await deps.read
       .getBlock({ blockNumber: log.blockNumber })
@@ -73,6 +77,11 @@ export function createFindAnchor(deps: {
       blockNumber: log.blockNumber,
       memoData: (log.args as { memo: Hex }).memo,
       ...(block ? { blockTime: Number(block.timestamp) } : {}),
+      // F-8: expectedSender set + no matching log → the hit is a
+      // squatter's. Flag it so verify can't report a squat as ours.
+      ...(expected !== undefined
+        ? { senderMatch: matched !== undefined }
+        : {}),
     };
   };
 }

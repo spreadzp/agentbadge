@@ -18,6 +18,7 @@ import { mkEoaSend } from "../src/server/lib/eaas/anchor";
 import { createJsonCommitmentStore } from "../src/server/lib/process/commitment/store";
 import { createJsonCommitmentAnchorStore } from "../src/server/lib/process/commitment/anchor-store";
 import { createCommitmentAnchorer } from "../src/server/lib/process/commitment/anchor-outbox";
+import { createCommitmentSigner } from "../src/server/lib/process/commitment/commitment-signer";
 import {
   commitmentProjector,
   getTransitionProjectionStore,
@@ -48,12 +49,24 @@ const send = mkEoaSend({
 
 const anchors = createJsonCommitmentAnchorStore();
 const commitments = createJsonCommitmentStore();
+// 237-10 F-3: the signature leg is mandatory — the retry derives the
+// expected signer from ARC_VERDICT_SIGNER_KEY (same key the artifact
+// was sealed with), not from the ops EOA that pays the gas.
+const signerKey = process.env.ARC_VERDICT_SIGNER_KEY;
+if (!signerKey) {
+  console.error(
+    "ARC_VERDICT_SIGNER_KEY missing — integrity gate needs the expected signer",
+  );
+  process.exit(1);
+}
+const expectedSigner = createCommitmentSigner(signerKey, chain.id).address;
 const anchorer = createCommitmentAnchorer({
   store: anchors,
   artifacts: commitments,
   memo: net.memo,
   selfAddress: ops.account.address,
   send,
+  expectedSigner,
   chainId: chain.id,
   // 237-6 hook: a manual retry that confirms still refreshes the
   // projection row (missing row warns inside onAnchor — never fatal).

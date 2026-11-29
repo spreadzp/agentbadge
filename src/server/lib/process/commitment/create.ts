@@ -16,6 +16,7 @@
  *     projection's createdAt source) and code:"EXISTS" on dedup hits.
  */
 import { canonicalJson } from "../../eaas/verdict";
+import { artifactIntegrityIssues } from "./integrity";
 import {
   artifactHashOf,
   commitmentKeyOf,
@@ -156,9 +157,11 @@ export async function createCommitment(
   }
   const commitmentId = commitmentKeyOf(result.candidate);
   const prev = inFlightCreates.get(commitmentId);
-  const run = (prev ?? Promise.resolve({} as CreateCommitmentResult)).then(
-    () => createBody(result.candidate, result.policyHash, deps),
-  );
+  // F-6: a failed predecessor must not poison the queue — swallow its
+  // rejection so each create runs its own body honestly.
+  const run = (prev ?? Promise.resolve({} as CreateCommitmentResult))
+    .catch(() => ({}) as CreateCommitmentResult)
+    .then(() => createBody(result.candidate, result.policyHash, deps));
   inFlightCreates.set(commitmentId, run);
   try {
     return await run;
@@ -182,6 +185,13 @@ async function createBody(
   const existing = deps.store.get(unsigned.commitmentId.value);
   if (existing) {
     const conflicts = contentConflicts(existing.artifact, unsigned);
+    // F-18: a tampered stored row surfaces as a conflict — never as
+    // an ok:true "EXISTS" that a caller might trust.
+    conflicts.push(
+      ...artifactIntegrityIssues(existing.artifact).map(
+        (i) => `stored artifact integrity: ${i}`,
+      ),
+    );
     if (conflicts.length > 0) {
       return {
         ok: false,

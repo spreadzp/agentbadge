@@ -72,7 +72,9 @@ describe("SLICE-154-7: dev pack", () => {
     });
     const anchors = createMemoryAnchorStore();
     const a1 = keccak256(toBytes("v1"));
-    anchors.put({ verdictId: a1, memoId: a1, artifactHash: a1, status: "anchored", attempts: 1 });
+    // 237-10: "anchored" rows must carry the confirmation proof —
+    // txHash + blockNumber (anchor-store asserts the invariant).
+    anchors.put({ verdictId: a1, memoId: a1, artifactHash: a1, status: "anchored", attempts: 1, txHash: `0x${"ab".repeat(32)}`, blockNumber: "42" });
     const a2 = keccak256(toBytes("v2"));
     anchors.put({ verdictId: a2, memoId: a2, artifactHash: a2, status: "pending", attempts: 0 });
 

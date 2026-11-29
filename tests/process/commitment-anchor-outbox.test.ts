@@ -158,6 +158,8 @@ describe("anchor outbox (SLICE-237-5)", () => {
       artifacts: { get: () => undefined },
       memo: MEMO_CONTRACT,
       selfAddress: SELF,
+      expectedSigner: createCommitmentSigner(TEST_KEY, CHAIN).address,
+      chainId: CHAIN,
       send: async () => ({ txHash: TX, blockNumber: 9n }),
       schedule: s.schedule,
     });
@@ -191,6 +193,8 @@ describe("anchor outbox (SLICE-237-5)", () => {
       artifacts,
       memo: MEMO_CONTRACT,
       selfAddress: SELF,
+      expectedSigner: createCommitmentSigner(TEST_KEY, CHAIN).address,
+      chainId: CHAIN,
       send: async () => ({ txHash: TX, blockNumber: 42n }),
       schedule: s.schedule,
       onAnchored,
@@ -215,6 +219,8 @@ describe("anchor outbox (SLICE-237-5)", () => {
       artifacts: { get: () => undefined },
       memo: MEMO_CONTRACT,
       selfAddress: SELF,
+      expectedSigner: createCommitmentSigner(TEST_KEY, CHAIN).address,
+      chainId: CHAIN,
       send: async () => {
         calls++;
         return { txHash: TX, blockNumber: 7n };
@@ -238,6 +244,8 @@ describe("anchor outbox (SLICE-237-5)", () => {
       artifacts: { get: () => undefined },
       memo: MEMO_CONTRACT,
       selfAddress: SELF,
+      expectedSigner: createCommitmentSigner(TEST_KEY, CHAIN).address,
+      chainId: CHAIN,
       send: async () => {
         calls++;
         if (calls <= 2) throw new Error("rpc down");
@@ -277,6 +285,8 @@ describe("anchor outbox (SLICE-237-5)", () => {
       artifacts,
       memo: MEMO_CONTRACT,
       selfAddress: SELF,
+      expectedSigner: createCommitmentSigner(TEST_KEY, CHAIN).address,
+      chainId: CHAIN,
       send: async () => {
         if (fail) throw new Error("rpc down");
         return { txHash: TX, blockNumber: 7n };
@@ -353,6 +363,8 @@ describe("anchor outbox (SLICE-237-5)", () => {
       artifacts,
       memo: MEMO_CONTRACT,
       selfAddress: SELF,
+      expectedSigner: createCommitmentSigner(TEST_KEY, CHAIN).address,
+      chainId: CHAIN,
       send: async () => {
         calls++;
         return { txHash: TX, blockNumber: 9n };
@@ -375,6 +387,8 @@ describe("anchor outbox (SLICE-237-5)", () => {
       artifacts: { get: () => undefined },
       memo: MEMO_CONTRACT,
       selfAddress: SELF,
+      expectedSigner: createCommitmentSigner(TEST_KEY, CHAIN).address,
+      chainId: CHAIN,
       send: async () => ({ txHash: TX, blockNumber: 1n }),
       schedule: sched().schedule,
     });

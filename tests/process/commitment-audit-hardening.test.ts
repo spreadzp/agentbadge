@@ -206,6 +206,8 @@ describe("237-10 audit hardening", () => {
       artifacts,
       memo: MEMO,
       selfAddress: SELF,
+      expectedSigner: createCommitmentSigner(TEST_KEY, CHAIN).address,
+      chainId: CHAIN,
       send: async () => {
         calls++;
         return { txHash: TX, blockNumber: 4n };
@@ -242,6 +244,8 @@ describe("237-10 audit hardening", () => {
       artifacts,
       memo: MEMO,
       selfAddress: SELF,
+      expectedSigner: createCommitmentSigner(TEST_KEY, CHAIN).address,
+      chainId: CHAIN,
       send: async () => {
         calls++;
         await gate;
@@ -285,6 +289,8 @@ describe("237-10 audit hardening", () => {
       artifacts: store,
       memo: MEMO,
       selfAddress: SELF,
+      expectedSigner: createCommitmentSigner(TEST_KEY, CHAIN).address,
+      chainId: CHAIN,
       send: async () => ({ txHash: TX, blockNumber: 1n }),
       schedule: () => {},
     });
@@ -340,6 +346,8 @@ describe("237-10 audit hardening", () => {
       artifacts,
       memo: MEMO,
       selfAddress: SELF,
+      expectedSigner: createCommitmentSigner(TEST_KEY, CHAIN).address,
+      chainId: CHAIN,
       send: async () => {
         calls++;
         return { txHash: TX, blockNumber: 1n };
@@ -395,6 +403,81 @@ describe("237-10 audit hardening", () => {
     expect(r.verdict).toBe("REJECTED");
     if (r.verdict === "REJECTED") {
       expect(r.reasons.map((x) => x.code)).toContain("NO_ACCEPTING_VERDICT");
+    }
+  });
+
+  // 237-10 re-audit round 2 -----------------------------------------------
+
+  it("F-1: subject B can't ride subject A's pass verdict — verdict subject must equal candidate.subjectAssetRef", async () => {
+    const accepted = await dogfoodAccepted();
+    // The dogfood causation chain ends in a verdict that passed for the
+    // fish shipment. Re-point the candidate at a different subject —
+    // the SAME verdict must not carry it (pre-fix: ACCEPTED).
+    const ridden = {
+      ...accepted.candidate,
+      subjectAssetRef: {
+        ...accepted.candidate.subjectAssetRef,
+        value: "shp-SQUATTER-999",
+      },
+    };
+    const r = await verifyCandidate(ridden, {
+      events: { get: async (ref) => eventById.get(ref.id) ?? null },
+      verdicts: { project: (ev) => registry.project(ev) },
+      resolver,
+      policies: {
+        get: async () => ({
+          definition: POLICY_DEF,
+          policyHash: POLICY_DEF_HASH,
+        }),
+      },
+      chainId: CHAIN,
+    });
+    expect(r.verdict).toBe("REJECTED");
+    if (r.verdict === "REJECTED") {
+      expect(r.reasons.map((x) => x.code)).toContain("NO_ACCEPTING_VERDICT");
+    }
+  });
+
+  it("F-2: eaas anchor store fails closed on corrupt JSON + confirmed write never resends", async () => {
+    const { createJsonAnchorStore, createAnchorer } = await import(
+      "../../src/server/lib/eaas/anchor"
+    );
+    const dir = mkdtempSync(join(tmpdir(), "eaas-anchor-"));
+    try {
+      const file = join(dir, "anchors.json");
+      writeFileSync(file, "{corrupt-json");
+      const corrupt = createJsonAnchorStore(file);
+      expect(() => corrupt.list()).toThrow(); // fail-closed, never {}
+
+      // Post-confirm no-resend: send resolves once; a second trigger
+      // (resumePending) must see the anchored row and not re-send.
+      const okStore = createJsonAnchorStore(join(dir, "ok.json"));
+      let sends = 0;
+      const storedVerdict = {
+        artifact: { verdictId: `0x${"77".repeat(32)}` as Hex },
+      } as unknown as import("../../src/server/lib/eaas/store").StoredVerdict;
+      const s = sched();
+      const anchorer = createAnchorer({
+        store: okStore,
+        verdicts: { get: () => storedVerdict },
+        memo: `0x${"44".repeat(20)}`,
+        selfAddress: SELF,
+        send: async () => {
+          sends++;
+          return { txHash: TX, blockNumber: 5n };
+        },
+        retries: 3,
+        backoffMs: 1,
+        schedule: s.schedule,
+      });
+      anchorer.enqueue(storedVerdict);
+      await s.flush();
+      expect(sends).toBe(1);
+      anchorer.resumePending(); // anchored row → nothing to re-attempt
+      await s.flush();
+      expect(sends).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

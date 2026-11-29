@@ -88,11 +88,20 @@ export async function verifyCandidate(
 
   // 1. refs → loaded events (dedup by JSON-key, order kept). The
   //    returned event must match the ref's identity — a port answering
-  //    a different event/spec counts as absent (H-5).
-  const loaded = new Map<string, EconomicEventLike>();
-  const resolve = async (ref: SpecEventRef, field: string) => {
+  //    a different event/spec counts as absent (H-5). F-1: two POOLS —
+  //    causation events feed every semantic check below; settlement
+  //    refs resolve for EXISTENCE only (a settlement is related, never
+  //    the cause — it cannot supply the verdict, evidence, actors, or
+  //    the subject attestation). F-14: a ref in both lists reports once.
+  const causation = new Map<string, EconomicEventLike>();
+  const reported = new Set<string>();
+  const resolve = async (
+    ref: SpecEventRef,
+    field: string,
+    pool: Map<string, EconomicEventLike>,
+  ) => {
     const k = refKeyOf(ref);
-    if (loaded.has(k)) return;
+    if (pool.has(k) || reported.has(k)) return;
     let ev: EconomicEventLike | null = null;
     try {
       ev = await portCall(deps.events.get(ref), "event lookup", timeoutMs);
@@ -103,28 +112,32 @@ export async function verifyCandidate(
       });
     }
     if (ev === null) {
+      reported.add(k);
       push({
         code: VERIFICATION_REJECTION.EVENT_REF_MISSING,
         field,
         message: `${k} — no such event in the ledger`,
       });
     } else if (!refMatchesEvent(ref, ev)) {
+      reported.add(k);
       push({
         code: VERIFICATION_REJECTION.EVENT_REF_MISSING,
         field,
         message: `${k} — resolved event does not match the ref (spec/id)`,
       });
     } else {
-      loaded.set(k, ev);
+      reported.add(k);
+      pool.set(k, ev);
     }
   };
   for (const ref of candidate.causationEventRefs) {
-    await resolve(ref, "causationEventRefs");
+    await resolve(ref, "causationEventRefs", causation);
   }
+  const settlement = new Map<string, EconomicEventLike>();
   for (const [i, ref] of (candidate.relatedSettlementRefs ?? []).entries()) {
-    await resolve(ref, `relatedSettlementRefs[${i}]`);
+    await resolve(ref, `relatedSettlementRefs[${i}]`, settlement);
   }
-  const events = [...loaded.values()];
+  const events = [...causation.values()];
 
   // 2a. actors — the same slot set the adapter resolves; only RESOLVED
   // passes (binary). Failures dedup per (source, raw).

@@ -173,7 +173,12 @@ describe("verifyCandidate (SLICE-237-2)", () => {
     const r = await verifyCandidate(broken, makeDeps());
     expect(r.verdict).toBe("REJECTED");
     if (r.verdict !== "REJECTED") return;
-    expect(codes(r.reasons)).toEqual([VERIFICATION_REJECTION.EVENT_REF_MISSING]);
+    // 237-10 F-1: a missing causation event also breaks the
+    // accepting-verdict attestation (trailing-ref rule) — both codes.
+    expect(codes(r.reasons)).toEqual([
+      VERIFICATION_REJECTION.EVENT_REF_MISSING,
+      VERIFICATION_REJECTION.NO_ACCEPTING_VERDICT,
+    ]);
   });
 
   it("ACTOR_UNRESOLVED — a causation event's actor is unregistered", async () => {
@@ -217,7 +222,12 @@ describe("verifyCandidate (SLICE-237-2)", () => {
     const r = await verifyCandidate(broken, makeDeps());
     expect(r.verdict).toBe("REJECTED");
     if (r.verdict !== "REJECTED") return;
-    expect(codes(r.reasons)).toEqual([VERIFICATION_REJECTION.ASSET_UNRESOLVED]);
+    // 237-10 F-1: subject unattested → the trailing verdict can't be
+    // bound to the candidate's subject either — both codes.
+    expect(codes(r.reasons)).toEqual([
+      VERIFICATION_REJECTION.ASSET_UNRESOLVED,
+      VERIFICATION_REJECTION.NO_ACCEPTING_VERDICT,
+    ]);
   });
 
   it("EVIDENCE_MISSING — declared evidence ref never attested", async () => {

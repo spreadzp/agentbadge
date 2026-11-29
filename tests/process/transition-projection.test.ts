@@ -23,6 +23,10 @@ import {
 import { verifyCandidate } from "../../src/server/lib/process/commitment/verification";
 import { createCommitment } from "../../src/server/lib/process/commitment/create";
 import type { StateTransitionCommitment } from "../../src/server/lib/process/commitment/artifact";
+import {
+  artifactHashOf,
+  commitmentKeyOf,
+} from "../../src/server/lib/process/commitment/artifact";
 import { createCommitmentSigner } from "../../src/server/lib/process/commitment/commitment-signer";
 import { createMemoryCommitmentStore } from "../../src/server/lib/process/commitment/store";
 import { createMemoryCommitmentAnchorStore } from "../../src/server/lib/process/commitment/anchor-store";
@@ -162,13 +166,35 @@ function variantArtifact(
   base: StateTransitionCommitment,
   i: number,
 ): StateTransitionCommitment {
-  return {
-    ...base,
+  // 237-10: the projection fold's integrity gate rejects forged rows —
+  // variants must recompute commitmentId + artifactHash honestly
+  // (same field set integrity.ts rebuilds).
+  const keyFields = {
+    subjectAssetRef: base.subjectAssetRef,
+    fromState: base.fromState,
     toState: `supply-chain.closed-${i}`,
-    commitmentId: {
-      ...base.commitmentId,
-      value: `0x${i.toString(16).padStart(64, "0")}`,
-    },
+    causationEventRefs: base.causationEventRefs,
+  };
+  const commitmentId = {
+    ...base.commitmentId,
+    value: commitmentKeyOf(keyFields),
+  };
+  const unsigned = {
+    ...keyFields,
+    schema: base.schema,
+    commitmentId,
+    policyHash: base.policyHash,
+    evidenceRoot: base.evidenceRoot,
+    verificationResult: base.verificationResult,
+    verifierVersion: base.verifierVersion,
+    ...(base.relatedSettlementRefs !== undefined
+      ? { relatedSettlementRefs: base.relatedSettlementRefs }
+      : {}),
+    signature: base.signature,
+  };
+  return {
+    ...unsigned,
+    artifactHash: { ...base.artifactHash, value: artifactHashOf(unsigned) },
   };
 }
 
@@ -186,6 +212,8 @@ describe("state transition projection (SLICE-237-6)", () => {
       artifacts: { get: () => undefined },
       memo: MEMO_CONTRACT,
       selfAddress: SELF,
+      expectedSigner: createCommitmentSigner(TEST_KEY, CHAIN).address,
+      chainId: CHAIN,
       send: async () => ({ txHash: TX, blockNumber: 42n }),
       schedule: s.schedule,
       onAnchored: (rec) => void projector.onAnchor(rec),
