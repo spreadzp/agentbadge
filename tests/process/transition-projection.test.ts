@@ -28,16 +28,15 @@ import { createMemoryCommitmentStore } from "../../src/server/lib/process/commit
 import { createMemoryCommitmentAnchorStore } from "../../src/server/lib/process/commitment/anchor-store";
 import type { CommitmentAnchorRecord } from "../../src/server/lib/process/commitment/anchor-store";
 import { createCommitmentAnchorer } from "../../src/server/lib/process/commitment/anchor-outbox";
+import { InMemoryStateTransitionProjectionStore } from "@agentbadge/database";
+import { getDatabase } from "../../src/server/lib/database";
 import {
   commitmentProjector,
-  createDbTransitionProjectionStore,
-  createMemoryTransitionProjectionStore,
   getTransitionProjectionStore,
   projectionRowOf,
   rebuildTransitionProjection,
   setTransitionProjectionStoreForTesting,
-  type TransitionProjectionAccessor,
-  type TransitionProjectionRow,
+  type TransitionProjectionStore,
 } from "../../src/server/lib/process/commitment/projection";
 
 const CHAIN = 1874;
@@ -158,46 +157,12 @@ function variantArtifact(
   };
 }
 
-/** Mock of the prisma-8 accessor (upsert/where/orderBy surface). */
-function mockAccessor(): TransitionProjectionAccessor {
-  const rows = new Map<string, Record<string, unknown>>();
-  const match = (r: Record<string, unknown>, f: Record<string, unknown>) =>
-    Object.entries(f).every(([k, v]) => r[k] === v);
-  return {
-    upsert: async ({ create, conflictOn }) => {
-      rows.set(conflictOn.commitmentId, create);
-    },
-    where: (filter) => ({
-      first: async () =>
-        ([...rows.values()].find((r) => match(r, filter)) ??
-          null) as unknown as TransitionProjectionRow | null,
-      all: async () =>
-        [...rows.values()].filter((r) =>
-          match(r, filter),
-        ) as unknown as TransitionProjectionRow[],
-      update: async (patch) => {
-        for (const [k, r] of rows) {
-          if (match(r, filter)) rows.set(k, { ...r, ...patch });
-        }
-      },
-    }),
-    orderBy: (sel) => ({
-      all: async () =>
-        (
-          [...rows.values()].sort((a, b) =>
-            String(a.createdAt).localeCompare(String(b.createdAt)),
-          ) as unknown as TransitionProjectionRow[]
-        ).filter(() => sel({ createdAt: { asc: () => "createdAt" } }) !== null),
-    }),
-  };
-}
-
 const AT = (i: number) => `2026-11-28T0${i}:00:00.000Z`;
 
 describe("state transition projection (SLICE-237-6)", () => {
   it("AC-1: table starts empty; creation flow fills a row and the anchor confirm updates it", async () => {
-    const store = createMemoryTransitionProjectionStore();
-    expect(await store.list()).toEqual([]); // empty at start
+    const store = new InMemoryStateTransitionProjectionStore();
+    expect(await store.listAll()).toEqual([]); // empty at start
     const projector = commitmentProjector(store);
     const anchors = createMemoryCommitmentAnchorStore();
     const s = sched();
@@ -226,7 +191,7 @@ describe("state transition projection (SLICE-237-6)", () => {
     );
     const row = await store.get(r.artifact.commitmentId.value);
     expect(row?.anchorStatus).toBe("pending");
-    expect(row?.txHash).toBeUndefined();
+    expect(row?.txHash).toBeNull();
     await s.flush();
     const anchored = await store.get(r.artifact.commitmentId.value);
     expect(anchored?.anchorStatus).toBe("anchored");
@@ -266,7 +231,7 @@ describe("state transition projection (SLICE-237-6)", () => {
     // no anchor record → "none" (Landmine: not from memory)
     const plain = projectionRowOf(a, "2026-11-28T10:00:00.000Z");
     expect(plain.anchorStatus).toBe("none");
-    expect(plain.txHash).toBeUndefined();
+    expect(plain.txHash).toBeNull();
   });
 
   it("AC-2: rebuild 5 stored artifacts → 5 exact rows, twice + onto a fresh (dropped) table bit-for-bit", async () => {
@@ -298,14 +263,14 @@ describe("state transition projection (SLICE-237-6)", () => {
     const expected = artifacts.map((a, i) =>
       projectionRowOf(a, AT(i), anchors.get(a.commitmentId.value)),
     );
-    const store = createMemoryTransitionProjectionStore();
+    const store = new InMemoryStateTransitionProjectionStore();
     const first = await rebuildTransitionProjection({
       commitments,
       anchors,
       store,
     });
     expect(first).toEqual({ rebuilt: 5 });
-    expect(await store.list()).toEqual(expected);
+    expect(await store.listAll()).toEqual(expected);
     // anchored row carried txHash; "none" row has none
     expect((await store.get(artifacts[1]!.commitmentId.value))?.txHash).toBe(TX);
     expect(
@@ -313,11 +278,11 @@ describe("state transition projection (SLICE-237-6)", () => {
     ).toBe("none");
     // second rebuild — identical content (idempotent)
     await rebuildTransitionProjection({ commitments, anchors, store });
-    expect(await store.list()).toEqual(expected);
+    expect(await store.listAll()).toEqual(expected);
     // dropped table → same content
-    const fresh = createMemoryTransitionProjectionStore();
+    const fresh = new InMemoryStateTransitionProjectionStore();
     await rebuildTransitionProjection({ commitments, anchors, store: fresh });
-    expect(await fresh.list()).toEqual(await store.list());
+    expect(await fresh.listAll()).toEqual(await store.listAll());
   });
 
   it("AC-3: listBySubject returns the asset history ordered by createdAt", async () => {
@@ -327,7 +292,7 @@ describe("state transition projection (SLICE-237-6)", () => {
     for (const [ord, a] of artifacts.entries()) {
       commitments.put({ artifact: a, storedAt: AT(ord) });
     }
-    const store = createMemoryTransitionProjectionStore();
+    const store = new InMemoryStateTransitionProjectionStore();
     await rebuildTransitionProjection({ commitments, store });
     const subject = base.subjectAssetRef.externalReferences[0]!;
     const history = await store.listBySubject({
@@ -349,16 +314,17 @@ describe("state transition projection (SLICE-237-6)", () => {
     expect(await store.listBySubject(other)).toEqual([]);
   });
 
-  it("db impl rides the prisma-8 accessor (upsert idempotent, patch, subject query, orderBy)", async () => {
+  it("typed store: package InMemory satisfies TransitionProjectionStore (upsert idempotent, patch, subject query)", async () => {
     const base = await dogfoodArtifact();
-    const store = createDbTransitionProjectionStore(mockAccessor());
+    const store: TransitionProjectionStore =
+      new InMemoryStateTransitionProjectionStore();
     const rows = [0, 1].map((i) =>
       projectionRowOf(variantArtifact(base, i), AT(i)),
     );
     await store.upsert(rows[0]!);
     await store.upsert(rows[0]!); // same key — no duplicate
     await store.upsert(rows[1]!);
-    expect(await store.list()).toHaveLength(2);
+    expect(await store.listAll()).toHaveLength(2);
     expect((await store.get(rows[0]!.commitmentId))?.toState).toBe(
       "supply-chain.closed-0",
     );
@@ -381,10 +347,12 @@ describe("state transition projection (SLICE-237-6)", () => {
     ).toEqual([rows[0]!.commitmentId, rows[1]!.commitmentId]);
   });
 
-  it("singleton: memory fallback without DATABASE_ENABLED + test hook", () => {
+  it("singleton resolves the database handle's stateTransitionProjections + test hook", () => {
     setTransitionProjectionStoreForTesting(undefined);
-    expect(getTransitionProjectionStore().name).toBe("memory");
-    const injected = createMemoryTransitionProjectionStore();
+    expect(getTransitionProjectionStore()).toBe(
+      getDatabase().stateTransitionProjections,
+    );
+    const injected = new InMemoryStateTransitionProjectionStore();
     setTransitionProjectionStoreForTesting(injected);
     expect(getTransitionProjectionStore()).toBe(injected);
     setTransitionProjectionStoreForTesting(undefined);
