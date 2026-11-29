@@ -2920,3 +2920,25 @@ model ProcessDemoOverrunClassification {
 
   @@index([executionId, atMs], map: "pdOverrun_exec_at")
 }
+
+model StateTransitionProjection {
+  commitmentId       String            @id // Q5 content key — row id IS the dedup identity
+  subjectNamespace   String            // denormalized externalReferences[0]
+  subjectRefType     String
+  subjectValue       String
+  fromState          String
+  toState            String
+  commitmentHash     String            // artifactHash.value — keccak256 sealed
+  policyHash         String            // policyHash.value — verified digest
+  evidenceRoot       String            // evidenceRoot.value — sha256 evidence set
+  verificationResult String            // "ACCEPTED" literal today
+  anchorStatus       String            // none|pending|anchored|failed_final (237-5 fold)
+  txHash             String?
+  subjectAssetRef    Json              // full AssetRef — queries use the denormalized triple
+  sourceEventRefs    Json              // causationEventRefs verbatim (SpecEventRef[])
+  createdAt          TimestamptzString // = StoredCommitment.storedAt — rebuild-deterministic
+  updatedAt          temporal.updatedAtString()
+
+  @@index([subjectNamespace, subjectRefType, subjectValue, createdAt], name: "stp_subject_created")
+  @@index([createdAt], name: "stp_created")
+}

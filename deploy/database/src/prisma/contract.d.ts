@@ -34,9 +34,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'077ff8e4a4dd94b8e8611798b57effdebe3d3e7afb3c22cab110b1d3aa67ae71'>;
+  StorageHashBase<'4e51db02cb915da6cb59887b9795b94b03ae9f79bde7d81108781b52365e4fc4'>;
 export type ExecutionHash =
-  ExecutionHashBase<'a32c2f081efafb8675b4fdde60ebc88b9b0b3da166e5ed3d7688097fc312ffec'>;
+  ExecutionHashBase<'d93766d521d190ea12998f6ab1f2e7355b11f9189190aa31bceab615d0d91c67'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -1921,6 +1921,24 @@ export type FieldOutputTypes = {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
+    readonly StateTransitionProjection: {
+      readonly commitmentId: CodecTypes['pg/text@1']['output'];
+      readonly subjectNamespace: CodecTypes['pg/text@1']['output'];
+      readonly subjectRefType: CodecTypes['pg/text@1']['output'];
+      readonly subjectValue: CodecTypes['pg/text@1']['output'];
+      readonly fromState: CodecTypes['pg/text@1']['output'];
+      readonly toState: CodecTypes['pg/text@1']['output'];
+      readonly commitmentHash: CodecTypes['pg/text@1']['output'];
+      readonly policyHash: CodecTypes['pg/text@1']['output'];
+      readonly evidenceRoot: CodecTypes['pg/text@1']['output'];
+      readonly verificationResult: CodecTypes['pg/text@1']['output'];
+      readonly anchorStatus: CodecTypes['pg/text@1']['output'];
+      readonly txHash: CodecTypes['pg/text@1']['output'] | null;
+      readonly subjectAssetRef: CodecTypes['pg/json@1']['output'];
+      readonly sourceEventRefs: CodecTypes['pg/json@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
     readonly SurveyAnswer: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly surveyId: CodecTypes['pg/text@1']['output'];
@@ -3665,6 +3683,24 @@ export type FieldInputTypes = {
       readonly denialReason: CodecTypes['pg/text@1']['input'] | null;
       readonly at: CodecTypes['pg/int8@1']['input'];
       readonly payload: CodecTypes['pg/json@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
+    readonly StateTransitionProjection: {
+      readonly commitmentId: CodecTypes['pg/text@1']['input'];
+      readonly subjectNamespace: CodecTypes['pg/text@1']['input'];
+      readonly subjectRefType: CodecTypes['pg/text@1']['input'];
+      readonly subjectValue: CodecTypes['pg/text@1']['input'];
+      readonly fromState: CodecTypes['pg/text@1']['input'];
+      readonly toState: CodecTypes['pg/text@1']['input'];
+      readonly commitmentHash: CodecTypes['pg/text@1']['input'];
+      readonly policyHash: CodecTypes['pg/text@1']['input'];
+      readonly evidenceRoot: CodecTypes['pg/text@1']['input'];
+      readonly verificationResult: CodecTypes['pg/text@1']['input'];
+      readonly anchorStatus: CodecTypes['pg/text@1']['input'];
+      readonly txHash: CodecTypes['pg/text@1']['input'] | null;
+      readonly subjectAssetRef: CodecTypes['pg/json@1']['input'];
+      readonly sourceEventRefs: CodecTypes['pg/json@1']['input'];
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
@@ -5415,6 +5451,24 @@ export type StorageColumnTypes = {
       readonly venueId: CodecTypes['pg/text@1']['output'] | null;
       readonly wallet: CodecTypes['pg/text@1']['output'];
     };
+    readonly stateTransitionProjection: {
+      readonly anchorStatus: CodecTypes['pg/text@1']['output'];
+      readonly commitmentHash: CodecTypes['pg/text@1']['output'];
+      readonly commitmentId: CodecTypes['pg/text@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly evidenceRoot: CodecTypes['pg/text@1']['output'];
+      readonly fromState: CodecTypes['pg/text@1']['output'];
+      readonly policyHash: CodecTypes['pg/text@1']['output'];
+      readonly sourceEventRefs: CodecTypes['pg/json@1']['output'];
+      readonly subjectAssetRef: CodecTypes['pg/json@1']['output'];
+      readonly subjectNamespace: CodecTypes['pg/text@1']['output'];
+      readonly subjectRefType: CodecTypes['pg/text@1']['output'];
+      readonly subjectValue: CodecTypes['pg/text@1']['output'];
+      readonly toState: CodecTypes['pg/text@1']['output'];
+      readonly txHash: CodecTypes['pg/text@1']['output'] | null;
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly verificationResult: CodecTypes['pg/text@1']['output'];
+    };
     readonly surveyAnswer: {
       readonly agentId: CodecTypes['pg/text@1']['output'] | null;
       readonly answers: CodecTypes['pg/json@1']['output'];
@@ -7161,6 +7215,24 @@ export type StorageColumnInputTypes = {
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly venueId: CodecTypes['pg/text@1']['input'] | null;
       readonly wallet: CodecTypes['pg/text@1']['input'];
+    };
+    readonly stateTransitionProjection: {
+      readonly anchorStatus: CodecTypes['pg/text@1']['input'];
+      readonly commitmentHash: CodecTypes['pg/text@1']['input'];
+      readonly commitmentId: CodecTypes['pg/text@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly evidenceRoot: CodecTypes['pg/text@1']['input'];
+      readonly fromState: CodecTypes['pg/text@1']['input'];
+      readonly policyHash: CodecTypes['pg/text@1']['input'];
+      readonly sourceEventRefs: CodecTypes['pg/json@1']['input'];
+      readonly subjectAssetRef: CodecTypes['pg/json@1']['input'];
+      readonly subjectNamespace: CodecTypes['pg/text@1']['input'];
+      readonly subjectRefType: CodecTypes['pg/text@1']['input'];
+      readonly subjectValue: CodecTypes['pg/text@1']['input'];
+      readonly toState: CodecTypes['pg/text@1']['input'];
+      readonly txHash: CodecTypes['pg/text@1']['input'] | null;
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly verificationResult: CodecTypes['pg/text@1']['input'];
     };
     readonly surveyAnswer: {
       readonly agentId: CodecTypes['pg/text@1']['input'] | null;
@@ -9106,6 +9178,25 @@ export namespace Models {
     updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     readonly [RelationKeys]?: never;
   };
+  export type public_StateTransitionProjection = {
+    commitmentId: CodecTypes['pg/text@1']['output'];
+    subjectNamespace: CodecTypes['pg/text@1']['output'];
+    subjectRefType: CodecTypes['pg/text@1']['output'];
+    subjectValue: CodecTypes['pg/text@1']['output'];
+    fromState: CodecTypes['pg/text@1']['output'];
+    toState: CodecTypes['pg/text@1']['output'];
+    commitmentHash: CodecTypes['pg/text@1']['output'];
+    policyHash: CodecTypes['pg/text@1']['output'];
+    evidenceRoot: CodecTypes['pg/text@1']['output'];
+    verificationResult: CodecTypes['pg/text@1']['output'];
+    anchorStatus: CodecTypes['pg/text@1']['output'];
+    txHash: CodecTypes['pg/text@1']['output'] | null;
+    subjectAssetRef: CodecTypes['pg/json@1']['output'];
+    sourceEventRefs: CodecTypes['pg/json@1']['output'];
+    createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
 }
 
 export declare const models: {
@@ -9243,6 +9334,7 @@ export declare const models: {
     ProcessDemoExecutionUsage: Models.public_ProcessDemoExecutionUsage;
     ProcessDemoBudgetEvent: Models.public_ProcessDemoBudgetEvent;
     ProcessDemoOverrunClassification: Models.public_ProcessDemoOverrunClassification;
+    StateTransitionProjection: Models.public_StateTransitionProjection;
   };
 };
 
@@ -19525,6 +19617,112 @@ type ContractBase = Omit<
               ];
               foreignKeys: readonly [];
             };
+            readonly stateTransitionProjection: {
+              columns: {
+                readonly commitmentId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly subjectNamespace: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly subjectRefType: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly subjectValue: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly fromState: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly toState: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly commitmentHash: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly policyHash: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly evidenceRoot: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly verificationResult: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly anchorStatus: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly txHash: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly subjectAssetRef: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly sourceEventRefs: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                };
+                readonly updatedAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['commitmentId'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'stp_subject_created_6243bf9a';
+                  readonly prefix: 'stp_subject_created';
+                  readonly columns: readonly [
+                    'subjectNamespace',
+                    'subjectRefType',
+                    'subjectValue',
+                    'createdAt',
+                  ];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'stp_created_9575dbd7';
+                  readonly prefix: 'stp_created';
+                  readonly columns: readonly ['createdAt'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
             readonly surveyAnswer: {
               columns: {
                 readonly id: {
@@ -20426,6 +20624,10 @@ type ContractBase = Omit<
     readonly processDemoOverrunClassification: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'ProcessDemoOverrunClassification';
+    };
+    readonly stateTransitionProjection: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'StateTransitionProjection';
     };
   };
   readonly domain: {
@@ -29707,6 +29909,103 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly StateTransitionProjection: {
+            readonly fields: {
+              readonly commitmentId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly subjectNamespace: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly subjectRefType: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly subjectValue: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly fromState: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly toState: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly commitmentHash: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly policyHash: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly evidenceRoot: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly verificationResult: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly anchorStatus: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly txHash: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly subjectAssetRef: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly sourceEventRefs: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'stateTransitionProjection';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly commitmentId: { readonly column: 'commitmentId' };
+                readonly subjectNamespace: { readonly column: 'subjectNamespace' };
+                readonly subjectRefType: { readonly column: 'subjectRefType' };
+                readonly subjectValue: { readonly column: 'subjectValue' };
+                readonly fromState: { readonly column: 'fromState' };
+                readonly toState: { readonly column: 'toState' };
+                readonly commitmentHash: { readonly column: 'commitmentHash' };
+                readonly policyHash: { readonly column: 'policyHash' };
+                readonly evidenceRoot: { readonly column: 'evidenceRoot' };
+                readonly verificationResult: { readonly column: 'verificationResult' };
+                readonly anchorStatus: { readonly column: 'anchorStatus' };
+                readonly txHash: { readonly column: 'txHash' };
+                readonly subjectAssetRef: { readonly column: 'subjectAssetRef' };
+                readonly sourceEventRefs: { readonly column: 'sourceEventRefs' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
           readonly SurveyAnswer: {
             readonly fields: {
               readonly id: {
@@ -31502,6 +31801,15 @@ type ContractBase = Omit<
           readonly ref: {
             readonly namespace: 'public';
             readonly table: 'spendEvent';
+            readonly column: 'updatedAt';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
+          readonly onUpdate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'stateTransitionProjection';
             readonly column: 'updatedAt';
           };
           readonly onCreate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
