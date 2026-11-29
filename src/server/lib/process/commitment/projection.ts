@@ -146,9 +146,12 @@ export async function rebuildTransitionProjection(deps: {
         ),
       );
     } catch (e) {
-      dropped.push(s.artifact.commitmentId.value);
+      // N-5: the drop-report must not itself dereference the garbage
+      // artifact — a schema-invalid row has no commitmentId to read.
+      const cid = s.artifact?.commitmentId?.value ?? "<unknown>";
+      dropped.push(cid);
       logger.warn("transition projection rebuild dropped artifact", {
-        commitmentId: s.artifact.commitmentId.value,
+        commitmentId: cid,
         err: e instanceof Error ? e.message : String(e),
       });
     }

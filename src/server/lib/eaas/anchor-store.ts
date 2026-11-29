@@ -23,6 +23,7 @@ import {
   fsyncSync,
 } from "node:fs";
 import { dirname } from "node:path";
+import { withFileLock } from "../json-file-lock";
 import type { Hex } from "viem";
 
 export type AnchorStatus = "pending" | "anchored" | "failed";
@@ -85,12 +86,24 @@ function loadJson(file: string): AnchorRecord[] {
   if (!Array.isArray(raw)) {
     throw new Error(`anchor store ${file}: file present but malformed`);
   }
+  // N-15: row-level validation — a null/garbage entry fails closed.
+  for (const v of raw) {
+    if (
+      v === null ||
+      typeof v !== "object" ||
+      Array.isArray(v) ||
+      typeof (v as AnchorRecord).verdictId !== "string" ||
+      typeof (v as AnchorRecord).status !== "string"
+    ) {
+      throw new Error(`anchor store ${file}: malformed row`);
+    }
+  }
   return raw;
 }
 
 function saveJson(file: string, rows: AnchorRecord[]): void {
   mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   const fd = openSync(tmp, "w");
   try {
     writeFileSync(fd, JSON.stringify(rows, null, 2));
@@ -122,16 +135,20 @@ export function createJsonAnchorStore(
   };
   return {
     get: (id) => loadJson(file).find((r) => r.verdictId === id),
-    put: (r) => saveJson(file, put(loadJson(file), r)),
-    patch: (id, patch) => {
-      const rows = loadJson(file);
-      const cur = rows.find((r) => r.verdictId === id);
-      if (!cur) throw new Error(`anchor record ${id}: patch on missing row`);
-      const next = { ...cur, ...patch };
-      assertAnchorable(next);
-      assertNoAnchoredRegression(cur, next);
-      saveJson(file, rows.map((r) => (r.verdictId === id ? next : r)));
-    },
+    put: (r) =>
+      // N-8: read→mutate→write under the lock (cross-process writers).
+      withFileLock(file, () => saveJson(file, put(loadJson(file), r))),
+    patch: (id, patch) =>
+      withFileLock(file, () => {
+        const rows = loadJson(file);
+        const cur = rows.find((r) => r.verdictId === id);
+        if (!cur)
+          throw new Error(`anchor record ${id}: patch on missing row`);
+        const next = { ...cur, ...patch };
+        assertAnchorable(next);
+        assertNoAnchoredRegression(cur, next);
+        saveJson(file, rows.map((r) => (r.verdictId === id ? next : r)));
+      }),
     list: () => loadJson(file),
     getByTxHash: (txHash) => {
       const h = txHash.toLowerCase();

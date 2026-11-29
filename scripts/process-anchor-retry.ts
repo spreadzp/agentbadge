@@ -75,6 +75,9 @@ const anchorer = createCommitmentAnchorer({
     read,
     memo: net.memo,
     expectedSender: ops.account.address,
+    // N-3: bound the scan — 1M blocks covers days of relay history on
+    // Hedera testnet without a genesis walk.
+    lookbackBlocks: 1_000_000n,
   }),
   // 237-6 hook: a manual retry that confirms still refreshes the
   // projection row (missing row warns inside onAnchor — never fatal).
@@ -90,4 +93,8 @@ console.log(
     2,
   ),
 );
+// N-16: onAnchored is fire-and-forget inside the engine — let the
+// microtask chain (→ prisma write) settle before exit or the
+// projection refresh is silently lost.
+await new Promise((r) => setTimeout(r, 500));
 if (!res.ok) process.exit(2);

@@ -49,13 +49,16 @@ export interface CommitmentAnchorerDeps {
    *  a store-writer can rehash a tampered row and sail through. */
   expectedSigner: string;
   chainId: number;
-  /** 237-10 F-4: before spending gas on a retry, look the memoId up
-   *  onchain — a confirmed-but-unrecorded anchor heals the row instead
-   *  of broadcasting a duplicate memo. */
+  /** 237-10 F-4 (N-1/N-2): EVERY attempt consults the chain first —
+   *  a confirmed-but-unrecorded anchor heals instead of a duplicate
+   *  memo. Heal requires senderMatch === true (squatter-proof); a
+   *  lookup error reschedules (never a blind send). */
   findAnchor?: (memoId: Hex) => Promise<{
     txHash: Hex;
     blockNumber: bigint;
     memoData: Hex;
+    /** Must be true for the heal to apply (N-2). */
+    senderMatch?: boolean;
   } | null>;
   /** 237-6 hook — fires after a confirmed anchor so the projection can
    *  refresh anchorStatus. Identity notification; a consumer failure
@@ -107,12 +110,6 @@ export function createCommitmentAnchorer(
   return {
     enqueue,
     async retry(commitmentId) {
-      // H-6: an in-flight attempt owns this row — wait it out first.
-      // (attempt() itself coalesces; waiting the running flight first
-      // keeps the manual retry from queueing behind itself.)
-      // F-19: invalidate timers armed by the old chain — the manual
-      // retry runs its own attempt inline, no second chain accrues.
-      engine.invalidate(commitmentId);
       const rec = deps.store.get(commitmentId);
       if (!rec) return { ok: false, error: "anchor record not found" };
       if (rec.status === "anchored") {
@@ -129,6 +126,10 @@ export function createCommitmentAnchorer(
         attempts: 0,
         lastError: undefined,
       });
+      // F-19/N-9: invalidate timers armed by the old chain only AFTER
+      // the row is confirmed retriable — the early exits above must
+      // not kill a live backoff chain.
+      engine.invalidate(commitmentId);
       await engine.attempt(commitmentId, stored.artifact);
       const after = deps.store.get(commitmentId);
       return {

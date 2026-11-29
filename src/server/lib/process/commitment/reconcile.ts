@@ -4,22 +4,12 @@
  * Read-only diagnostics: nothing is "fixed" — a fix is a compensating
  * commitment (slice landmine); runs manual/CI, never a daemon (v1).
  *
- * Steps per stored artifact: resolve causation events → re-project
- * them and find the accepting verify (outcome=pass ∧ potential) →
- * rebuild the candidate (hop refs + hop-payload evidence) → diff
- * state/subject/causation vs stored → re-run verifyCandidate (policy)
- * → recompute evidenceRoot → report. Mismatches are typed and
- * machine-readable (Json report, AC-4):
- *  - EVENT_REF_BROKEN — a causation ref does not resolve in the
- *    ledger (downstream steps still run on what DID resolve);
- *  - STATE_MISMATCH — replayed transition/subject/causation differs,
- *    or no accepting verify exists in the chain (incl. a rebuild
- *    rejection — the artifact asserts a transition the log cannot
- *    produce);
- *  - POLICY_MISMATCH — re-verification REJECTS, or ACCEPTED but the
- *    recomputed policyHash drifted from the stored digest;
- *  - EVIDENCE_ROOT_MISMATCH — recomputed hashes-of-hashes root ≠
- *    stored evidenceRoot.
+ * Steps: resolve causation refs → re-project + find accepting verify
+ * (trailing ref, outcome=pass ∧ potential) → rebuild candidate → diff
+ * state/subject/causation → re-verify (policy) → recompute
+ * evidenceRoot → report. Types (AC-4): EVENT_REF_BROKEN,
+ * STATE_MISMATCH, POLICY_MISMATCH (re-verify rejects or policyHash
+ * drifted), EVIDENCE_ROOT_MISMATCH, ARTIFACT_INTEGRITY (row tamper).
  */
 import { canonicalJson } from "../../eaas/verdict";
 import type { AdapterRegistry } from "../adapters";
@@ -120,25 +110,30 @@ export async function reconcileCommitment(
   deps: ReconcileDeps,
 ): Promise<ReconcileReport> {
   const mismatches: ReconcileMismatch[] = [];
-  const refs = artifact.causationEventRefs;
 
-  // 0. artifact integrity (H-4): schema + recomputed hash + dedup key
-  //    (+ signature when expectedSigner is supplied) — a tampered row
-  //    reports, it does not replay as "honest".
+  // 0. artifact integrity (H-4): schema + hash + key + optional
+  //    signature — a tampered row reports, it does not replay honest.
+  let schemaBroken = false;
   for (const issue of artifactIntegrityIssues(artifact, {
     expectedSigner: deps.expectedSigner,
     chainId: deps.chainId,
   })) {
+    if (issue.startsWith("schema:")) schemaBroken = true;
     mismatches.push({
       type: RECONCILE_MISMATCH.ARTIFACT_INTEGRITY,
       message: issue,
     });
   }
+  // N-6: a schema-invalid artifact has no fields to replay — report
+  // the integrity violation and stop here, never throw on `.refs`.
+  if (schemaBroken) {
+    return { commitmentId: "<invalid>", ok: false, mismatches };
+  }
+  const refs = artifact.causationEventRefs;
 
-  // 1. resolve every causation ref + settlement ref — absent or
-  //    non-matching = EVENT_REF_BROKEN (settlement refs are now
-  //    checked too — they are signed claims, not pass-throughs, M-3a;
-  //    a ref in both lists reports once, F-14)
+  // 1. resolve every causation + settlement ref — absent or
+  //    non-matching = EVENT_REF_BROKEN (settlement refs are signed
+  //    claims, M-3a; a ref in both lists reports once, F-14)
   const resolved = new Map<string, EconomicEventLike>();
   const reportedBroken = new Set<string>();
   const resolveInto = async (ref: SpecEventRef, what: string) => {
@@ -158,9 +153,8 @@ export async function reconcileCommitment(
     await resolveInto(ref, "settlement event");
   }
 
-  // 2. the accepting verdict is the TRAILING causation ref — the slot
-  //    buildCandidate appends it to (F-1/F-16: mid-list verdicts are
-  //    not consulted; a pass+potential elsewhere cannot stand in).
+  // 2. accepting verdict = TRAILING causation ref only (F-1/F-16 —
+  //    a pass+potential elsewhere cannot stand in).
   const verdictRef = refs.at(-1);
   const verdictEv = verdictRef && resolved.get(keyOf(verdictRef));
   const verdictProjection = verdictEv
@@ -181,11 +175,8 @@ export async function reconcileCommitment(
   }
 
   // 3. rebuild the candidate: hop refs mirror buildCandidate's rule —
-  //    the verdict drops ONLY from a trailing position (it arrives
-  //    appended there); a verdict riding mid-list stays put so the
-  //    reconstructed order equals the stored order (237-10 M-3b —
-  //    filtering it out everywhere re-appended it LAST and produced
-  //    false STATE_MISMATCH on honest artifacts).
+  //    the verdict drops ONLY from a trailing position (N-14: it can
+  //    no longer ride mid-list — buildCandidate strips it there).
   const hopRefs = refs.filter(
     (r, i) => !(i === refs.length - 1 && eq(r, verdictRef)),
   );
@@ -289,7 +280,21 @@ export async function reconcileCommitments(
 ): Promise<ReconcileReport[]> {
   const reports: ReconcileReport[] = [];
   for (const s of commitments.list(Number.MAX_SAFE_INTEGER)) {
-    reports.push(await reconcileCommitment(s.artifact, deps));
+    // N-6: one poison row reports, never aborts the batch.
+    try {
+      reports.push(await reconcileCommitment(s.artifact, deps));
+    } catch (e) {
+      reports.push({
+        commitmentId: s.artifact?.commitmentId?.value ?? "<unknown>",
+        ok: false,
+        mismatches: [
+          {
+            type: RECONCILE_MISMATCH.ARTIFACT_INTEGRITY,
+            message: `reconcile threw: ${e instanceof Error ? e.message : String(e)}`,
+          },
+        ],
+      });
+    }
   }
   return reports;
 }

@@ -22,6 +22,7 @@ import {
   fsyncSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { withFileLock } from "../../json-file-lock";
 import type { CommitmentStorePort } from "./create";
 import type { StateTransitionCommitment } from "./artifact";
 
@@ -73,6 +74,23 @@ function readJsonFile(path: string): CommitmentJsonFile {
   ) {
     throw new Error(`commitment store ${path}: file present but malformed`);
   }
+  // N-15: row-level validation — a null/array/garbage row fails closed
+  // like the file check (a silent `undefined` would let put overwrite
+  // it or a list() consumer crash on .artifact access).
+  for (const [k, v] of Object.entries(raw.commitments)) {
+    if (
+      v === null ||
+      typeof v !== "object" ||
+      Array.isArray(v) ||
+      v.artifact === null ||
+      typeof v.artifact !== "object" ||
+      typeof v.storedAt !== "string"
+    ) {
+      throw new Error(
+        `commitment store ${path}: malformed row "${k}"`,
+      );
+    }
+  }
   return { commitments: raw.commitments };
 }
 
@@ -81,7 +99,7 @@ function writeJsonFile(path: string, data: CommitmentJsonFile): void {
   // 237-10 C-1 + F-13: per-process tmp + fsync + rename + dir fsync —
   // a crash mid-write tears the staging file, never the live one;
   // a power loss can't revert the rename on fsync-capable fs.
-  const tmp = `${path}.${process.pid}.tmp`;
+  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
   const fd = openSync(tmp, "w");
   try {
     writeFileSync(fd, JSON.stringify(data, null, 2));
@@ -108,16 +126,23 @@ export function createJsonCommitmentStore(
   return {
     name: "json",
     put(stored) {
-      const data = readJsonFile(path);
-      const id = stored.artifact.commitmentId.value;
-      const existing = data.commitments[id];
-      if (existing) return { created: false, stored: existing }; // idempotent
-      data.commitments[id] = stored;
-      writeJsonFile(path, data);
-      return { created: true, stored };
+      // N-8: the read→mutate→write must hold the lock — a second
+      // process (retry script, co-tenant container) races otherwise.
+      return withFileLock(path, () => {
+        const data = readJsonFile(path);
+        const id = stored.artifact.commitmentId.value;
+        const existing = data.commitments[id];
+        if (existing) return { created: false, stored: existing }; // idempotent
+        data.commitments[id] = stored;
+        writeJsonFile(path, data);
+        return { created: true, stored };
+      });
     },
     get(commitmentId) {
-      return readJsonFile(path).commitments[commitmentId];
+      const m = readJsonFile(path).commitments;
+      // N-15: plain-Record lookup returns prototype members for keys
+      // like "constructor" — gate on own-property.
+      return Object.hasOwn(m, commitmentId) ? m[commitmentId] : undefined;
     },
     list(limit = DEFAULT_LIST_LIMIT) {
       return sortNewestFirst(Object.values(readJsonFile(path).commitments))

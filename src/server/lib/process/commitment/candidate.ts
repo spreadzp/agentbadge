@@ -1,16 +1,11 @@
 /**
  * SLICE-237-1: TransitionCandidate — the adapter's PROPOSAL of a state
- * transition, built from a verify ProcessEventProjection (D-235-28:
- * Domain Events → Adapter (candidate) → Central Verification Service).
- *
+ * transition, built from a verify ProcessEventProjection (D-235-28).
  * A candidate is not a fact: until 237-2 verification ACCEPTs it, it is
- * only an interpretation lifted from `interpretation.domainData.
- * commitmentPotential` (236-5 emits it when outcome=pass ∧ policyRef).
- * REJECTED candidates never become commitments — they live in logs with
- * structured reasons (Landmine: log rejections, don't swallow them).
- * Zod-first contract-MIRROR schemas — the server does NOT link
- * @agentbadge/process-contracts (D-235-12); bounds/regexes mirror
- * packages/process-contracts/src/v1 in lockstep.
+ * an interpretation lifted from `interpretation.domainData.
+ * commitmentPotential` (236-5: outcome=pass ∧ policyRef). REJECTED
+ * candidates never become commitments — logged, not swallowed.
+ * Zod-first contract-MIRROR schemas (D-235-12).
  */
 import { z } from "zod";
 import type { ProcessEventProjection } from "../projections/types";
@@ -259,20 +254,24 @@ export function buildCandidate(
     });
   }
 
-  // causation = the hop's causal events + the accepting verdict itself;
-  // dedup keeps first occurrence (verdict may ride hop refs). 237-10
-  // M-8: JSON-pair key — `${spec}#${id}` collides on # in either field.
+  // causation = hop events + the accepting verdict itself. 237-10 M-8:
+  // JSON-pair key. N-14: the verdict ref is REMOVED from hops before
+  // append — dedup-keeps-first would strand it mid-list (F-1 rejects).
   const verdictRef: SpecEventRef = {
     spec: projection.sourceEvent.spec,
     id: projection.sourceEvent.id,
   };
+  const verdictKey = JSON.stringify([verdictRef.spec, verdictRef.id]);
   const seen = new Set<string>();
-  const causationEventRefs = [...ctx.data.hopEventRefs, verdictRef].filter(
-    (r) => {
-      const k = JSON.stringify([r.spec, r.id]);
-      return seen.has(k) ? false : (seen.add(k), true);
-    },
-  );
+  const causationEventRefs = [
+    ...ctx.data.hopEventRefs.filter(
+      (r) => JSON.stringify([r.spec, r.id]) !== verdictKey,
+    ),
+    verdictRef,
+  ].filter((r) => {
+    const k = JSON.stringify([r.spec, r.id]);
+    return seen.has(k) ? false : (seen.add(k), true);
+  });
 
   const built = TransitionCandidateSchema.safeParse({
     subjectAssetRef: subject,

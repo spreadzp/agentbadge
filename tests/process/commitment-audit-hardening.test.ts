@@ -411,13 +411,18 @@ describe("237-10 audit hardening", () => {
   it("F-1: subject B can't ride subject A's pass verdict — verdict subject must equal candidate.subjectAssetRef", async () => {
     const accepted = await dogfoodAccepted();
     // The dogfood causation chain ends in a verdict that passed for the
-    // fish shipment. Re-point the candidate at a different subject —
-    // the SAME verdict must not carry it (pre-fix: ACCEPTED).
+    // fish shipment. Re-point the candidate's PRIMARY reference at a
+    // different shipment — the SAME verdict must not carry it
+    // (pre-fix: ACCEPTED; N-16: mutate externalReferences[0].value,
+    // not a stray top-level key).
+    const refs = accepted.candidate.subjectAssetRef.externalReferences.map(
+      (r, i) => (i === 0 ? { ...r, value: "shp-SQUATTER-999" } : r),
+    );
     const ridden = {
       ...accepted.candidate,
       subjectAssetRef: {
         ...accepted.candidate.subjectAssetRef,
-        value: "shp-SQUATTER-999",
+        externalReferences: refs,
       },
     };
     const r = await verifyCandidate(ridden, {
@@ -453,9 +458,25 @@ describe("237-10 audit hardening", () => {
       // (resumePending) must see the anchored row and not re-send.
       const okStore = createJsonAnchorStore(join(dir, "ok.json"));
       let sends = 0;
+      // N-7: the attempt integrity-gates the artifact — a real signed
+      // verdict is required for the send path to run at all.
+      const { createVerdictSigner } = await import(
+        "../../src/server/lib/eaas/verdict"
+      );
+      const { issueVerdict } = await import("../../src/server/lib/eaas/index");
+      const { createJsonVerdictStore } = await import(
+        "../../src/server/lib/eaas/store"
+      );
+      const vsigner = createVerdictSigner(TEST_KEY, CHAIN);
       const storedVerdict = {
-        artifact: { verdictId: `0x${"77".repeat(32)}` as Hex },
-      } as unknown as import("../../src/server/lib/eaas/store").StoredVerdict;
+        artifact: (
+          await issueVerdict(
+            { policy: "deliverable-present", deliverable: { data: { x: 1 } } },
+            { signer: vsigner, store: createJsonVerdictStore(join(dir, "v.json")) },
+          )
+        ).artifact,
+        consumerWallet: "0x1111111111111111111111111111111111111111",
+      };
       const s = sched();
       const anchorer = createAnchorer({
         store: okStore,

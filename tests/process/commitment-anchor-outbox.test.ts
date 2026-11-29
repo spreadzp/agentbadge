@@ -300,7 +300,7 @@ describe("anchor outbox (SLICE-237-5)", () => {
     const dead = anchors.get(artifact.commitmentId.value)!;
     expect(dead.status).toBe("failed_final");
     expect(dead.attempts).toBe(3);
-    expect(dead.lastError).toBe("rpc down");
+    expect(dead.lastError).toBe("send: rpc down");
     // failed_final is terminal — resume skips it (Q3 manual-only)
     anchorer.resumePending();
     expect(s.q).toHaveLength(0);

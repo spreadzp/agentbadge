@@ -64,16 +64,66 @@ export function createAttemptEngine(
   };
 
   /** F-10/F-11: consumer notification — fired (never awaited) for the
-   *  send-confirm AND the heal path so the projection always learns. */
+   *  send-confirm AND the heal path so the projection always learns.
+   *  N-10: the call itself is deferred into the promise chain — a
+   *  synchronous throw can't escape back into doAttempt. */
   const notify = (commitmentId: string) => {
     const updated = deps.store.get(commitmentId);
     if (!updated) return;
-    Promise.resolve(deps.onAnchored?.(updated)).catch((e) =>
-      logger.warn("commitment anchor consumer failed", {
-        commitmentId,
-        err: e instanceof Error ? e.message : String(e),
-      }),
-    );
+    Promise.resolve()
+      .then(() => deps.onAnchored?.(updated))
+      .catch((e) =>
+        logger.warn("commitment anchor consumer failed", {
+          commitmentId,
+          err: e instanceof Error ? e.message : String(e),
+        }),
+      );
+  };
+
+  /** Shared failure accounting (send OR lookup error — N-4): attempts++
+   *  → patch → reschedule, or failed_final + notify (N-11). A patch
+   *  failure stops the chain loudly (F-7). */
+  const failAttempt = (
+    commitmentId: string,
+    artifact: StateTransitionCommitment,
+    rec: CommitmentAnchorRecord,
+    err: unknown,
+    what: "send" | "lookup",
+  ) => {
+    const fresh = deps.store.get(commitmentId) ?? rec; // post-await re-read
+    const attempts = fresh.attempts + 1;
+    const msg = err instanceof Error ? err.message : String(err);
+    logger.warn(`commitment anchor ${what} failed`, {
+      commitmentId,
+      attempts,
+      err: msg,
+    });
+    try {
+      deps.store.patch(commitmentId, {
+        attempts,
+        lastError: `${what}: ${msg}`,
+        // D-237-Q3: terminal after N attempts — never endless pending.
+        status: attempts >= retries ? "failed_final" : "pending",
+      });
+    } catch (pe) {
+      logger.error(
+        "commitment anchor failure write failed — chain stopped",
+        {
+          commitmentId,
+          err: pe instanceof Error ? pe.message : String(pe),
+        },
+      );
+      return;
+    }
+    if (attempts < retries) {
+      // F-9: free the in-flight slot BEFORE arming the next timer so a
+      // synchronous/microtask scheduler can't swallow the retry.
+      inflight.delete(commitmentId);
+      armTimer(commitmentId, artifact, backoffMs * 2 ** (attempts - 1));
+    } else {
+      chainGen.delete(commitmentId); // N-16: terminal — prune the map
+      notify(commitmentId); // N-11: failed_final reaches the projection
+    }
   };
 
   const doAttempt = async (
@@ -94,30 +144,52 @@ export function createAttemptEngine(
       return;
     }
 
-    // F-4: a retry consults the chain first — a confirmed anchor whose
-    // record write failed heals instead of duplicating the memo.
-    if (rec.attempts > 0 && deps.findAnchor) {
+    // F-4 (N-1 fix): EVERY attempt consults the chain first — the gap
+    // cases (post-confirm write failure, crash mid-flight, retry()
+    // resetting attempts to 0) all leave a confirmed-but-unrecorded
+    // anchor with attempts == 0. One extra log query per attempt is
+    // cheap insurance against a duplicate memo.
+    // N-2: heal ONLY on senderMatch === true — a squatter can emit the
+    // same memoId+memoData; healing to their tx would lock it in via
+    // the F-5 immutability guard. Squatter-only hit → send anyway
+    // (our memo is the one verify will match).
+    if (deps.findAnchor) {
+      let hit: {
+        txHash: Hex;
+        blockNumber: bigint;
+        memoData: Hex;
+        senderMatch?: boolean;
+      } | null;
       try {
-        const hit = await deps.findAnchor(rec.memoId);
-        if (
-          hit &&
-          hit.memoData.toLowerCase() === rec.artifactHash.toLowerCase()
-        ) {
-          deps.store.patch(commitmentId, {
-            status: "anchored",
-            txHash: hit.txHash,
-            blockNumber: hit.blockNumber.toString(),
-            lastError: undefined,
-          });
-          logger.info("commitment anchor healed from chain", {
-            commitmentId,
-            txHash: hit.txHash,
-          });
-          notify(commitmentId);
-          return;
-        }
-      } catch {
-        /* lookup down → fall through to the send path */
+        hit = await deps.findAnchor(rec.memoId);
+      } catch (e) {
+        // N-4: a down RPC must not fall through into a blind send —
+        // count it as an attempt and reschedule (fail-closed).
+        failAttempt(commitmentId, artifact, rec, e, "lookup");
+        return;
+      }
+      if (
+        hit &&
+        hit.senderMatch === true &&
+        hit.memoData.toLowerCase() === rec.artifactHash.toLowerCase()
+      ) {
+        deps.store.patch(commitmentId, {
+          status: "anchored",
+          txHash: hit.txHash,
+          blockNumber: hit.blockNumber.toString(),
+          lastError: undefined,
+        });
+        logger.info("commitment anchor healed from chain", {
+          commitmentId,
+          txHash: hit.txHash,
+        });
+        notify(commitmentId);
+        return;
+      }
+      if (hit && hit.senderMatch !== true) {
+        logger.warn("commitment anchor lookup: only squatter logs — sending", {
+          commitmentId,
+        });
       }
     }
 
@@ -142,6 +214,7 @@ export function createAttemptEngine(
         status: "failed_final",
         lastError: `artifact integrity: ${integrity.join("; ")}`,
       });
+      notify(commitmentId); // N-11: failed_final reaches the projection
       return;
     }
 
@@ -158,37 +231,7 @@ export function createAttemptEngine(
         deps.target,
       );
     } catch (e) {
-      const fresh = deps.store.get(commitmentId) ?? rec; // post-await re-read
-      const attempts = fresh.attempts + 1;
-      const msg = e instanceof Error ? e.message : String(e);
-      logger.warn("commitment anchor attempt failed", {
-        commitmentId,
-        attempts,
-        err: msg,
-      });
-      try {
-        deps.store.patch(commitmentId, {
-          attempts,
-          lastError: msg,
-          // D-237-Q3: terminal after N attempts — never endless pending.
-          status: attempts >= retries ? "failed_final" : "pending",
-        });
-      } catch (pe) {
-        logger.error(
-          "commitment anchor failure write failed — chain stopped",
-          {
-            commitmentId,
-            err: pe instanceof Error ? pe.message : String(pe),
-          },
-        );
-        return; // F-7: loud stop — never reschedule on a broken store
-      }
-      if (attempts < retries) {
-        // F-9: free the in-flight slot BEFORE arming the next timer so
-        // a synchronous/microtask scheduler can't swallow the retry.
-        inflight.delete(commitmentId);
-        armTimer(commitmentId, artifact, backoffMs * 2 ** (attempts - 1));
-      }
+      failAttempt(commitmentId, artifact, rec, e, "send");
       return;
     }
 
@@ -221,6 +264,7 @@ export function createAttemptEngine(
       commitmentId,
       txHash: sendRes.txHash,
     });
+    chainGen.delete(commitmentId); // N-16: terminal — prune the map
 
     // 3. consumer notification — fired, never awaited (F-11: a hung
     //    consumer can't stall this flight or a later retry()).

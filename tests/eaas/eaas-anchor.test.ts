@@ -191,7 +191,7 @@ describe("anchor retry queue", () => {
     const rec = anchorStore.get(verdictId)!;
     expect(rec.status).toBe("failed");
     expect(rec.attempts).toBe(3);
-    expect(rec.lastError).toBe("rpc down");
+    expect(rec.lastError).toBe("send: rpc down");
   });
 
   it("resumePending re-attempts unfinished rows", async () => {
