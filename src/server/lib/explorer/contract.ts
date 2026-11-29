@@ -280,6 +280,9 @@ export const ExplorerProcessDetailSchema = ExplorerProcessSchema.extend({
   timeline: z.array(ExplorerTimelineEntrySchema).max(4096),
   steps: z.array(ExplorerStepSchema).max(256),
   economics: ExplorerEconomicsSchema.optional(),
+  /** Process-level evidence cards — refs not bindable to a single
+   *  step land here (step-bound evidence lives on steps). */
+  evidence: z.array(ExplorerEvidenceRefSchema).max(128).optional(),
   /** Process-level union of step advisory flags — verbatim set. */
   advisoryFlags: z.array(z.string().min(1).max(64)).max(32).optional(),
   limits: z.array(z.string().min(1).max(256)).min(1),

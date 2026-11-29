@@ -20,6 +20,7 @@ import { createAdminRoutes } from "./ops/admin";
 import { createFinopsRoutes } from "./finops/finops";
 import { createProcessDemoRoutes } from "./process-demo";
 import { createProcessDemoPublicRoutes } from "./process-demo/public";
+import { createExplorerApiRoutes } from "./explorer/explorer-api";
 import { registerSettlementRoutes } from "./settlement/register";
 import { createUpgradeRoutes } from "./upgrade";
 import { auditRoutes } from "./observability/audit";
@@ -125,6 +126,7 @@ export function registerCoreRoutes(app: Hono): void {
   app.route("/", createFinopsRoutes()); // EPIC-226 SLICE-226-3: /admin/finance/*
   app.route("/", createProcessDemoRoutes()); // EPIC-260-1: /admin/process-demo/*
   app.route("/", createProcessDemoPublicRoutes()); // EPIC-260-6: /api/demo/* (public, GET-only)
+  app.route("/", createExplorerApiRoutes()); // EPIC-267-3: /api/explorer/* (public, GET-only)
   registerSettlementRoutes(app); // EPIC-227: settlement domain (227-3/4)
   app.route("/", createUpgradeRoutes());
   app.route("/", auditRoutes);

@@ -1171,6 +1171,196 @@ paths:
           description: Unchanged (If-None-Match)
         "429":
           description: Rate limited
+  /api/explorer/worlds:
+    get:
+      operationId: getApiExplorerWorlds
+      tags:
+        - Explorer
+      summary: World-view cards — LIVE/RECORDED viewing-mode configs
+      responses:
+        "200":
+          description: "{worlds, snapshot}"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                required:
+                  - ok
+                additionalProperties: {}
+        "304":
+          description: Unchanged (If-None-Match)
+        "429":
+          description: Rate limited
+  /api/explorer/worlds/{id}:
+    get:
+      operationId: getApiExplorerWorldsById
+      tags:
+        - Explorer
+      summary: World detail + its map descriptors
+      responses:
+        "200":
+          description: "{world, maps, snapshot}"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                required:
+                  - ok
+                additionalProperties: {}
+        "304":
+          description: Unchanged (If-None-Match)
+        "400":
+          description: Malformed id
+        "404":
+          description: Unknown worldViewId
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+  /api/explorer/maps/{id}:
+    get:
+      operationId: getApiExplorerMapsById
+      tags:
+        - Explorer
+      summary: Map descriptor — ref + coordinate space + served sources
+      responses:
+        "200":
+          description: "{map, snapshot}"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                required:
+                  - ok
+                additionalProperties: {}
+        "304":
+          description: Unchanged (If-None-Match)
+        "400":
+          description: Malformed id
+        "404":
+          description: Unknown mapId
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+  /api/explorer/maps/{id}/processes:
+    get:
+      operationId: getApiExplorerMapsByIdProcesses
+      tags:
+        - Explorer
+      summary: Published process cards for a map — registry allowlist, live canonical
+        read per card (registry stores no state)
+      responses:
+        "200":
+          description: "{processes, nextCursor?, unavailableProcessIds?, state?, snapshot}"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                required:
+                  - ok
+                additionalProperties: {}
+        "304":
+          description: Unchanged (If-None-Match)
+        "400":
+          description: Malformed id / invalid limit|cursor
+        "404":
+          description: Unknown mapId
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+  /api/explorer/processes/{id}:
+    get:
+      operationId: getApiExplorerProcessesById
+      tags:
+        - Explorer
+      summary: Process detail — canonical timeline + steps + economics + trust
+        metadata (registry-gated, live read)
+      responses:
+        "200":
+          description: "{process, snapshot}"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                required:
+                  - ok
+                additionalProperties: {}
+        "304":
+          description: Unchanged (If-None-Match)
+        "400":
+          description: Malformed id
+        "404":
+          description: Not published / withdrawn / not replayable
+        "503":
+          description: Canonical source failed
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+  /api/explorer/processes/{id}/timeline:
+    get:
+      operationId: getApiExplorerProcessesByIdTimeline
+      tags:
+        - Explorer
+      summary: Canonical timeline slice — ordinal-paged, source verbatim
+      responses:
+        "200":
+          description: "{timeline, nextCursor?, state?, snapshot}"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                required:
+                  - ok
+                additionalProperties: {}
+        "304":
+          description: Unchanged (If-None-Match)
+        "400":
+          description: Malformed id / invalid limit|cursor
+        "404":
+          description: Not published / withdrawn
+        "503":
+          description: Canonical source failed
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
   /api/settlement/plans:
     post:
       operationId: postApiSettlementPlans
@@ -5580,6 +5770,53 @@ paths:
           in: path
           name: id
           required: true
+  /api/process/projections/{eventId}:
+    get:
+      operationId: getApiProcessProjectionsByEventId
+      tags:
+        - Process
+      summary: Process projection for one ledger event
+      description: Interprets one economic event into a ProcessEventProjection via the
+        adapter registry (lazy materialization — the first request computes +
+        caches; ?version= reads an older materialized adapter version). Every
+        status — SUPPORTED, PARTIAL, AMBIGUOUS, UNSUPPORTED — is a valid 200
+        answer carrying mapping.status + issues.
+      responses:
+        "200":
+          description: "{projection, adapterVersion, versions[], materializedAt}"
+        "400":
+          description: Malformed eventId
+        "404":
+          description: Unknown event (or version not materialized)
+        "429":
+          description: Rate limited
+        "503":
+          description: Ledger disabled or read failed
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: eventId
+          required: true
+  /api/process/projections:
+    get:
+      operationId: getApiProcessProjections
+      tags:
+        - Process
+      summary: Projections for a whole event stream
+      description: "?source&sourceId — every event of the stream interpreted into
+        ProcessEventProjections, seq order (lazily materialized). Dogfood:
+        supply_chain/<shipmentId> yields all hops; unmapped kinds carry valid
+        UNSUPPORTED rows with TYPE_UNKNOWN issues."
+      responses:
+        "200":
+          description: "{source, sourceId, events[]}"
+        "400":
+          description: Missing/invalid source or sourceId
+        "429":
+          description: Rate limited
+        "503":
+          description: Ledger disabled or read failed
   /what-is-agent-readiness:
     get:
       operationId: getWhatIsAgentReadiness

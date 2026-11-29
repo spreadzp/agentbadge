@@ -158,6 +158,7 @@ export type ExplorerEmptyState = z.infer<typeof ExplorerEmptyStateSchema>;
  *  source failed — an honest error, never a pretty empty scene. */
 export const EXPLORER_ERROR_CODES = [
   "INVALID_ID",
+  "INVALID_PARAM",
   "NOT_FOUND",
   "PROCESS_HIDDEN",
   "SOURCE_UNAVAILABLE",
