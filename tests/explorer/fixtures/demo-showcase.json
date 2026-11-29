@@ -1,0 +1,369 @@
+{
+  "meta": {
+    "scope": "showcase",
+    "computedAtMs": 1795990422298,
+    "pollAfterSeconds": 5
+  },
+  "showcase": {
+    "taskId": "10d70100-85f7-4ad2-a042-22cc65c36c18",
+    "canonical": true,
+    "view": {
+      "taskId": "10d70100-85f7-4ad2-a042-22cc65c36c18",
+      "projectId": "agentbadge-demo-work",
+      "title": "Add smoke-run marker file to the demo repo",
+      "status": "SETTLED",
+      "goal": null,
+      "createdAtMs": 1795903364171,
+      "executions": [
+        {
+          "executionId": "12ac2459-62e0-4dc0-8fd5-ff856ad4ce46",
+          "role": "coder",
+          "agentId": "eip155:5042:0x8004A169FB4a3325136EB29fA0ceB6D2e539a432:494062",
+          "provider": "hermes",
+          "runtime": "hermes-cloud",
+          "githubIdentity": "david241212",
+          "wallet": "0xf53dd4d528aa5c7066167a9e5454f1cb4b20bbcf",
+          "state": "ACCEPTED",
+          "stateReason": "verdict ACCEPTED on snapshot #1",
+          "iteration": 5,
+          "startedAtMs": 1795904460245,
+          "submittedAtMs": 1795904578731,
+          "closedAtMs": 1795904698125
+        },
+        {
+          "executionId": "ea561592-2157-4b42-86de-58a6f563fa6c",
+          "role": "reviewer",
+          "agentId": "eip155:5042:0x8004A169FB4a3325136EB29fA0ceB6D2e539a432:494064",
+          "provider": "devin",
+          "runtime": "devin-cloud",
+          "githubIdentity": "buidl25",
+          "wallet": "0x017cea68b17a5f397ca952c81dce22d43917f8f7",
+          "state": "ACCEPTED",
+          "stateReason": "review assignment concluded by task verdict",
+          "iteration": 5,
+          "startedAtMs": 1795904513743,
+          "submittedAtMs": 1795904698209,
+          "closedAtMs": 1795904698338
+        }
+      ],
+      "verification": {
+        "state": "accepted",
+        "decision": "ACCEPTED",
+        "reasonCodes": [
+          "THREE_FACTOR_APPROVED"
+        ],
+        "factors": {
+          "reviewerVerdict": "APPROVED",
+          "ciVerdict": "PASSED",
+          "verifierOutcome": "APPROVE"
+        },
+        "snapshot": {
+          "iteration": 1,
+          "prNumber": 1,
+          "headSha": "740cafbd45a084de2847c034420bf992a2d81c24",
+          "baseSha": "c8eb17440b94dce133d3b9891f932576579fed91",
+          "submittedAtMs": 1795904578702
+        },
+        "decidedAtMs": 1795904698101,
+        "signature": "0x68aa3921254ad2d6a3059bd386e75ba47d9a0065ca222d2c0a955af4a267c6c142358a1cf99fcfdafa7232dd32b425e88017b65bf7c806d56826efb950ab1f141c",
+        "signer": "0x13B70d0922436Fd2fcBe806845EDCFf884885aEc"
+      },
+      "settlement": {
+        "state": "settled",
+        "obligations": [
+          {
+            "role": "coder",
+            "amount": "15.0",
+            "currency": "USDC",
+            "condition": "FINAL_ACCEPTANCE",
+            "status": "CONFIRMED",
+            "jobRef": "0x35c414c98330a78695c2b9336b5bc435100bdd2d241b6503abda8151b96a4ed1",
+            "correlationId": "pd-task:10d70100-85f7-4ad2-a042-22cc65c36c18",
+            "escrowState": "released",
+            "depositTxHash": "0x45d83298b9456a2c601b9dd7bdd4146762fcbb1354065a2472075ebb9fedfb46",
+            "releaseTxHash": "0xe0458ffb094718ef9271b5f56813f8b81fa6845eb085dbf48a16f5311c30387a",
+            "reclaimTxHash": null,
+            "settledAtMs": 1795960344248
+          },
+          {
+            "role": "reviewer",
+            "amount": "5.0",
+            "currency": "USDC",
+            "condition": "REVIEW_COMPLETED",
+            "status": "CONFIRMED",
+            "jobRef": "0x68a2727232131f8c2bef7c2ffc2ecb43424eadfaafd12e432e94867b0c7efa02",
+            "correlationId": "pd-task:10d70100-85f7-4ad2-a042-22cc65c36c18",
+            "escrowState": "released",
+            "depositTxHash": "0xe961d0dcc8b2007f8fc38de641e744d4fef0722acaa06d57af05b1fdb6a3d752",
+            "releaseTxHash": "0xc31ec39d168f67f9259cb5f80c24e7d3c338be2e7afc2547f560f427186478fc",
+            "reclaimTxHash": null,
+            "settledAtMs": 1795960344367
+          }
+        ]
+      },
+      "economics": {
+        "estimate": {
+          "version": 1,
+          "total": "20.0",
+          "currency": "USDC",
+          "roleBudgets": {
+            "coder": "15.0",
+            "reviewer": "5.0"
+          },
+          "includedReworkIterations": 1
+        },
+        "escrowed": "0",
+        "settled": "20",
+        "refunded": "0",
+        "actualPaid": "20",
+        "delta": "0",
+        "deltaPct": "0.00%",
+        "tokens": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0,
+          "reasoning": 0,
+          "used": 0,
+          "estimated": null
+        },
+        "budgetSignal": "NO_ESTIMATE",
+        "overrunReasons": []
+      },
+      "timeline": [
+        {
+          "at": 1795903575320,
+          "kind": "assigned",
+          "source": "operator",
+          "role": "coder",
+          "detail": {
+            "state": "ACTIVE"
+          }
+        },
+        {
+          "at": 1795903576709,
+          "kind": "assigned",
+          "source": "operator",
+          "role": "reviewer",
+          "detail": {
+            "state": "ACTIVE"
+          }
+        },
+        {
+          "at": 1795904460218,
+          "kind": "launched",
+          "source": "agent",
+          "role": "coder",
+          "iteration": 1,
+          "detail": {
+            "state": "starting"
+          }
+        },
+        {
+          "at": 1795904472000,
+          "kind": "evidence",
+          "source": "github",
+          "role": "coder",
+          "detail": {
+            "eventKind": "COMMIT_CREATED",
+            "commitSha": "5d7adf07a202a1dc70e2152bb0966a270083ac4c",
+            "actorLogin": "david241212",
+            "url": "https://github.com/david241212/agentbadge-demo-work/commit/5d7adf07a202a1dc70e2152bb0966a270083ac4c"
+          }
+        },
+        {
+          "at": 1795904481000,
+          "kind": "evidence",
+          "source": "github",
+          "role": "coder",
+          "detail": {
+            "eventKind": "PULL_REQUEST_OPENED",
+            "prNumber": 1,
+            "commitSha": "5d7adf07a202a1dc70e2152bb0966a270083ac4c",
+            "actorLogin": "david241212",
+            "url": "https://github.com/david241212/agentbadge-demo-work/pull/1"
+          }
+        },
+        {
+          "at": 1795904513724,
+          "kind": "launched",
+          "source": "agent",
+          "role": "reviewer",
+          "iteration": 1,
+          "detail": {
+            "state": "starting"
+          }
+        },
+        {
+          "at": 1795904571000,
+          "kind": "evidence",
+          "source": "github",
+          "role": "coder",
+          "detail": {
+            "eventKind": "COMMIT_CREATED",
+            "commitSha": "740cafbd45a084de2847c034420bf992a2d81c24",
+            "actorLogin": "spreadzp",
+            "url": "https://github.com/david241212/agentbadge-demo-work/commit/740cafbd45a084de2847c034420bf992a2d81c24"
+          }
+        },
+        {
+          "at": 1795904574000,
+          "kind": "evidence",
+          "source": "github",
+          "role": "coder",
+          "detail": {
+            "eventKind": "PULL_REQUEST_OPENED",
+            "prNumber": 1,
+            "commitSha": "740cafbd45a084de2847c034420bf992a2d81c24",
+            "actorLogin": "david241212",
+            "url": "https://github.com/david241212/agentbadge-demo-work/pull/1"
+          }
+        },
+        {
+          "at": 1795904578702,
+          "kind": "submitted",
+          "source": "operator",
+          "role": "coder",
+          "iteration": 1,
+          "detail": {
+            "prNumber": 1,
+            "headSha": "740cafbd45a084de2847c034420bf992a2d81c24",
+            "baseSha": "c8eb17440b94dce133d3b9891f932576579fed91"
+          }
+        },
+        {
+          "at": 1795904581000,
+          "kind": "evidence",
+          "source": "github",
+          "role": "coder",
+          "detail": {
+            "eventKind": "CI_STARTED",
+            "prNumber": 1,
+            "commitSha": "740cafbd45a084de2847c034420bf992a2d81c24",
+            "actorLogin": "david241212",
+            "url": "https://github.com/david241212/agentbadge-demo-work/actions/runs/46196376008/job/141138375309"
+          }
+        },
+        {
+          "at": 1795904583000,
+          "kind": "evidence",
+          "source": "github",
+          "role": "coder",
+          "detail": {
+            "eventKind": "CI_COMPLETED",
+            "prNumber": 1,
+            "commitSha": "740cafbd45a084de2847c034420bf992a2d81c24",
+            "actorLogin": "david241212",
+            "url": "https://github.com/david241212/agentbadge-demo-work/actions/runs/46196376008/job/141138375309",
+            "conclusion": "success"
+          }
+        },
+        {
+          "at": 1795904674000,
+          "kind": "evidence",
+          "source": "github",
+          "role": "coder",
+          "detail": {
+            "eventKind": "REVIEW_SUBMITTED",
+            "prNumber": 1,
+            "commitSha": "740cafbd45a084de2847c034420bf992a2d81c24",
+            "actorLogin": "buidl25",
+            "url": "https://github.com/david241212/agentbadge-demo-work/pull/1#pullrequestreview-6100338777",
+            "conclusion": "approved"
+          }
+        },
+        {
+          "at": 1795904698101,
+          "kind": "verdict",
+          "source": "system",
+          "iteration": 1,
+          "detail": {
+            "decision": "ACCEPTED",
+            "reasonCodes": [
+              "THREE_FACTOR_APPROVED"
+            ]
+          }
+        },
+        {
+          "at": 1795904698125,
+          "kind": "state",
+          "source": "system",
+          "role": "coder",
+          "detail": {
+            "state": "ACCEPTED",
+            "stateReason": "verdict ACCEPTED on snapshot #1"
+          }
+        },
+        {
+          "at": 1795904698338,
+          "kind": "state",
+          "source": "system",
+          "role": "reviewer",
+          "detail": {
+            "state": "ACCEPTED",
+            "stateReason": "review assignment concluded by task verdict"
+          }
+        },
+        {
+          "at": 1795960340104,
+          "kind": "funded",
+          "source": "chain",
+          "role": "coder",
+          "detail": {
+            "txHash": "0x4749560aadce287533963834bc1e561104ccbd29bbd4393e2707d3bc2f1374f5",
+            "amount": "15.0"
+          }
+        },
+        {
+          "at": 1795960340104,
+          "kind": "funded",
+          "source": "chain",
+          "role": "coder",
+          "detail": {
+            "txHash": "0x45d83298b9456a2c601b9dd7bdd4146762fcbb1354065a2472075ebb9fedfb46",
+            "amount": "15.0"
+          }
+        },
+        {
+          "at": 1795960340104,
+          "kind": "funded",
+          "source": "chain",
+          "role": "reviewer",
+          "detail": {
+            "txHash": "0xbc201bbc7d6094687513ec2e96a5f9f77f4212e024988361445561eec4ac26d3",
+            "amount": "5.0"
+          }
+        },
+        {
+          "at": 1795960340104,
+          "kind": "funded",
+          "source": "chain",
+          "role": "reviewer",
+          "detail": {
+            "txHash": "0xe961d0dcc8b2007f8fc38de641e744d4fef0722acaa06d57af05b1fdb6a3d752",
+            "amount": "5.0"
+          }
+        },
+        {
+          "at": 1795960344181,
+          "kind": "released",
+          "source": "chain",
+          "role": "coder",
+          "detail": {
+            "txHash": "0xe0458ffb094718ef9271b5f56813f8b81fa6845eb085dbf48a16f5311c30387a",
+            "amount": "15.0"
+          }
+        },
+        {
+          "at": 1795960344304,
+          "kind": "released",
+          "source": "chain",
+          "role": "reviewer",
+          "detail": {
+            "txHash": "0xc31ec39d168f67f9259cb5f80c24e7d3c338be2e7afc2547f560f427186478fc",
+            "amount": "5.0"
+          }
+        }
+      ]
+    }
+  }
+}
