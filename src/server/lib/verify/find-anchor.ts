@@ -8,7 +8,7 @@
  * it verifies.
  */
 
-import type { Hex } from "viem";
+import { decodeAbiParameters, toEventSelector, type Hex } from "viem";
 import { MEMO_ABI } from "@agentbadge/circle-payments";
 import type { AnchorStatus } from "../eaas/anchor";
 
@@ -32,11 +32,10 @@ export type FindAnchorFn = (
 /**
  * FindAnchorFn factory — wiring passes the viem publicClient.
  *
- * 237-10 N-3: an unbounded getLogs in viem 2.x omits fromBlock/toBlock,
- * which nodes interpret as `latest..latest` — a lookup that only ever
- * sees the head block. The factory pages bounded windows from
- * `fromBlock` to head (getBlockNumber) instead; Hedera's relay caps
- * range size, so genesis→latest in one call isn't viable either.
+ * 237-10 N-3/N-18/N-19: an unbounded getLogs omits the range (nodes
+ * read `latest` only); Hashio caps ranges at 1,000 blocks. Order of
+ * lookup: mirror-node topic query (no paging) → bounded RPC paging
+ * `fromBlock`→head with adaptive window halving on range-cap errors.
  */
 export function createFindAnchor(deps: {
   read: {
@@ -53,10 +52,26 @@ export function createFindAnchor(deps: {
     getBlock: (a: {
       blockNumber: bigint;
     }) => Promise<{ timestamp: bigint }>;
-    /** Head block for paging — without it the lookup falls back to a
-     *  single unbounded call (latest-only on most nodes). */
-    getBlockNumber?: () => Promise<bigint>;
+    /** Head block for paging — REQUIRED (N-19): an unbounded getLogs
+     *  hits `latest` only, and a swallowed head error turns the lookup
+     *  fail-open. */
+    getBlockNumber: () => Promise<bigint>;
   };
+  /** N-18 mirror-node seam: Hedera `/contracts/{c}/results/logs` serves
+   *  logs by topic without block paging — the lookup's primary path
+   *  when wired (memoId is Memo topic3). */
+  mirrorLogs?: (a: {
+    contract: `0x${string}`;
+    memoId: Hex;
+  }) => Promise<
+    readonly {
+      transactionHash: Hex;
+      blockNumber: bigint;
+      sender?: string;
+      /** Raw non-indexed event data — decoded for memoData. */
+      data: Hex;
+    }[]
+  >;
   memo: `0x${string}`;
   /** 237-10 M-7: the Memo contract has no owner-gate — anyone may emit
    *  Memo(sender, …, memoId, memo) for an existing memoId. When set,
@@ -73,22 +88,33 @@ export function createFindAnchor(deps: {
   lookbackBlocks?: bigint;
   /** Last block to scan — default: current head via getBlockNumber. */
   toBlock?: bigint;
-  /** Paging window in blocks — default 50_000 (keeps each call under
-   *  typical relay caps). */
+  /** Paging window in blocks — default 1_000 (Hashio's relay cap,
+   *  N-18); pages halve further on a range-cap error. */
   window?: bigint;
 }): FindAnchorFn {
-  const window = deps.window ?? 50_000n;
+  const window0 = deps.window ?? 1_000n;
   const getAllLogs = async (memoId: Hex) => {
-    const head =
-      deps.toBlock ?? (await deps.read.getBlockNumber?.().catch(() => undefined));
     const base = {
       address: deps.memo,
       event: MEMO_ABI[2],
       args: { memoId },
     };
-    if (head === undefined) {
-      return deps.read.getLogs(base); // no head source → legacy single call
+    // N-18: mirror node by topic — no block paging at all. A miss
+    // (unwired or empty) falls through to bounded RPC paging.
+    if (deps.mirrorLogs) {
+      const hits = await deps.mirrorLogs({
+        contract: deps.memo,
+        memoId,
+      }).catch(() => []); // mirror down → bounded RPC scan, not fail
+      if (hits.length > 0) {
+        return hits.map((h) => ({
+          transactionHash: h.transactionHash,
+          blockNumber: h.blockNumber,
+          args: { sender: h.sender, memo: decodeMemoData(h.data) },
+        }));
+      }
     }
+    const head = deps.toBlock ?? (await deps.read.getBlockNumber());
     const start =
       deps.fromBlock ??
       (deps.lookbackBlocks !== undefined && deps.lookbackBlocks < head
@@ -99,25 +125,50 @@ export function createFindAnchor(deps: {
       blockNumber: bigint;
       args: unknown;
     }[] = [];
-    for (let from = start; from <= head; from += window) {
-      const to = from + window - 1n > head ? head : from + window - 1n;
-      all.push(
-        ...(await deps.read.getLogs({ ...base, fromBlock: from, toBlock: to })),
-      );
+    for (let from = start; from <= head; ) {
+      let w = window0;
+      for (;;) {
+        const to = from + w - 1n > head ? head : from + w - 1n;
+        try {
+          all.push(
+            ...(await deps.read.getLogs({
+              ...base,
+              fromBlock: from,
+              toBlock: to,
+            })),
+          );
+          from = to + 1n;
+          break;
+        } catch (e) {
+          // N-18: adaptive halving on relay range caps ("Exceeded
+          // maximum block range: N" / "block range" errors); other
+          // errors propagate so failAttempt can reschedule (N-4).
+          if (w > 1n && /block range|range.*limit|too many blocks/i.test(
+            String(e),
+          )) {
+            const cap = /range:?\s*(\d+)/i.exec(String(e))?.[1];
+            w = cap ? BigInt(cap) : w / 2n;
+            continue;
+          }
+          throw e;
+        }
+      }
     }
     return all;
   };
   return async (memoId) => {
     const logs = await getAllLogs(memoId);
     const expected = deps.expectedSender?.toLowerCase();
-    const matched = expected
-      ? logs.find(
+    const matching = expected
+      ? logs.filter(
           (l) =>
             (l.args as { sender?: string }).sender?.toLowerCase() ===
             expected,
         )
-      : undefined;
-    const log = matched ?? logs[0];
+      : [];
+    // N-26: the LATEST sender-matching log wins — a sender that first
+    // emitted a wrong memoData then re-anchored correctly must surface.
+    const log = matching.at(-1) ?? logs[0];
     if (!log) return null;
     const block = await deps.read
       .getBlock({ blockNumber: log.blockNumber })
@@ -130,9 +181,56 @@ export function createFindAnchor(deps: {
       // F-8: expectedSender set + no matching log → the hit is a
       // squatter's. Flag it so verify can't report a squat as ours.
       ...(expected !== undefined
-        ? { senderMatch: matched !== undefined }
+        ? { senderMatch: matching.length > 0 }
         : {}),
     };
+  };
+}
+
+/** Decode Memo's non-indexed args (callDataHash, memo, memoIndex) →
+ *  the `memo` bytes the record's artifactHash must equal. */
+function decodeMemoData(data: Hex): Hex {
+  const [, memo] = decodeAbiParameters(
+    [
+      { type: "bytes32" },
+      { type: "bytes" },
+      { type: "uint256" },
+    ],
+    data,
+  );
+  return memo;
+}
+
+/**
+ * N-18: Hedera mirror-node logs client — `GET /contracts/{c}/results/
+ * logs?topic0={Memo sig}&topic3={memoId}&order=desc`. Topic order:
+ * sender(1), target(2), memoId(3). Answers "did the anchor land" in
+ * one REST call — the heal path's relay-cap-immune lookup.
+ */
+export function createMirrorLogs(mirrorUrl: string) {
+  const topic0 = toEventSelector(MEMO_ABI[2] as never);
+  return async (a: {
+    contract: `0x${string}`;
+    memoId: Hex;
+  }) => {
+    const res = await fetch(
+      `${mirrorUrl}/api/v1/contracts/${a.contract}/results/logs?topic0=${topic0}&topic3=${a.memoId}&order=desc&limit=25`,
+    );
+    if (!res.ok) throw new Error(`mirror node ${res.status}`);
+    const body = (await res.json()) as {
+      logs?: {
+        transaction_hash: Hex;
+        block_number: number;
+        topics?: Hex[];
+        data: Hex;
+      }[];
+    };
+    return (body.logs ?? []).map((l) => ({
+      transactionHash: l.transaction_hash,
+      blockNumber: BigInt(l.block_number),
+      sender: l.topics?.[1] ? `0x${l.topics[1].slice(-40)}` : undefined,
+      data: l.data,
+    }));
   };
 }
 

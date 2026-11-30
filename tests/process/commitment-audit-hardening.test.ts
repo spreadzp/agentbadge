@@ -1,30 +1,12 @@
-/**
- * SLICE-237-10 audit hardening — regression block for the arc-audit
- * findings (237-9, REVIEW-FINDINGS-237). Each test names the finding it
- * pins: C-1 torn/corrupt store, C-2 post-confirm resend, H-1 dedup
- * underbinding, H-2 put→enqueue crash gap, H-3 accepting-verdict
- * check, H-4 artifact integrity, H-6 in-flight lock, M-1 honest dedup
- * result, M-2 resume budget.
- */
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { createAdapterRegistry } from "../../src/server/lib/process/adapters";
-import { createSupplyChainAdapter } from "../../src/server/lib/process/adapters/supply-chain";
-import type { EconomicEventLike } from "../../src/server/lib/process/adapters/types";
-import type { ProcessEventProjection } from "../../src/server/lib/process/projections/types";
-import { createActorResolver } from "../../src/server/lib/process/resolver/actor-resolver";
-import { buildCandidate } from "../../src/server/lib/process/commitment/candidate";
-import {
-  DIGEST_DOMAIN_SEPARATORS,
-  portableDigest,
-} from "../../src/server/lib/process/commitment/digests";
-import { verifyCandidate } from "../../src/server/lib/process/commitment/verification";
 import { createCommitment } from "../../src/server/lib/process/commitment/create";
 import { createCommitmentSigner } from "../../src/server/lib/process/commitment/commitment-signer";
+import { verifyCandidate } from "../../src/server/lib/process/commitment/verification";
 import {
   createJsonCommitmentStore,
   createMemoryCommitmentStore,
@@ -35,103 +17,13 @@ import {
 } from "../../src/server/lib/process/commitment/anchor-store";
 import { createCommitmentAnchorer } from "../../src/server/lib/process/commitment/anchor-outbox";
 import { artifactIntegrityIssues } from "../../src/server/lib/process/commitment/integrity";
+import {
+  CHAIN, MEMO, SELF, TEST_KEY, TX,
+  POLICY_DEF, POLICY_DEF_HASH,
+  dogfoodAccepted, eventById, registry, resolver, sched,
+} from "./hardening-fixtures";
 import type { StateTransitionCommitment } from "../../src/server/lib/process/commitment/artifact";
 import type { VerificationResult } from "../../src/server/lib/process/commitment/verification-types";
-
-const CHAIN = 1874;
-const ORG = `0x${"aa".repeat(20)}`;
-const AGENT = `0x${"bb".repeat(20)}`;
-const DEVICE = `0x${"cc".repeat(20)}`;
-const POLICY = "agentbadge:policy:delivery-accept/1";
-const SELF = "0x5555555555555555555555555555555555555555" as const;
-const MEMO = "0x7777777777777777777777777777777777777777" as const;
-const TX = "0xcafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe" as Hex;
-const TEST_KEY = `0x${"11".repeat(32)}`;
-const POLICY_DEF = {
-  policyId: "delivery-accept",
-  version: "1",
-  requiredEvidenceTypes: ["gps", "temperature", "signature"],
-  allowedTransitions: ["supply-chain.paid>supply-chain.verified"],
-};
-const POLICY_DEF_HASH = portableDigest(
-  DIGEST_DOMAIN_SEPARATORS.POLICY,
-  POLICY_DEF,
-).value;
-
-const events = JSON.parse(
-  readFileSync(`${import.meta.dirname}/fixtures/dogfood/events.json`, "utf8"),
-) as EconomicEventLike[];
-const eventById = new Map(
-  events.filter((e) => e.idempotencyKey).map((e) => [e.idempotencyKey!, e]),
-);
-eventById.set(
-  events.find((e) => e.kind === "verify" && e.seq === 6)!.idempotencyKey!,
-  {
-    ...events.find((e) => e.kind === "verify" && e.seq === 6)!,
-    payload: {
-      ...events.find((e) => e.kind === "verify" && e.seq === 6)!.payload,
-      policyRef: POLICY,
-    },
-  },
-);
-const resolver = createActorResolver({
-  actors: {
-    getById: async (w) =>
-      (new Map(
-        [ORG, AGENT, DEVICE].map((a) => [a, { type: "EXTERNAL_AGENT" }]),
-      )).get(w) ?? null,
-  },
-  erc8004: { get: async () => undefined, list: async () => [] },
-  defaultChainId: CHAIN,
-});
-const registry = createAdapterRegistry([
-  createSupplyChainAdapter({ resolver, chainId: CHAIN }),
-]);
-const refOf = (p: ProcessEventProjection) => ({
-  spec: p.sourceEvent.spec,
-  id: p.sourceEvent.id,
-});
-
-async function dogfoodAccepted(): Promise<VerificationResult> {
-  const handoff = events.find((e) => e.kind === "handoff" && e.seq === 4)!;
-  const verify = events.find((e) => e.kind === "verify" && e.seq === 6)!;
-  const built = buildCandidate(
-    await registry.project({
-      ...verify,
-      payload: { ...verify.payload, policyRef: POLICY },
-    }),
-    {
-      hopEventRefs: [refOf(await registry.project(handoff))],
-      evidenceRefs: handoff.payload?.evidence,
-    },
-  );
-  if (!built.ok) throw new Error("fixture candidate must build");
-  const r = await verifyCandidate(built.candidate, {
-    events: { get: async (ref) => eventById.get(ref.id) ?? null },
-    verdicts: { project: (ev) => registry.project(ev) },
-    resolver,
-    policies: {
-      get: async () => ({ definition: POLICY_DEF, policyHash: POLICY_DEF_HASH }),
-    },
-    chainId: CHAIN,
-  });
-  if (r.verdict !== "ACCEPTED") throw new Error("must verify");
-  return r;
-}
-
-function sched() {
-  const q: { fn: () => void; ms: number }[] = [];
-  return {
-    q,
-    schedule: (fn: () => void, ms: number) => void q.push({ fn, ms }),
-    async flush() {
-      while (q.length) {
-        q.shift()!.fn();
-        await new Promise<void>((r) => setImmediate(r));
-      }
-    },
-  };
-}
 
 describe("237-10 audit hardening", () => {
   it("C-1: corrupt commitments file THROWS (fail-closed) — never silently empties the store", async () => {
@@ -483,6 +375,7 @@ describe("237-10 audit hardening", () => {
         verdicts: { get: () => storedVerdict },
         memo: `0x${"44".repeat(20)}`,
         selfAddress: SELF,
+        expectedEvaluator: vsigner.address as `0x${string}`,
         send: async () => {
           sends++;
           return { txHash: TX, blockNumber: 5n };
@@ -501,4 +394,5 @@ describe("237-10 audit hardening", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
 });

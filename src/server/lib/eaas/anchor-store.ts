@@ -86,14 +86,21 @@ function loadJson(file: string): AnchorRecord[] {
   if (!Array.isArray(raw)) {
     throw new Error(`anchor store ${file}: file present but malformed`);
   }
-  // N-15: row-level validation — a null/garbage entry fails closed.
+  // N-15/N-25: row-level validation — a garbage row fails closed at
+  // read time (a row without memoId would throw TypeError on every
+  // /verify getByMemoId; a bad row stops the store — deliberate).
   for (const v of raw) {
+    const r = v as AnchorRecord;
     if (
-      v === null ||
-      typeof v !== "object" ||
-      Array.isArray(v) ||
-      typeof (v as AnchorRecord).verdictId !== "string" ||
-      typeof (v as AnchorRecord).status !== "string"
+      r === null ||
+      typeof r !== "object" ||
+      Array.isArray(r) ||
+      typeof r.verdictId !== "string" ||
+      !["pending", "anchored", "failed"].includes(r.status) ||
+      typeof r.attempts !== "number" ||
+      typeof r.memoId !== "string" ||
+      typeof r.artifactHash !== "string" ||
+      (r.status === "anchored" && (!r.txHash || !r.blockNumber))
     ) {
       throw new Error(`anchor store ${file}: malformed row`);
     }

@@ -87,6 +87,7 @@ describe("anchor enqueue → memo call", () => {
       verdicts,
       memo: MEMO_CONTRACT,
       selfAddress: SELF,
+      expectedEvaluator: signer.address as `0x${string}`,
       send: async (tx) => {
         sent.push(tx);
         return { txHash: TX, blockNumber: 100n };
@@ -135,6 +136,7 @@ describe("anchor enqueue → memo call", () => {
       verdicts,
       memo: MEMO_CONTRACT,
       selfAddress: SELF,
+      expectedEvaluator: signer.address as `0x${string}`,
       send: async (tx) => {
         sent.push(tx);
         return { txHash: TX, blockNumber: 1n };
@@ -166,6 +168,7 @@ describe("anchor retry queue", () => {
       verdicts,
       memo: MEMO_CONTRACT,
       selfAddress: SELF,
+      expectedEvaluator: signer.address as `0x${string}`,
       send,
       retries,
       backoffMs: 1,
@@ -213,6 +216,7 @@ describe("anchor retry queue", () => {
       verdicts,
       memo: MEMO_CONTRACT,
       selfAddress: SELF,
+      expectedEvaluator: signer.address as `0x${string}`,
       send: async () => {
         calls++;
         return { txHash: TX, blockNumber: 9n };

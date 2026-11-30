@@ -187,7 +187,8 @@ describe("buildCandidate — dogfood custody candidate (SLICE-237-1)", () => {
       actor: `0x${"ff".repeat(20)}`, // unregistered → ACTOR_UNRESOLVED
     });
     expect(verifyP.mapping.status).toBe("PARTIAL");
-    const r = buildCandidate(verifyP, { hopEventRefs: [refOf(verifyP)] });
+    const handoffP = await registry.project(handoffEvent);
+    const r = buildCandidate(verifyP, { hopEventRefs: [refOf(handoffP)] });
     // the builder lifts data; semantic rejection is 237-2's job
     expect(r.ok).toBe(true);
   });
@@ -200,15 +201,18 @@ describe("buildCandidate — dogfood custody candidate (SLICE-237-1)", () => {
     expect(r.rejection.code).toBe(CANDIDATE_REJECTION.CAUSATION_INVALID);
   });
 
-  it("verdict ref already in hopEventRefs → deduped in causation", async () => {
+  it("verdict ref riding hopEventRefs is stripped → re-appended trailing", async () => {
+    const handoffP = await registry.project(handoffEvent);
     const verifyP = await registry.project(verifyWithPolicy());
     const r = buildCandidate(verifyP, {
-      hopEventRefs: [refOf(verifyP)],
+      // N-14/N-22: the verdict ref can't strand mid-list — it is
+      // stripped from hops and re-appended in the trailing slot.
+      hopEventRefs: [refOf(verifyP), refOf(handoffP)],
     });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.candidate.causationEventRefs).toHaveLength(1);
-    expect(r.candidate.causationEventRefs[0]?.id).toBe(
+    expect(r.candidate.causationEventRefs).toHaveLength(2);
+    expect(r.candidate.causationEventRefs[1]?.id).toBe(
       "ev:supply_chain:dogfood-fish-114:6",
     );
   });

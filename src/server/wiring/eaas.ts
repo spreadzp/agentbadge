@@ -1,8 +1,7 @@
-// EPIC-154: EaaS wiring — verdict API (154-2 x402), external-job
-// evaluation (154-3, ARC_SETTLE_KEY settler + ARC_OPS_KEY
-// tag1=eaas-eval feedback), memo anchoring (154-4), billing tiers (154-5), async
-// delivery + feeds (154-6). Mounted after wireCirclePayments; gated
-// on ARC_EAAS_ENABLED — no payment rail = nothing mounts (fail closed).
+// EPIC-154: EaaS wiring — verdict API (154-2), external-job eval
+// (154-3), memo anchoring (154-4), billing (154-5), feeds (154-6).
+// Mounted after wireCirclePayments; gated on ARC_EAAS_ENABLED —
+// no payment rail = nothing mounts (fail closed).
 
 import type { Hono } from "hono";
 import { logger } from "@agentbadge/passport/logger";
@@ -15,7 +14,8 @@ import { getDatabase } from "../lib/database";
 import { pickAnchorStore, pickContractStore, pickEvalStore, pickRequestStore, pickSubscriptionStore } from "../lib/eaas/db-stores";
 import { POLICY_REGISTRY } from "../lib/eaas/policies";
 import { createContractRegistry } from "../lib/eaas/contracts";
-import { createAnchorer, createFindAnchor, createJsonAnchorStore, mkEoaSend } from "../lib/eaas/anchor";
+import { createAnchorer, createFindAnchor, createJsonAnchorStore, createMirrorLogs, mkEoaSend } from "../lib/eaas/anchor";
+import { wireAnchoring } from "../lib/eaas/anchor-wire";
 import { setupVerdictChain } from "../lib/eaas/chain-wire";
 import { createSignerDownNotifier } from "../lib/eaas/signer-alerts";
 import { createEaasRoutes } from "../routes/eaas/eaas-api";
@@ -80,15 +80,11 @@ export function wireEaas(
   let anchorStore: ReturnType<typeof createJsonAnchorStore> | undefined;
   if (cfg.memoAnchor && ops.wallet && ops.account) {
     anchorStore = pickAnchorStore(db);
-    anchorer = createAnchorer({
-      store: anchorStore,
-      verdicts: store,
-      memo: net.memo,
-      selfAddress: ops.account.address,
-      send: eoaSend!,
-      retries: cfg.anchorRetries,
-      backoffMs: 5_000,
-    });
+    anchorer = wireAnchoring({
+      anchorStore, verdicts: store, memo: net.memo,
+      opsAddress: ops.account.address, send: eoaSend!,
+      expectedEvaluator: signer.address as `0x${string}`,
+      retries: cfg.anchorRetries, read: read as never });
     anchorer.resumePending();
   } else if (cfg.memoAnchor) {
     logger.warn(
@@ -104,10 +100,14 @@ export function wireEaas(
     send: eoaSend,
     selfAddress: ops.account?.address,
   });
-  // Public verify reads the memo by memoId: getLogs(Memo, memoId) → block time.
+  // Public verify reads the memo by memoId. M-7: expectedSender pins
+  // OUR sender (squatter's earlier log can't shadow); N-18: mirror first.
   const findAnchor = createFindAnchor({
     read: read as never,
     memo: net.memo,
+    ...(ops.account ? { expectedSender: ops.account.address } : {}),
+    mirrorLogs: createMirrorLogs(
+      process.env.ARC_MIRROR_URL ?? "https://testnet.mirrornode.hedera.com" ),
   });
 
   // ─── SLICE-154-5: billing tiers — CLASS_EAAS pass + quota store ─

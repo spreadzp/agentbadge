@@ -23,7 +23,7 @@ import {
   commitmentProjector,
   getTransitionProjectionStore,
 } from "../src/server/lib/process/commitment/projection";
-import { createFindAnchor } from "../src/server/lib/verify/find-anchor";
+import { createFindAnchor, createMirrorLogs } from "../src/server/lib/verify/find-anchor";
 
 const commitmentId = process.argv[2];
 if (!commitmentId) {
@@ -75,8 +75,12 @@ const anchorer = createCommitmentAnchorer({
     read,
     memo: net.memo,
     expectedSender: ops.account.address,
-    // N-3: bound the scan — 1M blocks covers days of relay history on
-    // Hedera testnet without a genesis walk.
+    // N-18: the mirror node answers by topic — no relay-cap paging;
+    // the RPC scan is only a fallback bounded to the lookback window.
+    mirrorLogs: createMirrorLogs(
+      process.env.ARC_MIRROR_URL ??
+        "https://testnet.mirrornode.hedera.com",
+    ),
     lookbackBlocks: 1_000_000n,
   }),
   // 237-6 hook: a manual retry that confirms still refreshes the
@@ -93,8 +97,8 @@ console.log(
     2,
   ),
 );
-// N-16: onAnchored is fire-and-forget inside the engine — let the
-// microtask chain (→ prisma write) settle before exit or the
-// projection refresh is silently lost.
-await new Promise((r) => setTimeout(r, 500));
+// N-16/N-26: onAnchored is fire-and-forget inside the engine — drain
+// the actual notify promise (→ prisma write) before exit, not a
+// fixed timeout that can lose the projection refresh.
+await anchorer.drainNotify();
 if (!res.ok) process.exit(2);

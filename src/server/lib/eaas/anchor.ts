@@ -91,6 +91,11 @@ export interface AnchorerDeps {
   backoffMs: number;
   /** Timer override for tests — default setTimeout. */
   schedule?: (fn: () => void, ms: number) => void;
+  /** N-20: REQUIRED — the verdict signer's expected address. The
+   *  integrity gate compares artifact.evaluator AND the recovered
+   *  signer to it; a re-signed forgery (store-writer's own key as
+   *  evaluator) is refused, same threat model as F-3. */
+  expectedEvaluator: `0x${string}`;
   /** 237-10 F-4 (N-1/N-2): EVERY attempt consults the chain first —
    *  a confirmed-but-unrecorded anchor heals instead of a duplicate
    *  memo. Heal requires senderMatch === true (squatter-proof); a
@@ -160,4 +165,4 @@ export type {
   AnchorVerifyResult,
   FindAnchorFn,
 } from "../verify/find-anchor";
-export { createFindAnchor } from "../verify/find-anchor";
+export { createFindAnchor, createMirrorLogs } from "../verify/find-anchor";

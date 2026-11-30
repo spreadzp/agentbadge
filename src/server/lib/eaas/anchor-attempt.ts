@@ -45,6 +45,10 @@ export function createEaasAttemptEngine(
   const inflight = new Map<Hex, Promise<void>>();
   /** F-19: generation counter — timers armed by an older chain no-op. */
   const chainGen = new Map<Hex, number>();
+  /** N-21: read-RPC failures get their own budget — an outage must not
+   *  burn send attempts to "failed" in ~10 minutes. */
+  const lookupFails = new Map<Hex, number>();
+  const LOOKUP_MAX = 25;
 
   const armTimer = (verdictId: Hex, stored: StoredVerdict, ms: number) => {
     const gen = (chainGen.get(verdictId) ?? 0) + 1;
@@ -112,6 +116,7 @@ export function createEaasAttemptEngine(
         status: "anchored",
         lastError: undefined,
       });
+      chainGen.delete(verdictId); // N-26: terminal — prune
       return;
     }
 
@@ -129,10 +134,34 @@ export function createEaasAttemptEngine(
       try {
         hit = await deps.findAnchor(rec.memoId);
       } catch (e) {
-        // N-4: a down RPC must not fall through into a blind send.
-        failAttempt(verdictId, stored, rec, e, "lookup");
+        // N-4/N-21: a down RPC must not blind-send, but a read outage
+        // shouldn't burn send attempts either — separate budget.
+        const n = (lookupFails.get(verdictId) ?? 0) + 1;
+        lookupFails.set(verdictId, n);
+        const msg = e instanceof Error ? e.message : String(e);
+        logger.warn("eaas anchor lookup failed", {
+          verdictId,
+          lookupFails: n,
+          err: msg,
+        });
+        if (n >= LOOKUP_MAX) {
+          failAttempt(verdictId, stored, rec, e, "lookup");
+          return;
+        }
+        try {
+          deps.store.patch(verdictId, { lastError: `lookup: ${msg}` });
+        } catch (pe) {
+          logger.error("eaas anchor lookup-error write failed", {
+            verdictId,
+            err: pe instanceof Error ? pe.message : String(pe),
+          });
+          return;
+        }
+        inflight.delete(verdictId); // F-9 ordering
+        armTimer(verdictId, stored, Math.max(deps.backoffMs, 30_000));
         return;
       }
+      lookupFails.delete(verdictId); // read path healthy again
       if (
         hit &&
         hit.senderMatch === true &&
@@ -148,6 +177,7 @@ export function createEaasAttemptEngine(
           verdictId,
           txHash: hit.txHash,
         });
+        chainGen.delete(verdictId); // N-26: terminal — prune
         return;
       }
     }
@@ -162,7 +192,17 @@ export function createEaasAttemptEngine(
         `anchor row hash ${rec.artifactHash} ≠ artifact ${actualHash}`,
       );
     }
-    if (!verifyVerdictSignature(stored.artifact)) {
+    // N-20: the gate is NOT self-referential — evaluator must be the
+    // expected signer AND the signature must recover to it; a
+    // re-signed forgery fails the first leg.
+    if (
+      stored.artifact.evaluator.toLowerCase() !==
+      deps.expectedEvaluator.toLowerCase()
+    ) {
+      issues.push(
+        `evaluator ${stored.artifact.evaluator} ≠ expected ${deps.expectedEvaluator}`,
+      );
+    } else if (!verifyVerdictSignature(stored.artifact)) {
       issues.push("verdict signature does not recover");
     }
     if (issues.length > 0) {
@@ -174,6 +214,7 @@ export function createEaasAttemptEngine(
         status: "failed",
         lastError: `artifact integrity: ${issues.join("; ")}`,
       });
+      chainGen.delete(verdictId); // N-26: terminal — prune
       return;
     }
 

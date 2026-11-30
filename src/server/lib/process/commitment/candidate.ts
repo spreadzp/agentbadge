@@ -81,9 +81,8 @@ export type CandidateEvidenceRef = z.infer<typeof CandidateEvidenceRefSchema>;
 const stateLabel = () => z.string().min(3).max(128).regex(STATE_RE);
 
 /** What the adapter proposes (pre-verification). Custody ordering
- *  (D-235-28): built AFTER hop ACCEPTED, BEFORE escrow settle — settle
- *  rides relatedSettlementRefs, NEVER causationEventRefs (unless a
- *  policy explicitly promotes it — no supply-chain policy does today). */
+ *  (D-235-28): settle rides relatedSettlementRefs, NEVER causation
+ *  (no supply-chain policy promotes it today). */
 export const TransitionCandidateSchema = z
   .object({
     /** The asset whose state transitions — the verify projection's
@@ -141,13 +140,11 @@ export type CausationContext = z.infer<typeof CausationContextSchema>;
 export const CANDIDATE_REJECTION = {
   /** domainData.outcome !== "pass" — no ACCEPTED verdict, no candidate. */
   VERDICT_NOT_ACCEPTED: "VERDICT_NOT_ACCEPTED",
-  /** pass verdict but no commitmentPotential — the verdict carried no
-   *  policyRef basis (or the adapter does not emit potential). */
+  /** pass verdict but no commitmentPotential (no policyRef basis). */
   POLICY_REF_MISSING: "POLICY_REF_MISSING",
-  /** commitmentPotential present but malformed (bad states, no policyRef…). */
+  /** commitmentPotential present but malformed. */
   POTENTIAL_INVALID: "POTENTIAL_INVALID",
-  /** subjectRefs empty — nothing to transition (PARTIAL+potential case:
-   *  potential needs only outcome∧policyRef, not actor/asset resolution). */
+  /** subjectRefs empty — nothing to transition. */
   SUBJECT_MISSING: "SUBJECT_MISSING",
   /** causationContext failed to parse — ≥1 hopEventRef is required. */
   CAUSATION_INVALID: "CAUSATION_INVALID",
@@ -194,13 +191,10 @@ const reject = (
 
 /**
  * buildCandidate(verifyProjection, causationContext): projection →
- * candidate proposal. Pure — reads, decides, returns; every rejection is
- * reported through deps.onReject AND the result (structured reason).
- *
- * The builder does NOT gate on mapping.status: potential is also emitted
- * on PARTIAL (it depends only on outcome∧policyRef — D-237-Q2 landmine).
- * Whether PARTIAL may trigger the pipeline is the trigger's decision;
- * semantic admissibility (ACTOR_UNRESOLVED → REJECTED) is 237-2's call.
+ * candidate proposal. Pure — every rejection is reported through
+ * deps.onReject AND the result. Does NOT gate on mapping.status:
+ * potential is also emitted on PARTIAL (D-237-Q2) — admissibility is
+ * 237-2's call.
  */
 export function buildCandidate(
   projection: ProcessEventProjection,
@@ -213,8 +207,7 @@ export function buildCandidate(
     return reject(deps, {
       code: CANDIDATE_REJECTION.VERDICT_NOT_ACCEPTED,
       field: "interpretation.domainData.outcome",
-      message: `verdict outcome is "${String(dd.outcome)}", need "pass"`,
-    });
+      message: `verdict outcome is "${String(dd.outcome)}", need "pass"` });
   }
 
   if (dd.commitmentPotential === undefined) {
@@ -222,8 +215,7 @@ export function buildCandidate(
       code: CANDIDATE_REJECTION.POLICY_REF_MISSING,
       field: "interpretation.domainData.policyRef",
       message:
-        "pass verdict carries no commitmentPotential — verdict had no policyRef basis",
-    });
+        "pass verdict carries no commitmentPotential — no policyRef basis" });
   }
 
   const pot = CommitmentPotentialSchema.safeParse(dd.commitmentPotential);
@@ -231,8 +223,7 @@ export function buildCandidate(
     return reject(deps, {
       code: CANDIDATE_REJECTION.POTENTIAL_INVALID,
       field: "interpretation.domainData.commitmentPotential",
-      message: `malformed commitmentPotential: ${pot.error.issues[0]?.message ?? "parse failed"}`,
-    });
+      message: `malformed commitmentPotential: ${pot.error.issues[0]?.message ?? "parse failed"}` });
   }
   const potential = pot.data;
 
@@ -241,8 +232,7 @@ export function buildCandidate(
     return reject(deps, {
       code: CANDIDATE_REJECTION.SUBJECT_MISSING,
       field: "interpretation.subjectRefs",
-      message: "projection has potential but no subject asset ref",
-    });
+      message: "projection has potential but no subject asset ref" });
   }
 
   const ctx = CausationContextSchema.safeParse(context);
@@ -254,16 +244,28 @@ export function buildCandidate(
     });
   }
 
-  // causation = hop events + the accepting verdict itself. 237-10 M-8:
-  // JSON-pair key. N-14: the verdict ref is REMOVED from hops before
-  // append — dedup-keeps-first would strand it mid-list (F-1 rejects).
+  // causation = hop events + the verdict itself. M-8: JSON-pair key;
+  // N-14: verdict stripped from hops — dedup would strand it mid-list.
   const verdictRef: SpecEventRef = {
     spec: projection.sourceEvent.spec,
     id: projection.sourceEvent.id,
   };
   const verdictKey = JSON.stringify([verdictRef.spec, verdictRef.id]);
+  // N-22: a verdict-only set commits a transition with no causal hop —
+  // verify accepts (the verdict attests the subject) but reconcile
+  // always fails CAUSATION_INVALID. Reject at build.
+  const hopRefs = ctx.data.hopEventRefs.filter(
+    (r) => JSON.stringify([r.spec, r.id]) !== verdictKey,
+  );
+  if (hopRefs.length === 0) {
+    return reject(deps, {
+      code: CANDIDATE_REJECTION.CAUSATION_INVALID,
+      field: "causationContext.hopEventRefs",
+      message: "no causal hop event — the verdict cannot carry causation",
+    });
+  }
   const seen = new Set<string>();
-  const causationEventRefs = [
+  const causationEventRefs = [...hopRefs,
     ...ctx.data.hopEventRefs.filter(
       (r) => JSON.stringify([r.spec, r.id]) !== verdictKey,
     ),
