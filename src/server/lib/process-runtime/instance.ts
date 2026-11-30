@@ -195,6 +195,20 @@ export async function startProcess(
     };
   }
   const pid = args.processInstanceId ?? deps.genInstanceId?.() ?? newProcessInstanceId();
+  // The pid must parse as a command's processInstanceId (R5 M-7):
+  // a caller-chosen id outside PROCESS_INSTANCE_ID_RE would journal
+  // an init row whose every later command DENIES at parse — the
+  // instance is unreachable forever (e.g. sc: + a 128-char
+  // shipmentId overflows the 128-char pid bound).
+  if (!PROCESS_INSTANCE_ID_RE.test(pid)) {
+    return {
+      ok: false,
+      rejection: {
+        code: "PID_INVALID",
+        message: `processInstanceId does not match ${PROCESS_INSTANCE_ID_RE}`,
+      },
+    };
+  }
   const authz = deps.authorizeStart({
     initiator: initiator.data,
     workflowId: args.workflowId,

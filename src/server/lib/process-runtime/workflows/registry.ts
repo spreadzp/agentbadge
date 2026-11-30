@@ -48,14 +48,21 @@ const bound = (s: string, n = 200): string =>
 
 /** R2 M-7: registered definitions are frozen — the registry hands
  *  out shared objects; a caller mutating one must not corrupt the
- *  def for every other instance. */
-function deepFreeze<T>(v: T): T {
-  if (v && typeof v === "object" && !Object.isFrozen(v)) {
-    for (const k of Object.getOwnPropertyNames(v)) {
-      deepFreeze((v as Record<string, unknown>)[k]);
+ *  def for every other instance. R5 M-8: exported for the dispatch
+ *  path (seam/executor boundaries freeze shared instances/commands)
+ *  — WeakSet-guarded so a cyclic value can't recurse forever. */
+export function deepFreeze<T>(v: T): T {
+  const seen = new Set<unknown>();
+  const walk = (o: unknown): void => {
+    if (o && typeof o === "object" && !seen.has(o) && !Object.isFrozen(o)) {
+      seen.add(o);
+      for (const k of Object.getOwnPropertyNames(o)) {
+        walk((o as Record<string, unknown>)[k]);
+      }
+      Object.freeze(o);
     }
-    Object.freeze(v);
-  }
+  };
+  walk(v);
   return v;
 }
 

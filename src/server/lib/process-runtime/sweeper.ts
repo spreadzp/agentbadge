@@ -44,6 +44,12 @@ export interface SweeperDeps extends DispatchDeps {
     ms: number,
   ) => ReturnType<typeof setInterval>;
   clearIntervalImpl?: (t: ReturnType<typeof setInterval>) => void;
+  /**
+   * Liveness seam (R5 M-6): a runner-lock supervisor sets this — when
+   * the advisory lock is lost mid-tick the drain stops BETWEEN rows
+   * instead of finishing a batch it no longer owns.
+   */
+  halt?: () => boolean;
   log?: (msg: string) => void;
 }
 
@@ -86,6 +92,9 @@ export async function sweepOnce(deps: SweeperDeps): Promise<SweepResult> {
   // ── leg 1: due wakeups — PENDING with scheduledAt unset or <= now.
   const due = await journal.listPending(now(), { limit });
   for (const row of due) {
+    // Runner-lock lost mid-tick (R5 M-6): stop draining rows we no
+    // longer own — the in-flight row finishes, the rest stay due.
+    if (deps.halt?.()) break;
     res.due++;
     try {
       // This process still owns the instance (a live dispatch holds
@@ -144,6 +153,7 @@ export async function sweepOnce(deps: SweeperDeps): Promise<SweepResult> {
   const expired = await journal.listExpiredLeases(now(), { limit });
   const max = deps.maxAttempts ?? SWEEP_MAX_ATTEMPTS;
   for (const row of expired) {
+    if (deps.halt?.()) break;
     try {
       // Never reschedule a row whose executor is still live in THIS
       // process (audit C-2): the lock is held here, the row will
@@ -182,10 +192,11 @@ export async function sweepOnce(deps: SweeperDeps): Promise<SweepResult> {
         backoffMs(row.attempt, deps.retryBaseMs, deps.retryCapMs);
       const r = await journal.recoverExpiredReschedule(row.commandId, {
         incrementAttempt: true,
-        // A recovered money row was RUNNING — the executor may have
-        // been invoked, so the cycle is effect-ambiguous and counts
-        // toward the reconcile cap (R4 audit M-1).
-        incrementEffectAttempt: money,
+        // No incrementEffectAttempt (R5 M-5): the pre-executor
+        // markEffectBound write is now the authoritative counter —
+        // a row that expired mid-checks never reached the domain
+        // call, and one that expired mid-call already carries the
+        // marker. Bumping here would double-count.
         scheduledAtMs: wake,
         lastError: money ? "NEEDS_RECONCILE: retry" : "lease_expired",
       }, observed);

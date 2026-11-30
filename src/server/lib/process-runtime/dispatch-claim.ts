@@ -16,6 +16,7 @@ import { parseExecutionCommand, type ExecutionCommand } from "./commands";
 import { CHECK_DENY } from "./checks";
 import type { DispatchOutcome } from "./dispatch";
 import { makeLeaseHelpers } from "./dispatch-outcome";
+import { commandMatchesRow } from "./dispatch-replay";
 import type { JournalEntryView, JournalPort } from "./ports";
 
 export interface ClaimedWork {
@@ -67,16 +68,33 @@ export async function claimCommandRow(a: {
       },
     };
   }
-  // The claimed row must BE this command's row (R3 H-3): claim()
-  // resolves by commandId, but a squatter writing same-id fields
-  // could still land a row whose pid/step/kind differ — never
-  // execute someone else's payload under our lock. Release the
-  // lease cleanly (R4 M-4) instead of stranding the row RUNNING.
+  // The journal payload is the command of record (R4 audit M-4).
+  // Verify the ROW is internally consistent first (R5 M-9): an
+  // unparseable payload, or one whose stored command disagrees with
+  // its own row columns, is corrupt — terminal, never an executor
+  // call. Requeuing it would poison the pending-queue head forever:
+  // the sweeper re-derives the same mismatching command every pass.
+  const stored = parseExecutionCommand(claimed.payload);
   if (
-    claimed.processInstanceId !== command.processInstanceId ||
-    claimed.stepId !== command.stepId ||
-    claimed.kind !== command.kind
+    !stored.ok ||
+    stored.command.processInstanceId !== claimed.processInstanceId ||
+    stored.command.stepId !== claimed.stepId ||
+    stored.command.kind !== claimed.kind
   ) {
+    const outcome = await fail(
+      CHECK_DENY.COMMAND_ROW_MISMATCH,
+      `journal row ${command.commandId} holds an inconsistent command`,
+    );
+    return { outcome };
+  }
+  // The caller's command must BE the stored command (R3 H-3): a
+  // resumeCommand caller forging same-id args can never swap the
+  // executed command — we run the STORED one. The row itself is
+  // honest (it parses and agrees with its columns), so release the
+  // lease cleanly and let the sweeper claim it — the CALLER is the
+  // one denied (R5 M-9: was IN_FLIGHT, which read as "still
+  // running" to a forger probing the endpoint).
+  if (!commandMatchesRow(claimed, command)) {
     try {
       await ls.requeue({
         scheduledAtMs: now(),
@@ -88,32 +106,12 @@ export async function claimCommandRow(a: {
     return {
       outcome: {
         commandId: command.commandId,
-        status: "IN_FLIGHT",
+        status: "DENIED",
         reasonCode: CHECK_DENY.COMMAND_ROW_MISMATCH,
+        message: "command does not match the journalled row",
         replayed: false,
       },
     };
-  }
-  // The journal payload is the command of record (R4 audit M-4):
-  // dispatch/dispatchSystem just inserted it so stored === command;
-  // a resumeCommand caller forging same-id args can never swap the
-  // executed command — we run the STORED one. An unparseable row
-  // is corrupt — terminal CANCELLED, never an executor call.
-  const stored = parseExecutionCommand(claimed.payload);
-  if (
-    !stored.ok ||
-    // The stored command must agree with its OWN row columns —
-    // a payload naming another pid would run under the wrong
-    // instance lock. Corrupt → terminal, never an executor call.
-    stored.command.processInstanceId !== claimed.processInstanceId ||
-    stored.command.stepId !== claimed.stepId ||
-    stored.command.kind !== claimed.kind
-  ) {
-    const outcome = await fail(
-      CHECK_DENY.COMMAND_ROW_MISMATCH,
-      `journal row ${command.commandId} holds an inconsistent command`,
-    );
-    return { outcome };
   }
   return {
     claimed,

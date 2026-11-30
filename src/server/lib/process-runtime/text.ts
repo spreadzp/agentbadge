@@ -18,6 +18,15 @@ const BEARER_RE = /bearer\s+[\w.~+/=-]+/gi;
 // JWT compact form + bare 64-hex secrets (private keys leak in RPC errors).
 const JWT_RE = /eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{4,}/g;
 const HEXKEY_RE = /\b(?:0x)?[0-9a-fA-F]{64}\b/g;
+// R5 M-12: a LABELED 64-hex blob is a tx/block hash — an
+// operator-readable anchor, not a secret. Only unlabeled blobs
+// redact (private-key risk dominates there).
+const HEX_LABEL_RE =
+  /(?:txid|txhash|txn|tx|transaction|hash|blockhash|block|digest|receipt|keccak|logid|log|h)\s*[:=#]?\s*["'(\[]?\s*$/i;
+const redactHexKey = (m: string, offset: number, whole: string): string => {
+  const pre = whole.slice(Math.max(0, offset - 40), offset);
+  return HEX_LABEL_RE.test(pre) ? m : "[hex]";
+};
 // R3 M-8 remainder classes: Basic-auth blobs, PEM armour, and the
 // common API-token prefixes (gh*, xox*, sk/pk/rk_, AKIA) — an RPC or
 // client error can carry any of them verbatim into lastError/API.
@@ -43,7 +52,7 @@ export const sanitizeEcho = (s: string, n = 400): string =>
     .replace(CRED_RE, (m) =>
       m.replace(/([:=])\s*["']?[^\s,&"'}]*/, "$1[redacted]"),
     )
-    .replace(HEXKEY_RE, "[hex]")
+    .replace(HEXKEY_RE, redactHexKey)
     .slice(0, n);
 
 /** Bound a JSON-serializable result before it enters the journal. */

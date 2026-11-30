@@ -6,6 +6,7 @@
  */
 import type { ExecutionCommand } from "./commands";
 import { sanitizeEcho } from "./text";
+import { deepFreeze } from "./workflows/registry";
 import type { ProcessInstance } from "./instance";
 import type {
   ConsentPort,
@@ -62,6 +63,16 @@ export type CheckDenyCode = (typeof CHECK_DENY)[keyof typeof CHECK_DENY];
 /** Policy REQUIRE_APPROVAL → sweeper re-check cadence. */
 export const APPROVAL_RECHECK_MS = 300_000;
 
+/**
+ * The DEFAULT money stepType prefixes (R5 nit — single source):
+ * dispatch-exec, checks-actors and sweeper-legs each carried a copy
+ * — three lists that could silently drift. Money prefixes are
+ * ADDITIVE (R3 H-4): deps.moneyStepPrefixes may only extend this.
+ */
+export const DEFAULT_MONEY_STEP_PREFIXES: readonly string[] = [
+  "supply-chain.",
+];
+
 export const bound = (s: string, n = 200): string => sanitizeEcho(s, n);
 
 export interface CheckContext {
@@ -113,7 +124,10 @@ export type CheckResult =
   | { allowed: false; reasonCode: string; message: string }
   | { allowed: "defer"; reasonCode: string; message: string; deferMs: number };
 
-export const deny = (reasonCode: string, message: string): CheckResult => ({
+export const deny = (
+  reasonCode: string,
+  message: string,
+): Extract<CheckResult, { allowed: false }> => ({
   allowed: false,
   reasonCode,
   message: bound(message),
@@ -147,7 +161,7 @@ export function stepStateLeg(
   history: JournalEntryView[],
   instanceId: string,
 ):
-  | { denied: CheckResult }
+  | { denied: Extract<CheckResult, { allowed: false }> }
   | { doneSteps: Set<string>; failedSteps: Set<string> } {
   const doneSteps = new Set(
     history.filter((h) => h.status === "DONE").map((h) => h.stepId),
@@ -191,21 +205,29 @@ export async function finish(
   matchedWallet?: { namespace: string; value: string },
   executeAs?: ExecutionCommand,
 ): Promise<CheckResult> {
+  // R5 H-4: the seams must evaluate the command that will actually
+  // EXECUTE — on a retry path that is executeAs (the re-derived
+  // domain command), never the RetryStep envelope. Passing the
+  // envelope let a delegation/consent/policy decision match the
+  // wrong kind/actor. R5 M-8: frozen — a mutating seam must not
+  // rewrite the command the later legs and the executor evaluate.
+  const effective = deepFreeze(executeAs ?? command);
+
   // ── 4. delegation seam (stub → 246) ──────────────────────────
-  const del = ctx.delegation ? await ctx.delegation.check(command, execCtx) : undefined;
+  const del = ctx.delegation ? await ctx.delegation.check(effective, execCtx) : undefined;
   if (del && !del.allowed) {
     return deny(del.reasonCode ?? CHECK_DENY.DELEGATION_DENIED, del.message ?? "delegation denied");
   }
 
   // ── 5. consent seam (stub → 249) ─────────────────────────────
-  const con = ctx.consent ? await ctx.consent.check(command, execCtx) : undefined;
+  const con = ctx.consent ? await ctx.consent.check(effective, execCtx) : undefined;
   if (con && !con.allowed) {
     return deny(con.reasonCode ?? CHECK_DENY.CONSENT_DENIED, con.message ?? "consent denied");
   }
 
   // ── 6. policy seam — optional; absent → ALLOW ────────────────
   if (ctx.policy) {
-    const decision = await ctx.policy.evaluate(command, {
+    const decision = await ctx.policy.evaluate(effective, {
       ...execCtx,
       instance,
       step: step ?? undefined,

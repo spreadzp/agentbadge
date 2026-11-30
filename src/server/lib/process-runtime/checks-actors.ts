@@ -10,12 +10,14 @@
  * the same identity.
  */
 import type { ExecutionCommand } from "./commands";
-import { isSystemKind, parseExecutionCommand } from "./commands";
+import { isSystemKind } from "./commands";
+import { resolveRetrySource } from "./checks-retry";
 import type { ProcessInstance } from "./instance";
 import type { ActorRef, ExternalReference, RuntimeProcessStep } from "./types";
 import type { JournalEntryView } from "./ports";
 import {
   CHECK_DENY,
+  DEFAULT_MONEY_STEP_PREFIXES,
   deny,
   type CheckContext,
   type CheckResult,
@@ -105,8 +107,6 @@ export const sameActor = (
   chainId?: number,
 ): boolean => matchActor(expected, given, chainId).ok;
 
-const DEFAULT_MONEY_PREFIXES: readonly string[] = ["supply-chain."];
-
 /**
  * The ownership leg (R2 H-1): resolve the tagged lookup verdict and
  * match the caller against it. Returns either a deny CheckResult or
@@ -146,7 +146,7 @@ export async function ownership(
   }
   // Money prefixes are ADDITIVE (R3 H-4): defaults can never be
   // weakened by wiring — extra prefixes only extend coverage.
-  const money = [...DEFAULT_MONEY_PREFIXES, ...(ctx.moneyStepPrefixes ?? [])]
+  const money = [...DEFAULT_MONEY_STEP_PREFIXES, ...(ctx.moneyStepPrefixes ?? [])]
     .some((p) => step?.stepType.startsWith(p));
   if (want.kind === "any") {
     // Explicitly unconstrained — no actor check, but a money step
@@ -218,19 +218,9 @@ export async function retryActorLeg(
       ),
     };
   }
-  const lastFailed = [...history]
-    .reverse()
-    .find((h) => h.stepId === command.stepId && h.status === "FAILED");
-  const orig = lastFailed ? parseExecutionCommand(lastFailed.payload) : null;
-  if (!orig?.ok) {
-    return {
-      denied: deny(
-        CHECK_DENY.RETRY_SOURCE_MALFORMED,
-        `cannot re-derive actor for step "${command.stepId}" — stored command payload is malformed`,
-      ),
-    };
-  }
-  const original = orig.command;
+  const src = resolveRetrySource(command, history);
+  if ("denied" in src) return src;
+  const original = src.command;
   // A failed sys command retries as SYSTEM — no actor ownership leg.
   if (isSystemKind(original.kind)) return { executeAs: original };
   if (!ctx.expectedActor && !ctx.allowUnconstrainedActor) {

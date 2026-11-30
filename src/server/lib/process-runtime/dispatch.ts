@@ -98,7 +98,10 @@ export type DispatchStatus =
   | "DENIED"
   | "PENDING"
   | "IN_FLIGHT"
-  | "AWAITING_APPROVAL";
+  | "AWAITING_APPROVAL"
+  /** Generic requeue (R5 nit): in-flight sibling, orphan grace —
+   *  AWAITING_APPROVAL implied a human gate and misread dashboards. */
+  | "DEFERRED";
 
 export interface DispatchOutcome {
   commandId: string;
@@ -157,6 +160,23 @@ export async function dispatch(
   command = { ...command, actorRef: verifiedParsed.data };
   const journal = deps.journal;
 
+  // Dedup BEFORE the gate (R5 contract fix): a commandId that already
+  // has a journal row resolves the RECORDED outcome — replay is the
+  // financial-safety anchor (D-245-Q8), and a re-issued command must
+  // not be denied just because the step has since gone terminal. A
+  // same-id DIFFERENT command is a forgery — denied without insert.
+  const prior = await journal.getByCommandId(command.commandId);
+  if (prior) {
+    if (!commandMatchesRow(prior, command)) {
+      return denied(
+        id,
+        CHECK_DENY.REPLAY_MISMATCH,
+        `commandId ${command.commandId} is bound to a different command`,
+      );
+    }
+    return replay(prior);
+  }
+
   // Instance existence is proven BEFORE insert (R3 H-3): a command
   // for a pid that resolves to no instance is refused WITHOUT
   // journalling — otherwise every malformed pid litters a CANCELLED
@@ -178,10 +198,12 @@ export async function dispatch(
   // (TOCTOU between the two lookups is possible; the journalled row
   // is then honest). System kinds take the internal path (verified
   // deterministic id + operator auth at the route).
-  const gateStep = deps
-    .resolveWorkflow(instance.workflowId, instance.version)
-    ?.steps.find((s) => s.stepId === command.stepId);
-  const gate = await preInsertAuthorize(command, instance, deps, gateStep);
+  const gate = await preInsertAuthorize(
+    command,
+    instance,
+    deps,
+    deps.resolveWorkflow(instance.workflowId, instance.version),
+  );
   if (gate) return gate;
 
   // ── dedup gate (D-245-Q8): UNIQUE commandId — a replay resolves

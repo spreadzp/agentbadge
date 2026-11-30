@@ -10,105 +10,20 @@
  * commit; the re-run reconciles against the ledger first.
  */
 import { CHECK_DENY } from "./checks";
+import { clearOrphanLive } from "./orphans";
 import { capJson, sanitizeEcho } from "./text";
 import type { DispatchOutcome } from "./dispatch";
-import type {
-  ExecutionOutcome,
-  JournalEntryView,
-  JournalPort,
-} from "./ports";
+import type { ExecLease } from "./dispatch-lease";
+import type { ExecutionOutcome } from "./ports";
 
-export interface ExecLease {
-  commandId: string;
-  lease: { owner: string; untilMs: number };
-  done: (outcome: {
-    status: "DONE" | "FAILED" | "CANCELLED";
-    result?: unknown;
-    lastError?: string;
-  }) => Promise<JournalEntryView | null>;
-  requeue: (args: {
-    scheduledAtMs?: number | null;
-    lastError?: string;
-    incrementAttempt?: boolean;
-    incrementEffectAttempt?: boolean;
-  }) => Promise<JournalEntryView | null>;
-}
-
-/**
- * Effect-attempt counter carried in the row's `result` (R4 audit M-1):
- * counts only attempts whose outcome left domain-effect state unknown
- * (money requeues, ambiguous recoveries) — check-error requeues,
- * deferrals and waits never reached the domain call and don't burn
- * the reconcile cap.
- */
-export const effectAttemptsOf = (result: unknown): number =>
-  typeof result === "object" &&
-  result !== null &&
-  typeof (result as { effectAttempts?: unknown }).effectAttempts === "number"
-    ? (result as { effectAttempts: number }).effectAttempts
-    : 0;
-
-/** Lease-bound journal writers + refusal mappers for a claimed row
- *  (R2 C-2): every write carries the fence — a recovered row lands
- *  null (ownership lost), never a false DONE. */
-export function makeLeaseHelpers(a: {
-  commandId: string;
-  journal: Pick<JournalPort, "complete" | "reschedule">;
-  lease: { owner: string; untilMs: number };
-}): {
-  ls: ExecLease;
-  lostLease: () => DispatchOutcome;
-  writeFailed: () => DispatchOutcome;
-  fail: (
-    reasonCode: string,
-    message: string,
-    status?: DispatchOutcome["status"],
-  ) => Promise<DispatchOutcome>;
-} {
-  const { commandId, journal, lease } = a;
-  const ls: ExecLease = {
-    commandId,
-    lease,
-    done: (o) => journal.complete(commandId, o, lease),
-    requeue: (args) => journal.reschedule(commandId, args, lease),
-  };
-  const lostLease = (): DispatchOutcome => ({
-    commandId,
-    status: "IN_FLIGHT",
-    reasonCode: CHECK_DENY.LEASE_LOST,
-    message:
-      "journal ownership was recovered away mid-run — the recorded row is authoritative",
-    replayed: false,
-  });
-  const writeFailed = (): DispatchOutcome => ({
-    commandId,
-    status: "IN_FLIGHT",
-    reasonCode: "JOURNAL_WRITE_FAILED",
-    message: "journal write failed — row stays RUNNING for sweep recovery",
-    replayed: false,
-  });
-  const fail = async (
-    reasonCode: string,
-    message: string,
-    status: DispatchOutcome["status"] = "DENIED",
-  ): Promise<DispatchOutcome> => {
-    // A refused attempt never executed — journal CANCELLED, not
-    // FAILED: execution failures are a different, terminal leg
-    // (a DENY must not mark the instance failed).
-    try {
-      const landed = await ls.done({
-        status: status === "FAILED" ? "FAILED" : "CANCELLED",
-        result: { reasonCode, message: sanitizeEcho(message) },
-        lastError: `${sanitizeEcho(reasonCode)}: ${sanitizeEcho(message)}`,
-      });
-      if (!landed) return lostLease();
-    } catch {
-      return writeFailed();
-    }
-    return { commandId, status, reasonCode, message: sanitizeEcho(message), replayed: false };
-  };
-  return { ls, lostLease, writeFailed, fail };
-}
+// Split for the max-lines limit — dispatch-lease.ts holds
+// ExecLease/makeLeaseHelpers/effectAttemptsOf; re-export keeps the
+// import surface unchanged (dispatch-claim, dispatch-exec).
+export {
+  effectAttemptsOf,
+  makeLeaseHelpers,
+  type ExecLease,
+} from "./dispatch-lease";
 
 export interface ApplyArgs {
   commandId: string;
@@ -129,6 +44,14 @@ export interface ApplyArgs {
   /** Effect attempts BEFORE this execution — the cap check lives
    *  here so a requeue path can't outrun the pre-executor guard. */
   effectAttempts: number;
+  /** Claimed row attempt — bounds money defer loops (R5 M-4). */
+  attempt: number;
+  /** Money orphan key (R5 H-5): set on money rows — a resolved
+   *  outcome clears the mark; a timeout leaves it standing. */
+  orphanKey?: { pid: string; stepId: string };
+  /** Retry attribution (R5 M-1): merged into the row's result so
+   *  a RetryStep row records which command + wallet actually ran. */
+  resultAnnotations?: Record<string, unknown>;
   now: () => number;
   outcome: ExecutionOutcome | undefined;
   execError: unknown;
@@ -136,9 +59,35 @@ export interface ApplyArgs {
   timeoutMs: number;
 }
 
+/** Money defer-loop cap (R5 M-4): an executor may DEFER — but a
+ *  money step deferring forever is an unbounded wait on live funds.
+ *  Past the cap the row lands FAILED LEDGER_UNAVAILABLE. */
+const MONEY_DEFER_MAX = 12;
+
+/** Merge retry-attribution annotations into a row result (R5 M-1). */
+const annotate = (
+  result: unknown,
+  annotations: Record<string, unknown> | undefined,
+): unknown => {
+  if (!annotations) return result;
+  const base =
+    typeof result === "object" && result !== null && !Array.isArray(result)
+      ? (result as Record<string, unknown>)
+      : { value: result };
+  return { ...base, ...annotations };
+};
+
 /** Map the executor outcome to a journal transition + caller result. */
 export async function applyOutcome(a: ApplyArgs): Promise<DispatchOutcome> {
   const { commandId, ls, lostLease, writeFailed, fail, money } = a;
+
+  // Orphan bookkeeping (R5 H-5): the attempt was marked live at
+  // executor entry. Any resolved outcome — or a non-timeout throw —
+  // means the call is dead; only a timeout leaves the mark standing
+  // (the domain call may still commit).
+  if (a.orphanKey && !a.isTimeout) {
+    clearOrphanLive(a.orphanKey.pid, a.orphanKey.stepId);
+  }
 
   const moneyRetry = async (
     reasonCode: string,
@@ -149,7 +98,9 @@ export async function applyOutcome(a: ApplyArgs): Promise<DispatchOutcome> {
     // call — it may already have committed. THIS attempt is also
     // effect-ambiguous, so the inclusive count is +1. Land FAILED
     // NEEDS_RECONCILE and let reconcile decide (reconcile-first on
-    // the executor side).
+    // the executor side). The counter itself was already bumped by
+    // the pre-executor markEffectBound write (R5 M-5) — requeue no
+    // longer increments it.
     if (a.effectAttempts + 1 >= a.moneyMaxAttempts) {
       return fail(
         "NEEDS_RECONCILE",
@@ -163,7 +114,6 @@ export async function applyOutcome(a: ApplyArgs): Promise<DispatchOutcome> {
     try {
       const landed = await ls.requeue({
         incrementAttempt: true,
-        incrementEffectAttempt: true,
         scheduledAtMs: a.now() + a.moneyRetryBaseMs,
         lastError,
       });
@@ -213,7 +163,10 @@ export async function applyOutcome(a: ApplyArgs): Promise<DispatchOutcome> {
   try {
     switch (outcomeStatus) {
       case "DONE": {
-        const capped = capJson((outcome as { result?: unknown }).result ?? null);
+        const capped = annotate(
+          capJson((outcome as { result?: unknown }).result ?? null),
+          a.resultAnnotations,
+        );
         const landed = await ls.done({
           status: "DONE",
           result: capped,
@@ -236,10 +189,13 @@ export async function applyOutcome(a: ApplyArgs): Promise<DispatchOutcome> {
         const o = outcome as Extract<ExecutionOutcome, { status: "FAILED" }>;
         const landed = await ls.done({
           status: "FAILED",
-          result: {
-            reasonCode: sanitizeEcho(o.reasonCode, 128),
-            message: sanitizeEcho(o.message),
-          },
+          result: annotate(
+            {
+              reasonCode: sanitizeEcho(o.reasonCode, 128),
+              message: sanitizeEcho(o.message),
+            },
+            a.resultAnnotations,
+          ),
           lastError: `${sanitizeEcho(o.reasonCode, 128)}: ${sanitizeEcho(o.message)}`,
         });
         if (!landed) return lostLease();
@@ -263,6 +219,16 @@ export async function applyOutcome(a: ApplyArgs): Promise<DispatchOutcome> {
           return fail(
             "DEFER_INVALID",
             "executor returned an unparseable scheduledAt",
+            "FAILED",
+          );
+        }
+        // Money defer cap (R5 M-4): a money step deferring forever
+        // parks live funds unboundedly — past the cap the row lands
+        // FAILED LEDGER_UNAVAILABLE for reconcile to pick up.
+        if (money && a.attempt >= MONEY_DEFER_MAX) {
+          return fail(
+            "LEDGER_UNAVAILABLE",
+            `money step deferred ${a.attempt} times — treating as ledger-unavailable`,
             "FAILED",
           );
         }

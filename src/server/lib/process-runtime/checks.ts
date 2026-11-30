@@ -33,6 +33,7 @@ import {
 export {
   APPROVAL_RECHECK_MS,
   CHECK_DENY,
+  DEFAULT_MONEY_STEP_PREFIXES,
   type CheckContext,
   type CheckDenyCode,
   type CheckResult,
@@ -233,11 +234,13 @@ export async function runSystemChecks(
   );
   if (sibling) {
     // The sibling lands terminal (or its lease dies and is recovered),
-    // then we re-check. The wake is jittered per-commandId so two
-    // rows that mutually deferred (cross-replica claim race) don't
-    // re-synchronize every round.
+    // then we re-check. The wake is jittered per commandId+attempt
+    // (R5 nit): two rows that mutually deferred must not re-sync
+    // every round, and a constant per-id jitter re-collides on every
+    // retry — folding the attempt count re-randomizes each wake.
     const jitter =
-      [...command.commandId].reduce((a, c) => a + c.charCodeAt(0), 0) %
+      ([...command.commandId].reduce((a, c) => a + c.charCodeAt(0), 0) ^
+        ((row.attempt ?? 0) * 0x9e3779b1)) %
       15_000;
     const leaseLeft =
       sibling.leaseUntilMs !== null ? sibling.leaseUntilMs - ctx.now() : 0;

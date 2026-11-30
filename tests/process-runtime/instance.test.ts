@@ -143,10 +143,12 @@ describe("startProcess / getProcess (245-4)", () => {
     if (!started.ok) return;
     const pid = started.instance.id;
 
-    // step b before dep → DENIED
+    // step b before dep → DENIED (R5 H-3: pre-insert — the denied
+    // attempt lands NO journal row; a flood can't bloat history).
     const early = await dispatch(mkCmd(pid, "b"), d.dispatchDeps);
     expect(early.status).toBe("DENIED");
     expect(early.reasonCode).toBe("DEPS_UNSATISFIED");
+    expect(await d.journal.getByCommandId(early.commandId)).toBeNull();
 
     expect((await dispatch(mkCmd(pid, "a"), d.dispatchDeps)).status).toBe(
       "DONE",
@@ -161,11 +163,15 @@ describe("startProcess / getProcess (245-4)", () => {
     const done = await getProcess(pid, d);
     expect(done?.instance.status).toBe("COMPLETED");
     expect(done?.instance.currentSteps).toEqual([]);
-    // history = init + all attempts incl. the denied one (CANCELLED)
+    // history = init + the two executed commands — the early DENIED
+    // attempt never journalled (R5 H-3: pre-insert refusals leave no
+    // CANCELLED rows to flood the window).
     expect(
       done?.history.filter((e) => e.kind === PROCESS_INIT_KIND),
     ).toHaveLength(1);
-    expect(done?.history.some((e) => e.status === "CANCELLED")).toBe(true);
+    expect(done?.history.some((e) => e.status === "CANCELLED")).toBe(
+      false,
+    );
   });
 
   it("failed attempt with nothing pending → instance FAILED", async () => {

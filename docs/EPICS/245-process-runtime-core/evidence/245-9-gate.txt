@@ -261,3 +261,98 @@ R4 gate results:
     (effectAttempts counter via result-carried withEffectAttempt/
      effectAttemptsOf; listByInstance DB-side DESC window; suite 46/46)
   Pending: R5 delta re-audit to confirm H-1..H-4 closure.
+
+=== R5 remediation round (reviews/process-runtime-REVIEW-R5.md —
+    REQUEST CHANGES, 0C/6H/12M; triage: all 6H real) ===
+
+Phase A — @agentbadge/database@0.6.75 published + pinned:
+  markEffectBound(commandId, lease) — fenced RUNNING write bumping
+      result.effectAttempts: the honest "executor entered" marker
+      that survives a mid-call crash.
+  listPending/listExpiredLeases — WHERE status + ORDER BY + LIMIT
+      pushed to raw SQL (was full-table hydrate).
+  Package repo commit aa8121f; worktree pin 0.6.75. Journal suite 50/50.
+
+Highs:
+  R5-H-1 ops route actor "ops"→"ops:operator" (bare ns failed
+      NAMESPACE_RE — every route retry parsed to SYSTEM_KIND_EXTERNAL
+      denial); actor bound to operatorAuth principal id.
+  R5-H-2 resolveRetrySource (checks-retry.ts) — retryOf chain-walk
+      ≤8 hops to the root non-system command; every hop verified
+      row-columns ↔ stored-payload ↔ retry-target agree. A failed
+      retry's own envelope can never become the executeAs source.
+  R5-H-3 preInsertAuthorize mirrors the post-insert deterministic
+      legs (ownership FIRST so foreign actors get no step-state
+      oracle; then status → workflow → step → allowedKinds →
+      stepState → RUNNING-sibling/deps/currentSteps); lookup errors
+      degrade to post-insert legs. Dedup replay moved BEFORE the
+      gate — a recorded commandId replays its outcome even when the
+      step is now DONE.
+  R5-H-4 finish() seams evaluate deepFreeze(executeAs ?? command) —
+      delegation/consent/policy decide on the command that EXECUTES.
+  R5-H-5 orphans.ts — in-process orphan registry pid:stepId
+      (ORPHAN_GRACE_MS 300s). markOrphanLive pre-executor on money
+      rows; clearOrphanLive on landed outcome (any non-timeout);
+      dispatch defers ORPHAN_EFFECT_LIVE while a mark is live —
+      the timeout-orphan double-commit window is closed.
+  R5-H-6 roleBoundExpectedActor (wiring/sc-actors.ts) — offer→any
+      (first caller binds), accept→hop.receiver, handoff→custody
+      holder, settle→client (payer), verify→next receiver ?? client;
+      ledger-derived plan via shipmentState(light). authorizeStart:
+      supply-chain initiator must carry a deployment-chain wallet;
+      pid must equal sc:<context.shipmentId>.
+
+Mediums:
+  R5-M-1 retry outcome annotates result {executedCommandId,
+      executedWallet} (dispatch-outcome ApplyArgs.resultAnnotations).
+  R5-M-2 route occurrence counted per retryOf target (stable per
+      targeted failure); STEP_ID_RE aligned to command schema.
+  R5-M-3 CHECK_ERROR_MAX_ATTEMPTS → CANCELLED (infra refusal, not a
+      domain failure — can't poison step-state derivation).
+  R5-M-4 money defer loop cap 12 → FAILED LEDGER_UNAVAILABLE.
+  R5-M-5 markEffectBound pre-executor fenced write; money requeue no
+      longer conflates lease-recovery bumps (sweeper increment
+      dropped — the entry marker counts real attempts).
+  R5-M-6 runner lock: pg_locks ownership probe (SELECT 1 only proved
+      connectivity) + bounded client.end + halt flag checked between
+      rows mid-tick; extracted to wiring/background-lock.ts.
+  R5-M-7 sc: pid namespace reserved for supply-chain; startProcess
+      validates pid vs PROCESS_INSTANCE_ID_RE (sc:+128-char
+      shipmentId = 131 chars → brick confirmed real, PID_INVALID).
+  R5-M-8 deepFreeze (cycle-safe, exported from registry.ts) on
+      command/instance/workflow/executeAs/sharedDeps crossing the
+      seam+executor boundary.
+  R5-M-9 claimCommandRow: stored-parse FIRST (corrupt → terminal
+      COMMAND_ROW_MISMATCH CANCELLED — head-of-line poison fixed);
+      forged caller-vs-stored → release lease + DENIED.
+  R5-M-10 isMoneyRow: point-lookup init:<pid> row (initCommandId is
+      deterministic) → stepType; falls back to instances.get only
+      when the init row is absent; unresolvable → money-conservative.
+  R5-M-11 GET /process/:id surfaces truncated on the response.
+  R5-M-12 64-hex redaction label-aware (tx 0x<64> stays readable;
+      bare 64-hex → [hex]).
+
+Nits: distinct DEFERRED DispatchOutcome status (AWAITING_APPROVAL is
+  policy-only); single-flight jitter folds row.attempt;
+  canonicalJson deduped (registry single impl); DEFAULT_MONEY_PREFIXES
+  single export; negative resolve-cache removed (a def registered
+  after a miss resolves now); reconciled offer leg compares
+  per-hop receiver+amount against the commanded plan.
+
+R5 gate results:
+  bunx vitest run tests/process-runtime → 180/180 green
+    (19 r5 regressions: ops:operator parse, retryOf chain-walk
+     explicit+implicit, dead-link MALFORMED, wallet-required zero-row,
+     seam-sees-executeAs, ORPHAN_EFFECT_LIVE defer, role map
+     settle/accept/offer/unbound, PID_NAMESPACE_RESERVED,
+     INITIATOR_WALLET_REQUIRED, CHECK_ERROR→CANCELLED, defer cap,
+     effectAttempts=1 mid-call, forged-caller release+deny,
+     PID_INVALID on 131-char pid, labeled/bare 64-hex)
+  bunx tsc --noEmit → clean
+  bunx eslint → clean; all files ≤300 lines
+    (new splits: dispatch-preexec.ts, dispatch-lease.ts,
+     checks-retry.ts, wiring/background-lock.ts, wiring/sc-actors.ts)
+  Test fixtures: seedFailedRow honours the stored-command invariant;
+      vitest.setup afterEach resetOrphansForTests (module-scoped
+      registry can't leak marks between cases).
+  Pending: R6 delta re-audit to confirm R5 closure.

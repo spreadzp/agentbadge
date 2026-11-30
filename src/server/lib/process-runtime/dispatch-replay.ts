@@ -11,13 +11,15 @@ import type { ExecutionCommand } from "./commands";
 import { matchActor, ownership } from "./checks-actors";
 import {
   CHECK_DENY,
+  stepStateLeg,
   type CheckContext,
   type CheckResult,
 } from "./checks-legs";
+import { PROCESS_HISTORY_CAP, type ProcessInstance } from "./instance";
 import { sanitizeEcho } from "./text";
-import type { ProcessInstance } from "./instance";
+import { canonicalJson } from "./workflows/registry";
 import type { JournalEntryView } from "./ports";
-import type { RuntimeProcessStep } from "./types";
+import type { RuntimeWorkflowDefinition } from "./types";
 import type { DispatchOutcome } from "./dispatch";
 
 const reasonOf = (e: JournalEntryView, fallback = "FAILED"): string => {
@@ -52,19 +54,6 @@ export function replay(entry: JournalEntryView): DispatchOutcome {
   }
 }
 
-const canonical = (v: unknown): string => JSON.stringify(sortKeys(v));
-const sortKeys = (v: unknown): unknown => {
-  if (Array.isArray(v)) return v.map(sortKeys);
-  if (typeof v === "object" && v !== null) {
-    return Object.fromEntries(
-      Object.keys(v as Record<string, unknown>)
-        .sort()
-        .map((k) => [k, sortKeys((v as Record<string, unknown>)[k])]),
-    );
-  }
-  return v;
-};
-
 /**
  * A duplicate insert is a replay ONLY when the incoming command is
  * identical to the recorded one (245-9 audit M-2): same instance,
@@ -79,7 +68,7 @@ export function commandMatchesRow(
     entry.processInstanceId === command.processInstanceId &&
     entry.stepId === command.stepId &&
     entry.kind === command.kind &&
-    canonical(entry.payload) === canonical(command)
+    canonicalJson(entry.payload) === canonicalJson(command)
   );
 }
 
@@ -116,18 +105,30 @@ export async function preInsertAuthorize(
   instance: ProcessInstance,
   ctx: Pick<
     CheckContext,
+    | "journal"
     | "expectedActor"
     | "allowUnconstrainedActor"
     | "moneyStepPrefixes"
     | "runtimeChainId"
   >,
-  step?: RuntimeProcessStep,
+  workflow?: RuntimeWorkflowDefinition,
 ): Promise<DispatchOutcome | null> {
   const denyOf = (own: { denied: CheckResult }): DispatchOutcome | null =>
     own.denied.allowed === false
       ? denied(command.commandId, own.denied.reasonCode, own.denied.message)
       : null;
+
   if (command.kind === "CancelProcess") {
+    // Deterministic refusal first (R5 H-3): cancel is reachable on
+    // ACTIVE and FAILED instances only — a terminal instance's
+    // cancel can never pass, so it must not land a row.
+    if (!["ACTIVE", "FAILED"].includes(instance.status)) {
+      return denied(
+        command.commandId,
+        CHECK_DENY.INSTANCE_NOT_ACTIVE,
+        `instance ${instance.id} is ${instance.status}`,
+      );
+    }
     // Same authority model as the post-insert cancel leg: the recorded
     // initiator is the owner; without one the lookup decides.
     if (instance.initiator) {
@@ -158,15 +159,133 @@ export async function preInsertAuthorize(
     );
     return own && "denied" in own ? denyOf(own) : null;
   }
+
+  // Ownership FIRST (R5 H-3): mirrors the post-insert identity leg —
+  // a foreign actor is denied on identity before any step-state
+  // verdict, so the gate leaks no step-state oracle. An expectedActor
+  // that resolves `any` for domain commands lets a wallet-bearer
+  // reach the deterministic legs — the state refusals below still
+  // refuse what can never execute (and H-6 role-bound actors make
+  // this leg meaningful again).
+  let degraded = false;
   if (!ctx.expectedActor) {
-    return ctx.allowUnconstrainedActor
-      ? null
-      : denied(
-          command.commandId,
-          CHECK_DENY.ACTOR_LOOKUP_UNCONFIGURED,
-          "no expectedActor lookup configured for a domain command",
-        );
+    if (!ctx.allowUnconstrainedActor) {
+      return denied(
+        command.commandId,
+        CHECK_DENY.ACTOR_LOOKUP_UNCONFIGURED,
+        "no expectedActor lookup configured for a domain command",
+      );
+    }
+  } else {
+    const step = workflow?.steps.find((s) => s.stepId === command.stepId);
+    const own = await ownership(command, ctx, step, instance).catch(
+      () => null,
+    );
+    if (own && "denied" in own) return denyOf(own);
+    if (own === null) degraded = true; // lookup threw — post-insert decides
   }
-  const own = await ownership(command, ctx, step, instance).catch(() => null);
-  return own && "denied" in own ? denyOf(own) : null;
+
+  // ── deterministic state refusals (R5 H-3) — the same verdicts the
+  // post-insert legs compute, run BEFORE insert so a command that
+  // can never execute never lands a row.
+  if (instance.status !== "ACTIVE") {
+    return denied(
+      command.commandId,
+      CHECK_DENY.INSTANCE_NOT_ACTIVE,
+      `instance ${instance.id} is ${instance.status}`,
+    );
+  }
+  if (!workflow) {
+    return denied(
+      command.commandId,
+      CHECK_DENY.WORKFLOW_UNRESOLVED,
+      `no workflow definition for ${instance.workflowId}@${instance.version}`,
+    );
+  }
+  const step = workflow.steps.find((s) => s.stepId === command.stepId);
+  if (!step) {
+    return denied(
+      command.commandId,
+      CHECK_DENY.STEP_NOT_FOUND,
+      `step "${command.stepId}" not in ${workflow.workflowId}@${workflow.version}`,
+    );
+  }
+  // Definition-declared kind gate — same fail-closed shape as the
+  // post-insert leg (malformed ≠ absent).
+  const allowedKinds = step.config?.allowedKinds;
+  if (allowedKinds !== undefined) {
+    if (
+      !Array.isArray(allowedKinds) ||
+      !allowedKinds.every((k) => typeof k === "string")
+    ) {
+      return denied(
+        command.commandId,
+        CHECK_DENY.KIND_NOT_ALLOWED,
+        `step "${command.stepId}" declares malformed allowedKinds`,
+      );
+    }
+    if (!allowedKinds.includes(command.kind)) {
+      return denied(
+        command.commandId,
+        CHECK_DENY.KIND_NOT_ALLOWED,
+        `kind ${command.kind} is not allowed on step "${command.stepId}"`,
+      );
+    }
+  }
+  // Step-state legs need history — bounded read. A truncated window
+  // is unsound for derivation: degrade to the post-insert legs, which
+  // deny HISTORY_TRUNCATED themselves. Infra errors degrade the same
+  // way (the gate is a shield, not the authority).
+  const history = await ctx.journal
+    .listByInstance(instance.id, { limit: PROCESS_HISTORY_CAP + 1 })
+    .catch(() => null);
+  if (history && history.length <= PROCESS_HISTORY_CAP) {
+    const ss = stepStateLeg(command, history, instance.id);
+    if ("denied" in ss) {
+      return denied(
+        command.commandId,
+        ss.denied.reasonCode,
+        ss.denied.message,
+      );
+    }
+    // Single-flight (R4 H-3): a RUNNING sibling may be mid-domain-
+    // call right now. Post-insert this is a DEFER (reschedule);
+    // pre-insert there is no row to reschedule — the honest outcome
+    // is a DENIED verdict the caller can re-issue after.
+    const sibling = history.find(
+      (h) =>
+        h.stepId === command.stepId &&
+        h.commandId !== command.commandId &&
+        h.status === "RUNNING",
+    );
+    if (sibling) {
+      return denied(
+        command.commandId,
+        CHECK_DENY.STEP_IN_FLIGHT,
+        `step "${command.stepId}" has in-flight sibling ${sibling.commandId} — single-flight`,
+      );
+    }
+    const missing = step.dependsOn.filter((d) => !ss.doneSteps.has(d));
+    if (missing.length > 0) {
+      return denied(
+        command.commandId,
+        CHECK_DENY.DEPS_UNSATISFIED,
+        `step "${command.stepId}" dependsOn unsatisfied: ${missing.join(",")}`,
+      );
+    }
+    if (
+      instance.currentSteps.length > 0 &&
+      !instance.currentSteps.includes(command.stepId)
+    ) {
+      return denied(
+        command.commandId,
+        CHECK_DENY.STEP_NOT_EXECUTABLE,
+        `step "${command.stepId}" not executable on ${instance.id}`,
+      );
+    }
+  }
+  // Every deterministic leg passed (or degraded). The post-insert
+  // legs re-run under the lock — the authoritative verdict.
+  void degraded;
+  return null;
 }

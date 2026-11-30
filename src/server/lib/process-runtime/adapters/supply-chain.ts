@@ -13,12 +13,9 @@
  * wallet (ctx.matchedWallet — R2 H-1). Idempotency (R2 H-2): each
  * leg reconciles against the derived shipment state first — an
  * effect that already committed resolves DONE without re-calling
- * domain (sc-state.ts holds the helpers).
- *
- * Boundary errors + domain guard refusals (ShipmentOrderError) →
- * REJECTED — a refusal, never a failure mark; only unknown state
- * stays FAILED (R2 H-4).
- *
+ * domain (sc-state.ts holds the helpers). Boundary errors + domain
+ * guard refusals (ShipmentOrderError) → REJECTED — a refusal, never
+ * a failure mark; only unknown state stays FAILED (R2 H-4).
  * (adapters/ is exempt from the kernel purity scan — it may import
  * the domain + @agentbadge/database types.)
  */
@@ -121,7 +118,14 @@ async function run(
         }
         const rs = await readState(deps, bound.id, ctx.now);
         if ("deferred" in rs) return rs.deferred;
-        const r0 = reconciled(stepType, rs.state, actor, undefined, expected);
+        const r0 = reconciled(
+          stepType,
+          rs.state,
+          actor,
+          undefined,
+          expected,
+          p.data.hops,
+        );
         if (r0) return r0;
         if (ctx.signal?.aborted) return aborted();
         const r = await createShipment(

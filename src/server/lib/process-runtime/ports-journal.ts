@@ -115,6 +115,18 @@ export interface JournalPort {
     },
     observedLease: { owner: string; untilMs: number },
   ): Promise<JournalEntryView | null>;
+  /**
+   * Pre-executor effect marker (R5 audit M-5): a fenced RUNNING
+   * write that bumps the row's result.effectAttempts BEFORE the
+   * domain call — the honest "the executor entered" record. A crash
+   * or lease-expiry mid-call still leaves the marker, so a recovered
+   * row's counter reflects real executor entries rather than only
+   * the cycles that reached an outcome mapper. null → fence lost.
+   */
+  markEffectBound(
+    commandId: string,
+    fence: { owner: string; untilMs: number },
+  ): Promise<JournalEntryView | null>;
   /** Retry variant of lease recovery — RUNNING → PENDING. */
   recoverExpiredReschedule(
     commandId: string,

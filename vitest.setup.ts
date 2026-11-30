@@ -72,3 +72,10 @@ process.env.MOCK_IPFS ??= "true";
 // Provide global require for ESM interop in vitest
 import { createRequire } from "node:module";
 (globalThis as any).require = createRequire(import.meta.url);
+
+// R5 H-5: the process-runtime orphan registry is module-scoped —
+// clear it between cases so a mark from one test can't leak into the
+// next (suites share pid:stepId conventions).
+import { afterEach } from "vitest";
+import { resetOrphansForTests } from "./src/server/lib/process-runtime/orphans";
+afterEach(() => resetOrphansForTests());

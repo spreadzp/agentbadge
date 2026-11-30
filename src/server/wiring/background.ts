@@ -18,10 +18,8 @@ import { startIdentitySweeper } from "../services/identity-sweeper";
 import { startKnowledgeOverdueSweeper } from "../services/knowledge-overdue-sweeper";
 import { startVenueBillingSweeper } from "../lib/venue/billing";
 import { startBoardOutboxDispatcher } from "../lib/board/dispatch";
-import {
-  startProcessSweeper,
-  stopProcessSweeper,
-} from "../lib/process-runtime/sweeper";
+import { startProcessSweeper } from "../lib/process-runtime/sweeper";
+import { superviseRunnerLock } from "./background-lock";
 import { registerExecutor } from "../lib/process-runtime/executors";
 import { buildRuntimeDispatchDeps } from "./process-runtime-deps";
 import "../lib/process-runtime/steps"; // 245-6: registers system.* executors
@@ -54,110 +52,6 @@ process.on("uncaughtException", (err: Error) => {
   console.error("[process] uncaught exception:", err);
   captureError(err);
 });
-
-/**
- * R2 H-5 + R3 M-3 + R4 M-3: single-runner lock — `pg_try_advisory_lock`
- * on a fixed key over a DEDICATED connection (session-scoped: pooled
- * queries can't hold it; the lock auto-releases when this process
- * dies). Liveness is watched with a QUERY-TIMEOUT-bounded probe — a
- * hung connection used to never report. `lost` resolves the moment
- * the lock drops so the caller can stop draining and re-acquire.
- */
-async function holdRunnerLock(): Promise<{
-  held: boolean;
-  lost: Promise<void>;
-}> {
-  const url = process.env.DATABASE_URL;
-  // Fail-closed (R3 M-3): without Postgres there is no lock to
-  // hold — claiming "single" on a shared deployment would be a lie.
-  if (!url) return { held: false, lost: Promise.resolve() };
-  const { Client } = await import("pg");
-  const client = new Client({
-    connectionString: url,
-    connectionTimeoutMillis: 10_000,
-    // A hung probe must report as lost, not wait forever (R4 M-3).
-    query_timeout: 15_000,
-  });
-  try {
-    await client.connect();
-    const r = await client.query<{ got: boolean }>(
-      "SELECT pg_try_advisory_lock($1) AS got",
-      [0x245_001],
-    );
-    if (r.rows[0]?.got !== true) {
-      await client.end();
-      return { held: false, lost: Promise.resolve() };
-    }
-  } catch (e) {
-    try {
-      await client.end();
-    } catch {
-      /* connection already dead */
-    }
-    console.warn("[process-runtime] SINGLE_RUNNER lock probe failed:", e);
-    return { held: false, lost: Promise.resolve() };
-  }
-  let resolveLost!: () => void;
-  const lost = new Promise<void>((r) => {
-    resolveLost = r;
-  });
-  let lostFired = false;
-  const lostOnce = (why: string) => {
-    if (lostFired) return;
-    lostFired = true;
-    clearInterval(probe);
-    console.warn(`[process-runtime] runner-lock lost (${why})`);
-    try {
-      void client.end();
-    } catch {
-      /* already dead */
-    }
-    resolveLost();
-  };
-  // A dead connection drops the advisory lock server-side — probe
-  // and hand off instead of draining without the guard (R3 M-3).
-  const probe = setInterval(() => {
-    client.query("SELECT 1").catch(() => lostOnce("probe failed"));
-  }, 30_000);
-  if (typeof probe.unref === "function") probe.unref();
-  client.on("error", (e) => lostOnce(e.message));
-  return { held: true, lost };
-}
-
-/**
- * Single-runner supervision (R4 audit M-3): hold the advisory lock
- * while it is available, drain only while held, and RE-ACQUIRE after
- * a loss — a dead holder used to leave this replica idle until
- * restart. Jittered backoff keeps standbys from stampeding the lock
- * when a holder dies. An in-flight tick may still drain briefly
- * post-loss — bounded by per-row claim CAS (a second holder can
- * never share a lease token), documented residual.
- */
-function superviseRunnerLock(
-  deps: Parameters<typeof startProcessSweeper>[0],
-): void {
-  const sleep = (ms: number) =>
-    new Promise((r) => setTimeout(r, ms));
-  void (async () => {
-    for (;;) {
-      const h = await holdRunnerLock();
-      if (!h.held) {
-        // Someone else runs the sweeper — stand by and retry.
-        await sleep(15_000 + Math.random() * 15_000);
-        continue;
-      }
-      startProcessSweeper(deps);
-      await h.lost;
-      console.warn(
-        "[process-runtime] SINGLE_RUNNER: advisory lock lost — stopping sweeper, re-acquiring",
-      );
-      await stopProcessSweeper();
-      await sleep(5_000 + Math.random() * 10_000);
-    }
-  })().catch((e) => {
-    console.error("[process-runtime] runner-lock supervision died:", e);
-  });
-}
 
 // Rebuild directory/A2A/market caches from HCS in background (SLICE-7-2:
 // graceful degradation — server starts immediately with empty cache, rebuilds

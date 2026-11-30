@@ -191,7 +191,13 @@ async function seedFailedRow(
   stepId: string,
   storedCommand: ExecutionCommand | Record<string, unknown>,
 ) {
-  const id = randomUUID();
+  // R5 M-1: the row's commandId must equal the stored command's own
+  // id — dispatch always writes them consistent, and the retry
+  // source walk refuses rows where they disagree.
+  const id =
+    typeof (storedCommand as { commandId?: unknown }).commandId === "string"
+      ? (storedCommand as { commandId: string }).commandId
+      : randomUUID();
   await journal.insert({
     commandId: id,
     processInstanceId: "proc-1",
@@ -299,7 +305,7 @@ describe("R4 H-2: pre-insert authorization", () => {
 });
 
 describe("R4 H-3: step-level single-flight", () => {
-  it("RUNNING sibling on the step → AWAITING_APPROVAL STEP_IN_FLIGHT", async () => {
+  it("RUNNING sibling on the step → DENIED STEP_IN_FLIGHT, no row", async () => {
     const cap: Capture = {};
     const { deps, journal, instances } = mkDeps({
       executor: captureExecutor(cap),
@@ -315,11 +321,14 @@ describe("R4 H-3: step-level single-flight", () => {
     });
     await journal.claim(siblingId, { owner: "other", untilMs: 2_000_000 });
     const r = await dispatch(mkCmd({ stepId: "a" }), deps);
-    expect(r.status).toBe("AWAITING_APPROVAL");
+    // R5 H-3: the single-flight refusal moved PRE-insert — the caller
+    // gets a DENIED verdict and re-issues later; no flood row lands
+    // (R4 semantics deferred the row PENDING inside the journal).
+    expect(r.status).toBe("DENIED");
     expect(r.reasonCode).toBe("STEP_IN_FLIGHT");
     expect(cap.command).toBeUndefined(); // single-flight held
     const row = await journal.getByCommandId(r.commandId);
-    expect(row?.status).toBe("PENDING"); // deferred, retriable
+    expect(row).toBeNull(); // never journalled
   });
 
   it("PENDING sibling does NOT block — queued rows aren't mid-effect", async () => {

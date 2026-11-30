@@ -12,25 +12,16 @@
 import { randomUUID } from "node:crypto";
 
 import type { ExecutionCommand } from "./commands";
-import { CHECK_DENY, runSystemChecks } from "./checks";
 import { claimCommandRow } from "./dispatch-claim";
 import { withProcessLock } from "./locks";
-import { sanitizeEcho } from "./text";
+import { markOrphanLive, orphanLiveUntil } from "./orphans";
+import { CHECK_BUDGET_MS, MONEY_ATTEMPT_MAX, preExecLeg } from "./dispatch-preexec";
+import { deepFreeze } from "./workflows/registry";
 import type { DispatchDeps, DispatchOutcome } from "./dispatch";
-import { applyOutcome, effectAttemptsOf } from "./dispatch-outcome";
+import { applyOutcome } from "./dispatch-outcome";
 import type { ExecutionOutcome } from "./ports";
 
 const DEFAULT_EXECUTOR_TIMEOUT_MS = 25_000;
-/** Checks+history+seam budget — the lease must outlive executor +
- *  this margin so a slow check can't burn the claim window (R2 H-5). */
-const CHECK_BUDGET_MS = 60_000;
-const DEFAULT_MONEY_PREFIXES: readonly string[] = ["supply-chain."];
-/** CHECK_ERROR retries — bounded like lease recovery (R2 M-3). */
-const CHECK_RETRY_MAX = 8;
-const CHECK_RETRY_BASE_MS = 5_000;
-const CHECK_RETRY_CAP_MS = 300_000;
-/** Money-step executor attempt cap (R3 H-2): past it → NEEDS_RECONCILE. */
-const MONEY_ATTEMPT_MAX = 5;
 
 /** Shared post-insert leg: lock → fenced claim → checks → executor. */
 export async function executeClaimed(
@@ -62,7 +53,10 @@ export async function executeClaimed(
     // command + the lease helpers.
     const c = await claimCommandRow({ command, journal, lease, now });
     if ("outcome" in c) return c.outcome;
-    command = c.command;
+    // R5 M-8: objects crossing the seam/executor boundary are frozen —
+    // a mutating adapter could otherwise corrupt the command the row
+    // replays from, or the shared deps record, for every later leg.
+    command = deepFreeze(c.command);
     const { claimed, ls, lostLease, writeFailed, fail } = c;
     let instance: Awaited<ReturnType<DispatchDeps["instances"]["get"]>> = null;
     try {
@@ -72,157 +66,73 @@ export async function executeClaimed(
       // the sweep legs recover it. Honest state, no strand (R2 M-3).
       return { commandId: command.commandId, status: "IN_FLIGHT", replayed: false };
     }
+    if (instance) deepFreeze(instance);
 
     // Single lookups under the lock: instance → workflow → checks.
     const workflow = instance
       ? deps.resolveWorkflow(instance.workflowId, instance.version)
       : undefined;
+    if (workflow) deepFreeze(workflow);
     // Curated deps record shared by seams AND executors (R3 M-9,
     // R4 M-5): caller's executorDeps plus kernel-owned fields — which
     // spread LAST so wiring can't shadow them. Journal + auth seams
     // never reach a domain seam's or executor's deps surface.
-    const sharedDeps = {
+    // R5 M-8: the RECORD is frozen (shape pinned) — the services
+    // inside stay live; deep-freezing a store's internals would be
+    // invasive.
+    const sharedDeps = Object.freeze({
       ...(deps.executorDeps ?? {}),
       instances: deps.instances,
       resolveWorkflow: deps.resolveWorkflow,
-    } as Record<string, unknown>;
+    }) as Record<string, unknown>;
 
-    let check;
-    try {
-      check = await runSystemChecks(command, {
-        journal,
-        instance,
-        workflow,
-        expectedActor: deps.expectedActor,
-        allowUnconstrainedActor: deps.allowUnconstrainedActor,
-        runtimeChainId: deps.runtimeChainId,
-        moneyStepPrefixes: deps.moneyStepPrefixes,
-        delegation: deps.delegation,
-        consent: deps.consent,
-        policy: deps.policy,
-        deps: sharedDeps,
-        now,
-      });
-    } catch (e) {
-      // A check-layer throw is infra (store/seam), not a verdict —
-      // bounded backoff retry (R2 M-3): due at now+2^attempt*base so
-      // a poison row can't spin every tick, and capped — the last
-      // attempt lands FAILED, never an infinite requeue loop.
-      if ((claimed.attempt ?? 1) >= CHECK_RETRY_MAX) {
-        return fail(
-          "CHECK_ERROR_MAX_ATTEMPTS",
-          e instanceof Error ? e.message : String(e),
-          "FAILED",
-        );
-      }
-      try {
-        const backoff = Math.min(
-          CHECK_RETRY_CAP_MS,
-          CHECK_RETRY_BASE_MS * 2 ** Math.max(0, (claimed.attempt ?? 1) - 1),
-        );
-        const landed = await ls.requeue({
-          incrementAttempt: true,
-          scheduledAtMs: now() + backoff,
-          lastError: "CHECK_ERROR",
-        });
-        if (!landed) return lostLease();
-      } catch {
-        return writeFailed();
-      }
-      return {
-        commandId: command.commandId,
-        status: "IN_FLIGHT",
-        reasonCode: CHECK_DENY.CHECK_ERROR,
-        message: sanitizeEcho(e instanceof Error ? e.message : String(e)),
-        replayed: false,
-      };
-    }
-    if (check.allowed === false) {
-      return fail(check.reasonCode, check.message);
-    }
-    if (check.allowed === "defer") {
-      const at = now() + check.deferMs;
-      try {
-        const landed = await ls.requeue({
-          scheduledAtMs: at,
-          lastError: check.reasonCode,
-        });
-        if (!landed) return lostLease();
-      } catch {
-        return writeFailed();
-      }
-      return {
-        commandId: command.commandId,
-        status: "AWAITING_APPROVAL",
-        reasonCode: check.reasonCode,
-        message: check.message,
-        scheduledAtMs: at,
-        replayed: false,
-      };
-    }
+    // Pre-executor block (dispatch-preexec.ts): checks → verdict
+    // mapping → step/executor resolution → volatile guard → money cap.
+    const p = await preExecLeg({
+      command,
+      work: c,
+      deps,
+      journal,
+      instance,
+      workflow,
+      sharedDeps,
+      now,
+    });
+    if ("outcome" in p) return p.outcome;
+    const { check, step, executor, money, effectAttempts } = p;
 
-    // CancelProcess is a kernel transition, not an executor call
-    // (245-9 audit H-2): the row itself is the cancel marker.
-    if (command.kind === "CancelProcess") {
-      try {
-        const landed = await ls.done({ status: "DONE", result: { cancelled: true } });
-        if (!landed) return lostLease();
-      } catch {
-        return writeFailed();
-      }
-      return { commandId: command.commandId, status: "DONE", replayed: false };
-    }
-    const step = check.step;
-    if (!step) {
-      return fail(
-        CHECK_DENY.STEP_NOT_FOUND,
-        `allowed command "${command.commandId}" resolved no workflow step`,
+    // Orphan single-flight (R5 H-5): a previous attempt may still be
+    // live inside its domain call (timeout orphans can't be
+    // cancelled). The row is claimable — the journal can't see the
+    // orphan — but a second live call is the double-commit the
+    // single-flight leg exists to stop. Defer until the orphan's
+    // grace ends; the domain dedups on its own key meanwhile.
+    if (money) {
+      const orphanUntil = orphanLiveUntil(
+        command.processInstanceId,
+        command.stepId,
+        now(),
       );
-    }
-
-    const executor = deps.resolveExecutor(step.stepType);
-    if (!executor) {
-      return fail(
-        CHECK_DENY.EXECUTOR_UNRESOLVED,
-        `no executor for stepType "${step.stepType}"`,
-      );
-    }
-
-    // Volatile-journal guard (R2 M-6 — inverted): EVERY stepType is
-    // side-effecting unless the executor declares purity — a future
-    // money domain is guarded by default, not by prefix list.
-    if (
-      journal.volatile !== false &&
-      !deps.allowVolatileJournal &&
-      executor.allowsVolatileJournal !== true
-    ) {
-      return fail(
-        CHECK_DENY.JOURNAL_VOLATILE,
-        `stepType "${step.stepType}" requires a durable journal`,
-      );
-    }
-
-    // Money prefixes are ADDITIVE (R3 H-4): defaults can't be
-    // weakened by wiring — extras only extend coverage.
-    const money = [
-      ...DEFAULT_MONEY_PREFIXES,
-      ...(deps.moneyStepPrefixes ?? []),
-    ].some((p) => step.stepType.startsWith(p));
-
-    // Effect-attempt cap on money paths (R3 H-2, R4 M-1): after
-    // MONEY_ATTEMPT_MAX executor-bound attempts the row lands FAILED
-    // NEEDS_RECONCILE — the domain call may or may not have
-    // committed, so reconcile is a human/system decision, never
-    // another blind retry. Infra requeues (check-error, deferral,
-    // lease recovery) don't burn the cap — only attempts whose
-    // outcome left effect state unknown count.
-    const effectAttempts = effectAttemptsOf(claimed.result);
-    if (money && effectAttempts >= MONEY_ATTEMPT_MAX) {
-      return fail(
-        "NEEDS_RECONCILE",
-        `money step "${step.stepType}" reached ${MONEY_ATTEMPT_MAX} effect attempts`,
-        "FAILED",
-      );
+      if (orphanUntil !== null) {
+        try {
+          const landed = await ls.requeue({
+            scheduledAtMs: Math.min(orphanUntil, now() + 60_000),
+            lastError: "ORPHAN_EFFECT_LIVE",
+          });
+          if (!landed) return lostLease();
+        } catch {
+          return writeFailed();
+        }
+        return {
+          commandId: command.commandId,
+          status: "DEFERRED",
+          reasonCode: "ORPHAN_EFFECT_LIVE",
+          message:
+            "a previous attempt may still be live in the domain call — deferring",
+          scheduledAtMs: Math.min(orphanUntil, now() + 60_000),
+          replayed: false,
+        };
+      }
     }
 
     // Lease revalidation (R3 M-6): if checks+history already burned
@@ -238,6 +148,31 @@ export async function executeClaimed(
         replayed: false,
       };
     }
+
+    // Effect marker (R5 M-5): the fenced write lands BEFORE the
+    // domain call — the row records "the executor entered" even if
+    // the process dies mid-call. A recovered row's effectAttempts
+    // then counts real entries, and the marker write failing means
+    // our fence is gone (lostLease) — never run unmarked.
+    if (money) {
+      try {
+        const marked = await journal.markEffectBound(
+          command.commandId,
+          lease,
+        );
+        if (!marked) return lostLease();
+      } catch {
+        // Marker write threw — do NOT execute: an unmarked money call
+        // is exactly what the cap cannot bound. The row stays RUNNING
+        // under our lease; recovery re-drives it.
+        return writeFailed();
+      }
+      // The attempt is now possibly-orphan until an outcome maps
+      // (R5 H-5): mark it live BEFORE the call so a crash mid-call
+      // still blocks a concurrent re-entry.
+      markOrphanLive(command.processInstanceId, command.stepId, now());
+    }
+
     const ac = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let outcome: ExecutionOutcome | undefined;
@@ -248,7 +183,7 @@ export async function executeClaimed(
         // its payload satisfies the adapter schema and its actorRef
         // carries the actor authenticated at the original dispatch —
         // a SYSTEM retry marker can never reach the adapter.
-        executor.execute(check.executeAs ?? command, {
+        executor.execute(check.executeAs ? deepFreeze(check.executeAs) : command, {
           now,
           deps: sharedDeps,
           step,
@@ -276,6 +211,9 @@ export async function executeClaimed(
     } finally {
       if (timer) clearTimeout(timer);
     }
+    // The executor call resolved (or threw non-timeout) — the
+    // orphan mark clears inside applyOutcome; a timeout leaves it
+    // standing (R5 H-5).
     return applyOutcome({
       commandId: command.commandId,
       ls,
@@ -286,6 +224,20 @@ export async function executeClaimed(
       moneyRetryBaseMs: 1_000,
       moneyMaxAttempts: MONEY_ATTEMPT_MAX,
       effectAttempts,
+      attempt: claimed.attempt ?? 1,
+      orphanKey:
+        money
+          ? { pid: command.processInstanceId, stepId: command.stepId }
+          : undefined,
+      // Retry attribution (R5 M-1): the row records WHICH verified
+      // command + wallet actually executed — the RetryStep envelope's
+      // own id is not the executed command.
+      resultAnnotations: check.executeAs
+        ? {
+            executedCommandId: check.executeAs.commandId,
+            executedWallet: check.matchedWallet?.value,
+          }
+        : undefined,
       now,
       outcome,
       execError,

@@ -10,7 +10,7 @@ import { getDatabase } from "../lib/database";
 import type { DispatchDeps } from "../lib/process-runtime/dispatch";
 import {
   journalInstancePort,
-  type ProcessInstance,
+  SHIPMENT_PID_PREFIX,
   type ProcessRuntimeDeps,
 } from "../lib/process-runtime/instance";
 import {
@@ -19,37 +19,13 @@ import {
 } from "../lib/process-runtime/workflows";
 import { resolveExecutor } from "../lib/process-runtime/executors";
 import type { JournalPort } from "../lib/process-runtime/ports";
-import type { ExpectedActorLookup } from "../lib/process-runtime/ports-checks";
+import { walletRefsOf } from "../lib/process-runtime/checks-actors";
+import { roleBoundExpectedActor } from "./sc-actors";
 import type { ActorRef } from "../lib/process-runtime/types";
 
-/**
- * Actor model (R4 audit M-10): binding the initiator to EVERY step
- * made counterparties unable to act — a receiver could never drive
- * their accept/settle, and a step the initiator doesn't own would
- * still attest them as actor. Domain steps are `any`-verdict: any
- * wallet-bearing actor may drive them, the kernel's ownership leg
- * still requires a deployment-chain wallet on money steps and the
- * DOMAIN attributes the effect to the checked actor. CancelProcess
- * stays initiator-bound — the recorded starter is the cancel
- * authority (the kernel's cancel leg re-verifies it too). Role-level
- * binding (per-step expected actor) lands with the 244 gate model.
- */
-export const initiatorBoundExpectedActor: ExpectedActorLookup = (
-  command,
-  ctx: { instance?: ProcessInstance },
-) => {
-  if (command.kind === "CancelProcess") {
-    return ctx.instance?.initiator
-      ? { kind: "actor", actor: ctx.instance.initiator }
-      : { kind: "none" };
-  }
-  return {
-    kind: "any",
-    reason:
-      "domain steps are open to any wallet-bearing actor — the domain " +
-      "attributes the effect to the checked actor (R4 audit M-10)",
-  };
-};
+// Actor map lives in sc-actors.ts (max-lines split) — re-exports keep
+// the import surface unchanged (ops route imports the deprecated name).
+export { initiatorBoundExpectedActor, roleBoundExpectedActor } from "./sc-actors";
 
 /**
  * dispatch() is fail-closed until a real authenticated-caller
@@ -96,7 +72,11 @@ export function resolveRuntimeWorkflow(
   } else {
     def = getDefinition(workflowId, version);
   }
-  if (resolveCache.size < RESOLVE_CACHE_MAX) resolveCache.set(key, def);
+  // Hits only (R5 nit): a cached `undefined` is a negative cache —
+  // a def registered AFTER a miss would stay unresolvable forever.
+  if (def !== undefined && resolveCache.size < RESOLVE_CACHE_MAX) {
+    resolveCache.set(key, def);
+  }
   return def;
 }
 
@@ -118,7 +98,12 @@ export function buildRuntimeDispatchDeps(): DispatchDeps {
     // Wallet identity pins to the deployment chain — an eip155 ref
     // on a foreign chain is a different actor (R2 H-1).
     runtimeChainId: processRuntime?.chainId,
-    expectedActor: initiatorBoundExpectedActor,
+    // Role-bound ownership (R5 H-6): supply-chain steps pin their
+    // role-holder wallet from the ledger-derived plan — the kernel
+    // is no longer a pass-through to the domain's guards.
+    expectedActor: roleBoundExpectedActor({
+      ledger: getDatabase().econLedger,
+    }),
     authenticateActor: denyAllAuthenticateActor,
     // Executors see ONLY this record (R3 M-9): ShipmentDeps rides
     // here — the ambient deps (journal, auth seams) never leak into
@@ -156,9 +141,28 @@ export function buildProcessRuntimeDeps(): ProcessRuntimeDeps {
       return getDefinition(workflowId, "1.0.0") ? "1.0.0" : undefined;
     },
     authorizeStart: (a) => {
+      // The sc: pid namespace is reserved for supply-chain bindings
+      // (R5 M-7): a non-supply-chain start claiming `sc:*` would
+      // squat a shipment's binding slot.
+      if (
+        a.workflowId !== "supply-chain" &&
+        a.processInstanceId.startsWith(SHIPMENT_PID_PREFIX)
+      ) {
+        return {
+          ok: false as const,
+          code: "PID_NAMESPACE_RESERVED",
+          message:
+            `pid namespace "${SHIPMENT_PID_PREFIX}" is reserved for ` +
+            `supply-chain instances (got ${a.processInstanceId} on ` +
+            `${a.workflowId})`,
+        };
+      }
       // The initiator must carry a deployment-chain wallet — a
       // wallet-less starter can never act on its own money steps and
-      // records a cancel authority nobody can exercise.
+      // records a cancel authority nobody can exercise (R5 H-6:
+      // authorizeStart authenticates the initiator now — previously
+      // any caller could record a wallet-less or foreign-chain
+      // starter as the process's cancel authority).
       if (a.workflowId === "supply-chain") {
         const shipmentId = a.context?.shipmentId;
         const want =
@@ -172,6 +176,20 @@ export function buildProcessRuntimeDeps(): ProcessRuntimeDeps {
             message:
               `supply-chain instances bind pid to context.shipmentId ` +
               `(expected ${want ?? "sc:<shipmentId>"}, got ${a.processInstanceId})`,
+          };
+        }
+        const chainId = getConfig().processRuntime?.chainId;
+        if (
+          !a.initiator ||
+          walletRefsOf(a.initiator, chainId).length === 0
+        ) {
+          return {
+            ok: false as const,
+            code: "INITIATOR_WALLET_REQUIRED",
+            message:
+              "supply-chain starts require an initiator carrying a " +
+              "deployment-chain wallet — the initiator is the process's " +
+              "cancel authority and its first client",
           };
         }
       }

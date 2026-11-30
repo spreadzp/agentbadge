@@ -28,6 +28,7 @@ import {
   systemCommandId,
   type ExecutionCommand,
 } from "../../lib/process-runtime/commands";
+import { STEP_ID_RE } from "../../lib/process-runtime/types";
 import { dispatchSystem, type DispatchDeps } from "../../lib/process-runtime/dispatch";
 import { definitionHash } from "../../lib/process-runtime/workflows";
 import {
@@ -40,17 +41,20 @@ import type { ActorRef } from "../../lib/process-runtime/types";
 
 // R3 M-1: the real pid shape is `[\w:.-]{1,128}` (`proc:<uuid>`,
 // `sc:<shipmentId>`) — the old /^proc_/ regex 404'd every live id.
-const STEP_ID_RE = /^[\w:.-]{1,64}$/;
+// The stepId gate mirrors the command schema's own STEP_ID_RE (R5
+// nit): a stepId this route admits must also parse as a command.
 
 /** RetryStep rides the runtime SYSTEM actor — the route's operator
  *  credential IS the authorization, the command is runtime-issued.
  *  The operator principal rides as an externalReference (R4 M-2) so
- *  the journalled row records WHO authorized the retry. */
+ *  the journalled row records WHO authorized the retry.
+ *  R5 H-1: namespaces must be `ns:sub` shape (NAMESPACE_RE) — a bare
+ *  "ops" failed ActorRefSchema and denied every retry at parse. */
 const opsSystemActor = (principal: string): ActorRef => ({
   type: "SYSTEM",
   externalReferences: [
     { namespace: "runtime:process-ops", referenceType: "id", value: "ops-retry" },
-    { namespace: "ops", referenceType: "operator", value: principal },
+    { namespace: "ops:operator", referenceType: "id", value: principal.slice(0, 512) },
   ],
 });
 
@@ -151,6 +155,10 @@ export function createProcessOpsRoutes(deps: ProcessOpsDeps = {}): Hono {
           currentSteps: p.currentSteps,
           definitionMissing: view.definitionMissing,
           definitionDrift,
+          // R5 M-11: surface the history-window flag — past
+          // HISTORY_READ_LIMIT the projection can misread
+          // COMPLETED/CANCELLED as ACTIVE and ops must know it.
+          truncated: view.truncated,
         },
         journal: view.history.slice(-limit).map((e) => ({
           commandId: e.commandId,
@@ -231,14 +239,20 @@ export function createProcessOpsRoutes(deps: ProcessOpsDeps = {}): Hono {
         );
       }
       // The FAILED row this retry targets + the deterministic
-      // occurrence (R4 M-2): prior RetryStep rows for this step count
-      // the retry index, so a re-issued request lands the SAME sys id
-      // and dedups instead of minting a second row per request.
+      // occurrence (R4 M-2, R5 M-2): retries of THIS failure count —
+      // a re-issued request lands the SAME sys id and dedups, while a
+      // retry of a LATER failure mints a new id. Counting all
+      // RetryStep rows let a denied/double-clicked request consume
+      // ordinals the next failure's retry then skipped.
       const lastFailed = [...view.history]
         .reverse()
         .find((h) => h.stepId === stepId && h.status === "FAILED");
       const occurrence = view.history.filter(
-        (h) => h.kind === "RetryStep" && h.stepId === stepId,
+        (h) =>
+          h.kind === "RetryStep" &&
+          h.stepId === stepId &&
+          (h.payload as { retryOf?: unknown } | null)?.retryOf ===
+            lastFailed?.commandId,
       ).length;
       const command: ExecutionCommand = {
         commandId: systemCommandId("RetryStep", id, stepId, occurrence),
