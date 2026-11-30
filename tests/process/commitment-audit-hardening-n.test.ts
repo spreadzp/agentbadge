@@ -1,7 +1,7 @@
 /** 237-10 round-4 hardening (N-17..N-26) — split from
  *  commitment-audit-hardening.test.ts under the token limit. */
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Hex } from "viem";
@@ -415,7 +415,6 @@ describe("237-10 round-4 hardening", () => {
           throw new Error("boom");
         }),
       ).toThrow("boom");
-      const { existsSync } = await import("node:fs");
       expect(existsSync(`${f}.lock`)).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
