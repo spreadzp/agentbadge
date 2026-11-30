@@ -73,9 +73,9 @@ const ECHO_BAD = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu;
 const bound = (s: string, n = 400): string =>
   s.replace(ECHO_BAD, "").slice(0, n);
 
-const reasonOf = (e: JournalEntryView): string => {
+const reasonOf = (e: JournalEntryView, fallback = "FAILED"): string => {
   const r = e.result as { reasonCode?: unknown } | null;
-  return typeof r?.reasonCode === "string" ? r.reasonCode : "FAILED";
+  return typeof r?.reasonCode === "string" ? r.reasonCode : fallback;
 };
 
 /** Map a pre-existing journal row to the recorded outcome (D-245-Q8). */
@@ -92,7 +92,12 @@ function replay(entry: JournalEntryView): DispatchOutcome {
         message: entry.lastError ?? undefined,
       };
     case "CANCELLED":
-      return { ...base, status: "DENIED", reasonCode: "COMMAND_CANCELLED" };
+      return {
+        ...base,
+        status: "DENIED",
+        reasonCode: reasonOf(entry, "COMMAND_CANCELLED"),
+        message: entry.lastError ?? undefined,
+      };
     case "RUNNING":
       return { ...base, status: "IN_FLIGHT" };
     case "PENDING":
@@ -134,8 +139,11 @@ export async function dispatch(
       message: string,
       status: DispatchStatus = "DENIED",
     ): Promise<DispatchOutcome> => {
+      // A refused attempt never executed — journal CANCELLED, not
+      // FAILED: execution failures are a different, terminal leg
+      // (a DENY must not mark the instance failed).
       await journal.complete(command.commandId, {
-        status: "FAILED",
+        status: status === "FAILED" ? "FAILED" : "CANCELLED",
         result: { reasonCode, message },
         lastError: `${reasonCode}: ${message}`,
       });

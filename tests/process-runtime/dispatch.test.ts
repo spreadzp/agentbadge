@@ -200,7 +200,8 @@ describe("dispatch (245-3)", () => {
     expect(r.status).toBe("DENIED");
     expect(r.reasonCode).toBe("INSTANCE_NOT_FOUND");
     const row = await deps.journal.getByCommandId(r.commandId);
-    expect(row?.status).toBe("FAILED");
+    // a refused attempt is CANCELLED, not FAILED — denials never ran
+    expect(row?.status).toBe("CANCELLED");
     expect(row?.lastError).toContain("INSTANCE_NOT_FOUND");
   });
 

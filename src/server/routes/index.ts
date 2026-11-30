@@ -48,6 +48,7 @@ import { econLedgerRevenueRoutes } from "./econ-ledger/econ-ledger-revenue-api";
 import { econLedgerExposureRoutes } from "./econ-ledger/econ-ledger-exposure-api";
 import { econLedgerShipmentsRoutes } from "./econ-ledger/econ-ledger-shipments-api";
 import { processRoutes } from "./process/process-api";
+import { createProcessOpsRoutes } from "./ops/process";
 
 import { landingRoutes } from "./pages/landing";
 import { authorityRoutes } from "./identity/authority";
@@ -182,6 +183,7 @@ export function registerCoreRoutes(app: Hono): void {
   app.route("/", econLedgerExposureRoutes);
   app.route("/", econLedgerShipmentsRoutes);
   app.route("/", processRoutes); // 236-6: /api/process/projections*
+  app.route("/", createProcessOpsRoutes()); // 245-4: /api/v1/process/:id (ops read)
 }
 
 // HTML page routes — mounted after wireMcpNamespaceRoutes.

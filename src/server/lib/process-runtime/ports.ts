@@ -138,6 +138,10 @@ export interface JournalEntryView {
   result: unknown | null;
   lastError: string | null;
   scheduledAtMs: number | null;
+  /** Command payload — carries ProcessInitPayload on the init row. */
+  payload: unknown;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface JournalInsertArgs {
@@ -146,6 +150,8 @@ export interface JournalInsertArgs {
   stepId: string;
   kind: string;
   payload: unknown;
+  /** Default "PENDING" — lifecycle rows (e.g. StartProcess) insert DONE. */
+  status?: JournalEntryStatus;
   scheduledAtMs?: number | null;
 }
 

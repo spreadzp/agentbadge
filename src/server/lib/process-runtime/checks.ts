@@ -181,9 +181,18 @@ export async function runSystemChecks(
       `step "${command.stepId}" already DONE on ${instance.id}`,
     );
   }
+  const missing = step.dependsOn.filter((d) => !doneSteps.has(d));
+  if (missing.length > 0) {
+    return deny(
+      CHECK_DENY.DEPS_UNSATISFIED,
+      `step "${command.stepId}" dependsOn unsatisfied: ${missing.join(",")}`,
+    );
+  }
   // currentSteps membership is enforced for domain commands when the
   // store maintains the list; system commands mutate executability
   // (wake/retry bring a step back) and are exempt by construction.
+  // Runs after the deps leg — DEPS_UNSATISFIED is the actionable
+  // reason when both would fire.
   if (
     !sys &&
     instance.currentSteps.length > 0 &&
@@ -192,13 +201,6 @@ export async function runSystemChecks(
     return deny(
       CHECK_DENY.STEP_NOT_EXECUTABLE,
       `step "${command.stepId}" not executable on ${instance.id}`,
-    );
-  }
-  const missing = step.dependsOn.filter((d) => !doneSteps.has(d));
-  if (missing.length > 0) {
-    return deny(
-      CHECK_DENY.DEPS_UNSATISFIED,
-      `step "${command.stepId}" dependsOn unsatisfied: ${missing.join(",")}`,
     );
   }
 
