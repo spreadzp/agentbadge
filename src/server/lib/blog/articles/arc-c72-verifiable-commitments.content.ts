@@ -16,7 +16,7 @@ export const arcC72VerifiableCommitmentsContent = `
 
 <p><em>For a junior: imagine a notary's office. The ledger is the stack of documents on the desk - real, ordered, untouchable. A commitment is what the notary does to them: reads the documents, checks the rules, signs a certificate, and stamps its serial number into a public registry book that sits outside the office, where anyone can flip to that page later. If the office swaps the certificate for a fake one, the registry page won't match. EPIC-237 built that registry stamp.</em></p>
 
-<p><img src="/images/blog/arc-c72-verifiable-commitments-i2.webp" alt="The notary at work - a robot agent checks event documents against a policy rulebook and presses a wax-stamp seal onto a certificate; the stamped serial number is already written in a public registry book on a lectern outside the boundary" /></p>
+<figure><img src="/images/blog/arc-c72-verifiable-commitments-i2.webp" alt="The notary at work - a robot agent checks event documents against a policy rulebook and presses a wax-stamp seal onto a certificate; the stamped serial number is already written in a public registry book on a lectern outside the boundary" /><figcaption>Figure — the notary at work: event documents checked against the policy rulebook, a wax-stamp seal pressed onto the certificate, its serial already written in the public registry book.</figcaption></figure>
 
 <h2>What shipped: event in, hash out, proof by anyone</h2>
 
@@ -29,7 +29,7 @@ export const arcC72VerifiableCommitmentsContent = `
 <li><strong>Anchor</strong> - the outbox sends exactly one call to the Memo contract: <code>memo(target, "0x", memoIdFor("process", commitmentId), artifactHash)</code>. Only the hash goes on-chain. PENDING, ANCHORED, FAILED_FINAL; eight attempts, backoff, manual <code>retry()</code> for humans.</li>
 </ul>
 
-<p><img src="/images/blog/arc-c72-verifiable-commitments-d1.webp" alt="The whole pipeline on one card - ledger events flow into a candidate, through the verify gate, into seal and artifact, then the anchor outbox drops it into the Memo contract; a second lane shows the integrity gate that runs before the wire" /></p>
+<figure><img src="/images/blog/arc-c72-verifiable-commitments-d1.webp" alt="The whole pipeline on one card - ledger events flow into a candidate, through the verify gate, into seal and artifact, then the anchor outbox drops it into the Memo contract; a second lane shows the integrity gate that runs before the wire" /><figcaption>Figure — the full pipeline on a real live run: shipment dogfood-1794151620383 (13 events, 3 custody hops) flows through candidate, verify (delivery-accept/1 → ACCEPTED), seal (commitmentId 0x1605da59…, artifactHash 0x8c815185…) and the anchor outbox into the Memo contract at block 74887931; below, the integrity gate that runs before the wire.</figcaption></figure>
 
 <h2>The live run: the audit's weirdest fix fired immediately</h2>
 
@@ -50,7 +50,7 @@ pending row (attempts=4) - inline retry()
 
 <p>That wasn't luck - it was rounds five and six of the audit. The reviewer found that healing only ran on the first attempt (a post-confirm gap let duplicates through), and that an unfiltered lookup could heal onto a squatter's memo. Fixes: consult the chain on <strong>every</strong> attempt, heal only when <code>senderMatch === true</code>. First live run, both fixes mattered.</p>
 
-<p><img src="/images/blog/arc-c72-verifiable-commitments-d2.webp" alt="The heal path vs the naive path - top lane: send, Nonce already known, findAnchor checks memoId + senderMatch, memo found at block 74887931, status ANCHORED; bottom lane greyed out: resend anyway, struck-through duplicate and squatter heal" /></p>
+<figure><img src="/images/blog/arc-c72-verifiable-commitments-d2.webp" alt="The heal path vs the naive path - top lane: send, Nonce already known, findAnchor checks memoId + senderMatch, memo found at block 74887931, status ANCHORED; bottom lane greyed out: resend anyway, struck-through duplicate and squatter heal" /><figcaption>Figure — the heal path vs the naive path: after 'Nonce already known', findAnchor runs on every attempt, requires memoId lookup + senderMatch, finds the memo at block 74887931 and writes ANCHORED from chain truth; the greyed lane shows the resend-anyway path we deliberately don't take.</figcaption></figure>
 
 <h2>Verify it yourself - that's the whole point</h2>
 
@@ -63,13 +63,13 @@ pending row (attempts=4) - inline retry()
 
 <p>In the receipt, find the log emitted by the Memo contract (<code>0x5294E992…e505</code>): <code>topics[3]</code> is the memoId <code>0xab5cefae…f3e2a1</code> - derived from the commitment id, isn't stored anywhere special - and the log <code>data</code> carries <code>0x8c815185…ae1d5</code>, the keccak256 of the canonical artifact. <code>topics[1]</code> is our ops sender. Recompute the hash from the artifact file and compare: match, or someone's lying. An external agent (a cloud Devin session with no repo access) ran this exact check independently and got MATCH on all three fields - memoId, memoData, sealed hash - plus a recovered EIP-712 signature on chain id 5042002.</p>
 
-<p><img src="/images/blog/arc-c72-verifiable-commitments-shot-receipt.webp" alt="The actual public JSON-RPC response - eth_getTransactionReceipt with blockNumber 0x476b2fb, status Success, the Memo event topics carrying sender + memoId, and the data tail showing the artifact hash - real capture, not an illustration" /></p>
+<figure><img src="/images/blog/arc-c72-verifiable-commitments-shot-receipt.webp" alt="The actual public JSON-RPC response - eth_getTransactionReceipt with blockNumber 0x476b2fb, status Success, the Memo event topics carrying sender + memoId, and the data tail showing the artifact hash - real capture, not an illustration" /><figcaption>Real public JSON-RPC response, not an illustration — blockNumber 0x476b2fb (= 74887931), Memo event topics carrying sender + memoId 0xab5cefae…f3e2a1, and the data tail ending in the artifact hash 0x8c815185…ae1d5.</figcaption></figure>
 
-<p><img src="/images/blog/arc-c72-verifiable-commitments-i3.webp" alt="Two islands - a locked dark server rack marked DB on the left, a lone robot with a magnifying glass reading a glowing hash on a transparent block on the right; a single dashed line connects only the hash" /></p>
+<figure><img src="/images/blog/arc-c72-verifiable-commitments-i3.webp" alt="Two islands - a locked dark server rack marked DB on the left, a lone robot with a magnifying glass reading a glowing hash on a transparent block on the right; a single dashed line connects only the hash" /><figcaption>Figure — verify without trusting: the locked database stays on its island; the only thing that crosses is the hash, read off a transparent block by a third party.</figcaption></figure>
 
 <p>The transaction is explorer-visible - this is the real explorer page, not a mockup:</p>
 
-<p><img src="/images/blog/arc-c72-verifiable-commitments-shot-arcscan.webp" alt="Real Arc testnet explorer capture - transaction details for 0x8e9cf4cc…, status Success, method memo, block 74887931 with thousands of confirmations, sent from the ops EOA to the Memo contract" /></p>
+<figure><img src="/images/blog/arc-c72-verifiable-commitments-shot-arcscan.webp" alt="Real Arc testnet explorer capture - transaction details for 0x8e9cf4cc…, status Success, method memo, block 74887931 with thousands of confirmations, sent from the ops EOA to the Memo contract" /><figcaption>Real explorer capture — arcscan shows transaction 0x8e9cf4cc…: status Success, method memo, block 74887931, sent from the ops EOA 0xc9fA59e8…CC56 to the Memo contract.</figcaption></figure>
 
 <p><a href="https://testnet.arcscan.app/tx/0x8e9cf4cc47dc086eb81fbe79816f9e2714258c709403b298abf689e1f629a1c1">testnet.arcscan.app/tx/0x8e9cf4cc…</a></p>
 

@@ -93,6 +93,10 @@ function htmlToMarkdown(html: string): string {
     return `\n\n${lines.join("\n")}\n\n`;
   });
 
+  // Figures — caption survives as an italic line under the image
+  md = md.replace(/<figcaption[^>]*>([\s\S]*?)<\/figcaption>/g, "\n\n*$1*\n\n");
+  md = md.replace(/<\/?figure[^>]*>/g, "\n");
+
   // Paragraphs and line breaks
   md = md.replace(/<p[^>]*>([\s\S]*?)<\/p>/g, "\n\n$1\n\n");
   md = md.replace(/<br\s*\/?>/g, "\n");
