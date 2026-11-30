@@ -18,6 +18,10 @@ import { startIdentitySweeper } from "../services/identity-sweeper";
 import { startKnowledgeOverdueSweeper } from "../services/knowledge-overdue-sweeper";
 import { startVenueBillingSweeper } from "../lib/venue/billing";
 import { startBoardOutboxDispatcher } from "../lib/board/dispatch";
+import { startProcessSweeper } from "../lib/process-runtime/sweeper";
+import { journalInstancePort } from "../lib/process-runtime/instance";
+import { getDefinition } from "../lib/process-runtime/workflows";
+import type { JournalPort } from "../lib/process-runtime/ports";
 import { startAiWorker } from "../lib/ai/worker-service";
 import { startWebhookWorker } from "../lib/webhooks/worker";
 import { wireAiIntake } from "../lib/ai/intake";
@@ -84,6 +88,24 @@ export function startBackgroundJobs(): void {
   // reject/claimRefund/giveFeedback) as the ops signer. Self-gates on
   // ERC8183_REF_ADDRESS + BOARD_DISPATCHER_ENABLED (default on).
   startBoardOutboxDispatcher();
+
+  // 245-5 D-245-Q7: process-runtime sweeper — due wakeups + lease
+  // recovery against the execution journal. Only when
+  // PROCESS_RUNTIME_ENABLED (config section absent → full bypass).
+  const processRuntime = getConfig().processRuntime;
+  if (processRuntime?.enabled) {
+    const journal = getDatabase().processJournal as JournalPort;
+    startProcessSweeper({
+      journal,
+      instances: journalInstancePort(journal, getDefinition),
+      resolveWorkflow: getDefinition,
+      // system.* executors land in 245-6, domain adapters in 245-7 —
+      // unresolved stepTypes deny fail-closed (EXECUTOR_UNRESOLVED).
+      resolveExecutor: () => undefined,
+      leaseOwner: "sweeper",
+      intervalMs: processRuntime.sweepIntervalMs,
+    });
+  }
 
   // 232-1 D-232-8: AiJob outbox worker — drains queued LLM jobs into
   // append-only AiRun rows (fail-open). Self-gates on

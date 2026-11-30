@@ -189,6 +189,16 @@ export interface JournalPort {
     processInstanceId: string,
     opts?: { limit?: number },
   ): Promise<JournalEntryView[]>;
+  /** PENDING rows due for dispatch: scheduledAtMs unset or <= nowMs (245-5). */
+  listPending(
+    nowMs: number,
+    opts?: { limit?: number },
+  ): Promise<JournalEntryView[]>;
+  /** RUNNING rows whose lease expired (leaseUntilMs < nowMs) (245-5). */
+  listExpiredLeases(
+    nowMs: number,
+    opts?: { limit?: number },
+  ): Promise<JournalEntryView[]>;
 }
 
 /** InstancePort — instance lookup for dispatch. Store impl is 245-4's. */

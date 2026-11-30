@@ -109,7 +109,6 @@ export async function dispatch(
   command: ExecutionCommand,
   deps: DispatchDeps,
 ): Promise<DispatchOutcome> {
-  const now = deps.now ?? Date.now;
   const journal = deps.journal;
 
   // ── dedup gate (D-245-Q8): UNIQUE commandId — a replay resolves
@@ -119,10 +118,35 @@ export async function dispatch(
     processInstanceId: command.processInstanceId,
     stepId: command.stepId,
     kind: command.kind,
-    payload: command.payload,
+    // The whole command is the row payload — self-describing replay:
+    // the sweeper re-parses it into an ExecutionCommand verbatim
+    // (journal has no actorRef column; D-245-Q7).
+    payload: command,
   });
   if (ins.duplicate) return replay(ins.entry);
+  return executeClaimed(command, deps);
+}
 
+/**
+ * resumeCommand — the sweeper leg (D-245-Q7): drive an ALREADY
+ * journalled PENDING row through claim → checks → executor. Skips
+ * the insert-dedup gate (the row exists by construction). Caller
+ * passes leaseOwner "sweeper" so the lease is attributable.
+ */
+export async function resumeCommand(
+  command: ExecutionCommand,
+  deps: DispatchDeps,
+): Promise<DispatchOutcome> {
+  return executeClaimed(command, deps);
+}
+
+/** Shared post-insert leg: lock → fenced claim → checks → executor. */
+async function executeClaimed(
+  command: ExecutionCommand,
+  deps: DispatchDeps,
+): Promise<DispatchOutcome> {
+  const now = deps.now ?? Date.now;
+  const journal = deps.journal;
   return withProcessLock(command.processInstanceId, async () => {
     const lease = {
       owner: deps.leaseOwner ?? "dispatch",

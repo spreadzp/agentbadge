@@ -1,0 +1,217 @@
+/**
+ * SLICE-245-5 (EPIC-245, D-245-Q7): durable-wake sweeper — the single
+ * mechanism behind retry, timeout and wait.
+ *
+ *   sweepOnce:  listPending(scheduledAt<=now)     → resumeCommand
+ *               listExpiredLeases(leaseUntil<now) → retry (backoff)
+ *                                                 or FAILED @ maxAttempts
+ *   startProcessSweeper: setInterval(PROCESS_SWEEP_INTERVAL_MS) +
+ *                        running-guard + unref (lesson N-7/225)
+ *
+ * Restart-safety is a property of the journal, not the timer: a due
+ * PENDING row is re-driven verbatim (payload = the whole command), a
+ * crashed RUNNING lease is rescheduled attempt+1 — after a restart the
+ * first tick drains whatever the crash left behind. Single-instance
+ * contract: withProcessLock + fenced claim serialize against dispatch
+ * within this process; multi-replica needs a distributed lease (D-199-7).
+ *
+ * Heartbeat = logs only — the journal is technical state and is never
+ * written into econ-events (ADR-03).
+ */
+import { parseExecutionCommand } from "./commands";
+import { resumeCommand, type DispatchDeps, type DispatchOutcome } from "./dispatch";
+import type { JournalEntryView } from "./ports";
+
+/** Global attempt cap for lease recovery (board MAX_ATTEMPTS precedent). */
+export const SWEEP_MAX_ATTEMPTS = 8;
+export const SWEEP_RETRY_BASE_MS = 5_000;
+export const SWEEP_RETRY_CAP_MS = 300_000;
+export const SWEEP_ROW_LIMIT = 100;
+
+export interface SweeperDeps extends DispatchDeps {
+  /** Attempt cap for lease recovery — global default v1 (workflow-level
+   *  override is a later slice; recorded in decisions). */
+  maxAttempts?: number;
+  retryBaseMs?: number;
+  retryCapMs?: number;
+  /** Rows per leg per tick. */
+  limit?: number;
+  /** Timer seams — tests inject fakes to assert unref + guard. */
+  setIntervalImpl?: (
+    cb: () => void,
+    ms: number,
+  ) => ReturnType<typeof setInterval>;
+  clearIntervalImpl?: (t: ReturnType<typeof setInterval>) => void;
+  log?: (msg: string) => void;
+}
+
+export interface SweepResult {
+  /** PENDING rows found due this tick. */
+  due: number;
+  /** Due rows driven to a terminal state (DONE/FAILED/DENIED). */
+  dispatched: number;
+  /** Due rows that re-deferred (wait not ready, approval pending). */
+  deferred: number;
+  /** Claim lost / still in flight — honest no-op. */
+  skipped: number;
+  /** Expired leases rescheduled for retry (attempt+1, backoff). */
+  recovered: number;
+  /** Terminal failures: max attempts or unparsable row payload. */
+  failed: number;
+  errors: string[];
+}
+
+export function backoffMs(
+  attempt: number,
+  baseMs = SWEEP_RETRY_BASE_MS,
+  capMs = SWEEP_RETRY_CAP_MS,
+): number {
+  return Math.min(capMs, baseMs * 2 ** Math.max(0, attempt - 1));
+}
+
+const bound = (s: unknown, n = 120): string => String(s).slice(0, n);
+
+/** One drain pass over the journal. Errors are per-row, never fatal. */
+export async function sweepOnce(deps: SweeperDeps): Promise<SweepResult> {
+  const now = deps.now ?? Date.now;
+  const journal = deps.journal;
+  const limit = deps.limit ?? SWEEP_ROW_LIMIT;
+  const res: SweepResult = {
+    due: 0, dispatched: 0, deferred: 0, skipped: 0,
+    recovered: 0, failed: 0, errors: [],
+  };
+
+  // ── leg 1: due wakeups — PENDING with scheduledAt unset or <= now.
+  const due = await journal.listPending(now(), { limit });
+  for (const row of due) {
+    res.due++;
+    try {
+      const parsed = parseExecutionCommand(row.payload);
+      if (!parsed.ok) {
+        // A row that can never re-parse would re-loop forever — fail it
+        // terminally. Claim first: complete is RUNNING-only.
+        const lease = { owner: "sweeper", untilMs: now() + (deps.leaseMs ?? 30_000) };
+        if (await journal.claim(row.commandId, lease)) {
+          await journal.complete(row.commandId, {
+            status: "FAILED",
+            result: { reasonCode: "COMMAND_UNPARSABLE", message: parsed.rejection.message },
+            lastError: `COMMAND_UNPARSABLE: ${bound(parsed.rejection.message)}`,
+          });
+        }
+        res.failed++;
+        continue;
+      }
+      const out = await resumeCommand(parsed.command, {
+        ...deps,
+        leaseOwner: deps.leaseOwner ?? "sweeper",
+      });
+      tally(out, res);
+    } catch (e) {
+      res.errors.push(`${row.commandId}: ${bound(e)}`);
+    }
+  }
+
+  // ── leg 2: lease recovery — RUNNING rows whose lease expired.
+  const expired = await journal.listExpiredLeases(now(), { limit });
+  const max = deps.maxAttempts ?? SWEEP_MAX_ATTEMPTS;
+  for (const row of expired) {
+    try {
+      if (row.attempt >= max) {
+        await journal.complete(row.commandId, {
+          status: "FAILED",
+          result: {
+            reasonCode: "LEASE_EXPIRED_MAX_ATTEMPTS",
+            message: `attempt ${row.attempt}/${max} — lease expired`,
+          },
+          lastError: `LEASE_EXPIRED_MAX_ATTEMPTS: attempt ${row.attempt}/${max}`,
+        });
+        res.failed++;
+        continue;
+      }
+      const wake =
+        now() +
+        backoffMs(row.attempt, deps.retryBaseMs, deps.retryCapMs);
+      const r = await journal.reschedule(row.commandId, {
+        incrementAttempt: true,
+        scheduledAtMs: wake,
+        lastError: "lease_expired",
+      });
+      if (r) res.recovered++;
+      else res.skipped++;
+    } catch (e) {
+      res.errors.push(`${row.commandId}: ${bound(e)}`);
+    }
+  }
+  return res;
+}
+
+function tally(out: DispatchOutcome, res: SweepResult): void {
+  switch (out.status) {
+    case "DONE":
+    case "FAILED":
+    case "DENIED":
+      res.dispatched++;
+      break;
+    case "PENDING":
+    case "AWAITING_APPROVAL":
+      res.deferred++;
+      break;
+    case "IN_FLIGHT":
+      res.skipped++;
+      break;
+  }
+}
+
+// ---------- timer wrapper ----------
+
+let _timer: ReturnType<typeof setInterval> | null = null;
+let _running = false;
+
+/**
+ * startProcessSweeper — interval drain behind PROCESS_RUNTIME_ENABLED.
+ * `running` guard blocks re-entrancy; `unref` keeps the event loop
+ * free to exit (lesson N-7/225); a failing tick logs, never kills.
+ */
+export function startProcessSweeper(
+  deps: SweeperDeps & { intervalMs?: number; enabled?: boolean },
+): void {
+  if (deps.enabled === false) return;
+  if (_timer) {
+    (deps.log ?? console.warn)("[process-sweeper] already running");
+    return;
+  }
+  const intervalMs = deps.intervalMs ?? 30_000;
+  const log = deps.log ?? console.warn;
+  const setIv = deps.setIntervalImpl ?? setInterval;
+  _timer = setIv(() => {
+    if (_running) return;
+    _running = true;
+    sweepOnce(deps)
+      .then((r) => {
+        if (r.errors.length) log(`[process-sweeper] errors: ${r.errors.join(" | ")}`);
+      })
+      .catch((e) => log(`[process-sweeper] sweep error: ${bound(e)}`))
+      .finally(() => {
+        _running = false;
+      });
+  }, intervalMs);
+  if (typeof _timer?.unref === "function") _timer.unref();
+  log(`[process-sweeper] started intervalMs=${intervalMs}`);
+}
+
+export function stopProcessSweeper(
+  clearIv: (t: ReturnType<typeof setInterval>) => void = clearInterval,
+): void {
+  if (_timer) {
+    clearIv(_timer);
+    _timer = null;
+  }
+}
+
+/** Test seam — reset module state between cases. */
+export function resetProcessSweeperForTests(): void {
+  _timer = null;
+  _running = false;
+}
+
+export type { JournalEntryView };
