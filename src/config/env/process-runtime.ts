@@ -42,5 +42,23 @@ export function loadProcessRuntime(
     );
   }
 
-  return { enabled: true, sweepIntervalMs, executorTimeoutMs };
+  // R2 H-1: wallet ownership binds to the deployment chain — an
+  // eip155 ref on a foreign chain is NOT the same identity.
+  const chainIdRaw = process.env.PROCESS_RUNTIME_CHAIN_ID;
+  let chainId: number | undefined;
+  if (chainIdRaw !== undefined && chainIdRaw !== "") {
+    chainId = Number(chainIdRaw);
+    if (!Number.isInteger(chainId) || chainId <= 0) {
+      errors.push(
+        "Invalid PROCESS_RUNTIME_CHAIN_ID: expected positive integer chain id",
+      );
+    }
+  }
+
+  // R2 H-5: single-runner mode — when every replica must know it is
+  // the only sweeper/dispatch. Off by default; fencing + claim CAS
+  // already make multi-replica safe, this is the stricter posture.
+  const singleRunner = booleanFlag("PROCESS_RUNTIME_SINGLE_RUNNER");
+
+  return { enabled: true, sweepIntervalMs, executorTimeoutMs, chainId, singleRunner };
 }

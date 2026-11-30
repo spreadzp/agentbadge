@@ -207,8 +207,8 @@ describe("S-R2: durable system.wait inside a running process (245-8)", () => {
       domain: "supply-chain",
       steps: [
         { stepId: "offer", stepType: "supply-chain.offer", dependsOn: [], policyRefs: [] },
-        { stepId: "accept-0", stepType: "supply-chain.accept", dependsOn: ["offer"], policyRefs: [] },
-        { stepId: "handoff-0", stepType: "supply-chain.handoff", dependsOn: ["accept-0"], policyRefs: [] },
+        { stepId: "accept-0", stepType: "supply-chain.accept", dependsOn: ["offer"], policyRefs: [], config: { hopIndex: 0 } },
+        { stepId: "handoff-0", stepType: "supply-chain.handoff", dependsOn: ["accept-0"], policyRefs: [], config: { hopIndex: 0 } },
         {
           stepId: "wait-0",
           stepType: "system.wait",
@@ -216,8 +216,8 @@ describe("S-R2: durable system.wait inside a running process (245-8)", () => {
           policyRefs: [],
           config: { until: new Date(1_000_000 + 60_000).toISOString() },
         },
-        { stepId: "settle-0", stepType: "supply-chain.settle", dependsOn: ["wait-0"], policyRefs: [] },
-        { stepId: "verify-0", stepType: "supply-chain.verify", dependsOn: ["settle-0"], policyRefs: [] },
+        { stepId: "settle-0", stepType: "supply-chain.settle", dependsOn: ["wait-0"], policyRefs: [], config: { hopIndex: 0 } },
+        { stepId: "verify-0", stepType: "supply-chain.verify", dependsOn: ["settle-0"], policyRefs: [], config: { hopIndex: 0 } },
       ],
     };
     const h = harness(wf);

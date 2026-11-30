@@ -73,13 +73,13 @@ describe("execution journal — server fallback parity (245-2)", () => {
     const done = await store.complete("cmd-srv-2", {
       status: "DONE",
       result: { settled: true },
-    });
+    }, lease);
     expect(done?.status).toBe("DONE");
     expect(done?.leaseOwner).toBeNull();
     // terminal: neither claim nor complete moves it again
     expect(await store.claim("cmd-srv-2", lease)).toBeNull();
     expect(
-      await store.complete("cmd-srv-2", { status: "FAILED" }),
+      await store.complete("cmd-srv-2", { status: "FAILED" }, lease),
     ).toBeNull();
   });
 
@@ -101,7 +101,7 @@ describe("execution journal — server fallback parity (245-2)", () => {
       scheduledAtMs: Date.now() + 5_000,
       lastError: "lease expired",
       incrementAttempt: true,
-    });
+    }, { owner: "dead-worker", untilMs: expired }); // observed fence
     expect(retried?.status).toBe("PENDING");
     expect(retried?.attempt).toBe(2);
     expect(retried?.leaseOwner).toBeNull();

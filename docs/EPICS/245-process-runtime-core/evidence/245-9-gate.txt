@@ -63,3 +63,74 @@ Gate results:
     schemas, rate-limit headers, consistency-259…) reproduce on the
     clean baseline with this stack stashed — pre-existing rot, not
     from this change.
+
+Round-2 re-audit (Arc Studio, out/arc-studio/245-reaudit-process-runtime.json):
+  verdict REQUEST CHANGES — 0 new Critical, 6 High / mediums
+  findings: docs/EPICS/245-process-runtime-core/reviews/process-runtime-REVIEW-R2.md
+
+R2 remediation scope (all findings triaged vs code):
+  H-1 identity — tagged ExpectedActorResult {actor|any|none} —
+      lookup "can't decide" is a FAILURE (fail-closed, not
+      unconstrained); matchActor returns the MATCHED wallet (executors
+      act as the checked identity, not the first ref); eip155 chainId
+      pin (runtimeChainId); cancel authority = recorded initiator
+      (lookup only as fallback); DispatchDeps.authenticateActor seam
+      replaces caller-supplied actorRef.
+  H-2 exec safety — post-executor journal writes in try/catch (throw
+      → IN_FLIGHT, row stays RUNNING for the sweeper); outcome switch
+      exhaustive incl. default; settle-timeout reschedules (recover
+      semantics), never terminal-fails a maybe-committed effect;
+      adapter legs reconcile against shipmentState first — a
+      committed effect (e.g. work_accept event) resolves DONE without
+      re-calling domain; expired money rows mark NEEDS_RECONCILE.
+      CHECK_ERROR bounded by maxAttempts + backoff.
+  H-3 shipment binding — ExecutorContext.instance passed through;
+      adapter takes shipmentId from instance.context (payload's
+      shipmentId optional, must match when present); expectedHops
+      derives from the pinned definition version (-h<N>).
+  H-4 FAILED semantics — domain errors → REJECTED; halted =
+      latest-per-step (a superseded FAILED doesn't brick); FAILED
+      instances are cancelable (CancelProcess on ACTIVE|FAILED);
+      RetryStep may target domain steps (operator recovery).
+  H-5 fencing — journal fence REQUIRED (package 0.6.68: fence arg on
+      complete/reschedule; recoverExpiredComplete/Reschedule CAS on
+      the OBSERVED lease — a racing replica's recovery matches 0
+      rows); leaseMs derived executorTimeoutMs+budget;
+      PROCESS_RUNTIME_SINGLE_RUNNER + pg advisory session lock.
+  H-6 jsonb compare — canonicalJson on BOTH sides of the
+      duplicate/replay compare (jsonb reorders keys — a key-shuffled
+      result must not read as divergent → false LEASE_LOST).
+  Mediums — M-1 per-step allowedKinds gate + config required on
+      hand-built steps; M-2 HOPS_MAX 64→51 + hopIndex pin
+      (SC_HOP_UNPINNED fail-closed) + expectedHops version scope;
+      M-5 sanitizer upgrade (generic scheme:// → [url], percent-
+      encoded URLs, Bearer/JWT/hex-key collapse — text.ts);
+      M-6 volatile-journal guard INVERTED: deny-by-default, executors
+      opt in via allowsVolatileJournal (pure kernel steps only —
+      wait/timeout/gate/notify; money adapters stay durable-only);
+      M-7 registry deep-freezes definitions (definitionHash stable);
+      M-8 bounded listByInstance (limit 5000) in checks/getProcess;
+      M-9 stricter sc-payloads (hopIndex ≤50, bounded
+      roles/evidenceRefs); reset*ForTests + registry reset guarded
+      NODE_ENV!=="production"; ops route :id validation +
+      definitionDrift field.
+
+R2 gate results:
+  bunx vitest run tests/process-runtime → 127/127 green
+    (12 r2 regressions: tagged lookup fail-closed, matched-wallet
+     executor use, chain-pin mismatch, initiator-only cancel,
+     post-executor write fail → IN_FLIGHT, committed-effect
+     reconcile → DONE, shipmentId context binding, latest-per-step
+     FAILED, RetryStep on domain step, recoverExpired CAS,
+     sanitizer collapse, volatile deny-by-default)
+  bunx tsc --noEmit → clean
+  bunx eslint → clean; all module files ≤300 lines
+    (splits: checks→checks-legs/checks-actors, dispatch→
+     dispatch-exec/dispatch-outcome, instance→instance-project,
+     sweeper→sweeper-legs, adapter→sc-state/sc-payloads)
+  Package @agentbadge/database@0.6.68 published + pinned
+    (fence required, recoverExpired* CAS, canonicalJson compare,
+     BigInt floor, isUniqueViolation tightened; package suite 41/41)
+  Supply-chain regression tests/supply-chain → 99/99 green
+  REVIEWER GATE STILL ACTIVE: supply-chain executor stays off live
+    funds until R3 delta re-audit confirms H-1..H-4 closed.

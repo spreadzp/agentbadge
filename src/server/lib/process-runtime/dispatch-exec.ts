@@ -1,7 +1,8 @@
 /**
  * SLICE-245-9 (EPIC-245): the claimed-command execution leg —
  * split from dispatch.ts for the max-lines limit (same module;
- * dispatch.ts holds the public/system entries + dedup gate).
+ * dispatch.ts holds the public/system entries + dedup gate,
+ * dispatch-outcome.ts the post-executor journal mapping).
  *
  *   withProcessLock → fenced claim (unique owner per attempt)
  *     → runSystemChecks → executor (bounded timeout)
@@ -13,13 +14,20 @@ import { randomUUID } from "node:crypto";
 import type { ExecutionCommand } from "./commands";
 import { CHECK_DENY, runSystemChecks } from "./checks";
 import { withProcessLock } from "./locks";
-import { capJson, sanitizeEcho } from "./text";
+import { sanitizeEcho } from "./text";
 import type { DispatchDeps, DispatchOutcome } from "./dispatch";
-import type { JournalEntryView } from "./ports";
+import { applyOutcome, type ExecLease } from "./dispatch-outcome";
+import type { ExecutionOutcome, JournalEntryView } from "./ports";
 
-const DEFAULT_LEASE_MS = 30_000;
 const DEFAULT_EXECUTOR_TIMEOUT_MS = 25_000;
+/** Checks+history+seam budget — the lease must outlive executor +
+ *  this margin so a slow check can't burn the claim window (R2 H-5). */
+const CHECK_BUDGET_MS = 60_000;
 const DEFAULT_MONEY_PREFIXES: readonly string[] = ["supply-chain."];
+/** CHECK_ERROR retries — bounded like lease recovery (R2 M-3). */
+const CHECK_RETRY_MAX = 8;
+const CHECK_RETRY_BASE_MS = 5_000;
+const CHECK_RETRY_CAP_MS = 300_000;
 
 /** Shared post-insert leg: lock → fenced claim → checks → executor. */
 export async function executeClaimed(
@@ -28,20 +36,46 @@ export async function executeClaimed(
 ): Promise<DispatchOutcome> {
   const now = deps.now ?? Date.now;
   const journal = deps.journal;
+  const timeoutMs = deps.executorTimeoutMs ?? DEFAULT_EXECUTOR_TIMEOUT_MS;
+  // leaseMs derives from the timeout + check budget (R2 H-5): a caller
+  // pinning leaseMs below that margin is a config bug — fail fast.
+  const leaseMs = deps.leaseMs ?? timeoutMs + CHECK_BUDGET_MS;
+  if (leaseMs < timeoutMs + CHECK_BUDGET_MS / 2) {
+    throw new Error(
+      `PROCESS_RUNTIME lease invariant: leaseMs ${leaseMs} < executorTimeoutMs ${timeoutMs} + check budget`,
+    );
+  }
   return withProcessLock(command.processInstanceId, async () => {
     // A unique owner per attempt IS the fence (245-9 audit H-5): two
     // owners never share a token, so a stale writer's fenced writes
     // match 0 rows.
     const lease = {
       owner: `${deps.leaseOwner ?? "dispatch"}:${randomUUID()}`,
-      untilMs: now() + (deps.leaseMs ?? DEFAULT_LEASE_MS),
+      untilMs: now() + leaseMs,
     };
-    const claimed = await journal.claim(command.commandId, lease);
+    let claimed: JournalEntryView | null = null;
+    let instance: Awaited<ReturnType<DispatchDeps["instances"]["get"]>> = null;
+    try {
+      claimed = await journal.claim(command.commandId, lease);
+      if (claimed) {
+        instance = await deps.instances.get(command.processInstanceId);
+      }
+    } catch {
+      // Store/instance read threw — the row stays PENDING (claim
+      // failed) or RUNNING under our lease (instance read failed);
+      // the sweep legs recover it. Honest state, no strand (R2 M-3).
+      return { commandId: command.commandId, status: "IN_FLIGHT", replayed: false };
+    }
     if (!claimed) {
       // A sweeper or a racing dispatch holds the row — honest state.
       return { commandId: command.commandId, status: "IN_FLIGHT", replayed: false };
     }
-
+    const ls: ExecLease = {
+      commandId: command.commandId,
+      lease,
+      done: (o) => journal.complete(command.commandId, o, lease),
+      requeue: (a) => journal.reschedule(command.commandId, a, lease),
+    };
     const lostLease = (): DispatchOutcome => ({
       commandId: command.commandId,
       status: "IN_FLIGHT",
@@ -50,19 +84,13 @@ export async function executeClaimed(
         "journal ownership was recovered away mid-run — the recorded row is authoritative",
       replayed: false,
     });
-    const done = (outcome: {
-      status: "DONE" | "FAILED" | "CANCELLED";
-      result?: unknown;
-      lastError?: string;
-    }): Promise<JournalEntryView | null> =>
-      journal.complete(command.commandId, outcome, lease);
-    const requeue = (args: {
-      scheduledAtMs?: number | null;
-      lastError?: string;
-      incrementAttempt?: boolean;
-    }): Promise<JournalEntryView | null> =>
-      journal.reschedule(command.commandId, args, lease);
-
+    const writeFailed = (): DispatchOutcome => ({
+      commandId: command.commandId,
+      status: "IN_FLIGHT",
+      reasonCode: "JOURNAL_WRITE_FAILED",
+      message: "journal write failed — row stays RUNNING for sweep recovery",
+      replayed: false,
+    });
     const fail = async (
       reasonCode: string,
       message: string,
@@ -71,12 +99,16 @@ export async function executeClaimed(
       // A refused attempt never executed — journal CANCELLED, not
       // FAILED: execution failures are a different, terminal leg
       // (a DENY must not mark the instance failed).
-      const landed = await done({
-        status: status === "FAILED" ? "FAILED" : "CANCELLED",
-        result: { reasonCode, message: sanitizeEcho(message) },
-        lastError: `${reasonCode}: ${sanitizeEcho(message)}`,
-      });
-      if (!landed) return lostLease();
+      try {
+        const landed = await ls.done({
+          status: status === "FAILED" ? "FAILED" : "CANCELLED",
+          result: { reasonCode, message: sanitizeEcho(message) },
+          lastError: `${sanitizeEcho(reasonCode)}: ${sanitizeEcho(message)}`,
+        });
+        if (!landed) return lostLease();
+      } catch {
+        return writeFailed();
+      }
       return {
         commandId: command.commandId,
         status,
@@ -87,7 +119,6 @@ export async function executeClaimed(
     };
 
     // Single lookups under the lock: instance → workflow → checks.
-    const instance = await deps.instances.get(command.processInstanceId);
     const workflow = instance
       ? deps.resolveWorkflow(instance.workflowId, instance.version)
       : undefined;
@@ -100,6 +131,8 @@ export async function executeClaimed(
         workflow,
         expectedActor: deps.expectedActor,
         allowUnconstrainedActor: deps.allowUnconstrainedActor,
+        runtimeChainId: deps.runtimeChainId,
+        moneyStepPrefixes: deps.moneyStepPrefixes,
         delegation: deps.delegation,
         consent: deps.consent,
         policy: deps.policy,
@@ -108,13 +141,29 @@ export async function executeClaimed(
       });
     } catch (e) {
       // A check-layer throw is infra (store/seam), not a verdict —
-      // requeue for a later attempt instead of stranding the row
-      // RUNNING until lease expiry (245-9 audit M-8). Best-effort:
-      // if the store is down the lease-recovery leg still picks it up.
+      // bounded backoff retry (R2 M-3): due at now+2^attempt*base so
+      // a poison row can't spin every tick, and capped — the last
+      // attempt lands FAILED, never an infinite requeue loop.
+      if ((claimed.attempt ?? 1) >= CHECK_RETRY_MAX) {
+        return fail(
+          "CHECK_ERROR_MAX_ATTEMPTS",
+          e instanceof Error ? e.message : String(e),
+          "FAILED",
+        );
+      }
       try {
-        await requeue({ incrementAttempt: true, lastError: "CHECK_ERROR" });
+        const backoff = Math.min(
+          CHECK_RETRY_CAP_MS,
+          CHECK_RETRY_BASE_MS * 2 ** Math.max(0, (claimed.attempt ?? 1) - 1),
+        );
+        const landed = await ls.requeue({
+          incrementAttempt: true,
+          scheduledAtMs: now() + backoff,
+          lastError: "CHECK_ERROR",
+        });
+        if (!landed) return lostLease();
       } catch {
-        /* lease recovery covers it */
+        return writeFailed();
       }
       return {
         commandId: command.commandId,
@@ -129,11 +178,15 @@ export async function executeClaimed(
     }
     if (check.allowed === "defer") {
       const at = now() + check.deferMs;
-      const landed = await requeue({
-        scheduledAtMs: at,
-        lastError: check.reasonCode,
-      });
-      if (!landed) return lostLease();
+      try {
+        const landed = await ls.requeue({
+          scheduledAtMs: at,
+          lastError: check.reasonCode,
+        });
+        if (!landed) return lostLease();
+      } catch {
+        return writeFailed();
+      }
       return {
         commandId: command.commandId,
         status: "AWAITING_APPROVAL",
@@ -147,8 +200,12 @@ export async function executeClaimed(
     // CancelProcess is a kernel transition, not an executor call
     // (245-9 audit H-2): the row itself is the cancel marker.
     if (command.kind === "CancelProcess") {
-      const landed = await done({ status: "DONE", result: { cancelled: true } });
-      if (!landed) return lostLease();
+      try {
+        const landed = await ls.done({ status: "DONE", result: { cancelled: true } });
+        if (!landed) return lostLease();
+      } catch {
+        return writeFailed();
+      }
       return { commandId: command.commandId, status: "DONE", replayed: false };
     }
     const step = check.step;
@@ -156,18 +213,6 @@ export async function executeClaimed(
       return fail(
         CHECK_DENY.STEP_NOT_FOUND,
         `allowed command "${command.commandId}" resolved no workflow step`,
-      );
-    }
-
-    // Money steps need a durable journal (245-9 audit M-10): on a
-    // volatile store a restart drops dedup state and replay re-runs.
-    const money = (deps.moneyStepPrefixes ?? DEFAULT_MONEY_PREFIXES).some(
-      (p) => step.stepType.startsWith(p),
-    );
-    if (money && journal.volatile !== false && !deps.allowVolatileJournal) {
-      return fail(
-        CHECK_DENY.JOURNAL_VOLATILE,
-        `stepType "${step.stepType}" requires a durable journal`,
       );
     }
 
@@ -179,89 +224,64 @@ export async function executeClaimed(
       );
     }
 
-    const timeoutMs = deps.executorTimeoutMs ?? DEFAULT_EXECUTOR_TIMEOUT_MS;
-    let outcome;
+    // Volatile-journal guard (R2 M-6 — inverted): EVERY stepType is
+    // side-effecting unless the executor declares purity — a future
+    // money domain is guarded by default, not by prefix list.
+    if (
+      journal.volatile !== false &&
+      !deps.allowVolatileJournal &&
+      executor.allowsVolatileJournal !== true
+    ) {
+      return fail(
+        CHECK_DENY.JOURNAL_VOLATILE,
+        `stepType "${step.stepType}" requires a durable journal`,
+      );
+    }
+
+    const money = (deps.moneyStepPrefixes ?? DEFAULT_MONEY_PREFIXES).some(
+      (p) => step.stepType.startsWith(p),
+    );
+    const ac = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let outcome: ExecutionOutcome | undefined;
+    let execError: unknown;
     try {
       outcome = await Promise.race([
         executor.execute(command, {
           now,
           deps: deps as unknown as Record<string, unknown>,
           step,
+          instance: instance ?? undefined,
+          matchedWallet: check.matchedWallet,
+          signal: ac.signal,
+          attempt: claimed.attempt ?? 1,
         }),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("EXECUTOR_TIMEOUT")), timeoutMs),
-        ),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            ac.abort();
+            reject(new Error("EXECUTOR_TIMEOUT"));
+          }, timeoutMs);
+          // Don't hold the event loop for a stale timer (R2 M-4).
+          if (typeof timer?.unref === "function") timer.unref();
+        }),
       ]);
     } catch (e) {
-      const isTimeout = e instanceof Error && e.message === "EXECUTOR_TIMEOUT";
-      const msg = sanitizeEcho(
-        isTimeout
-          ? `executor exceeded ${timeoutMs}ms`
-          : e instanceof Error
-            ? e.message
-            : String(e),
-      );
-      // A timeout is terminal FAILED, not a retry: the executor may
-      // have committed a side effect — a re-run must not be implicit
-      // (245-9 audit C-2). Same for a reentrancy throw.
-      return fail(
-        isTimeout ? CHECK_DENY.EXECUTOR_TIMEOUT : CHECK_DENY.EXECUTOR_ERROR,
-        msg,
-        "FAILED",
-      );
+      execError = e;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
-
-    switch (outcome.status) {
-      case "DONE": {
-        const landed = await done({
-          status: "DONE",
-          result: capJson(outcome.result ?? null),
-        });
-        if (!landed) return lostLease();
-        return {
-          commandId: command.commandId,
-          status: "DONE",
-          result: outcome.result,
-          replayed: false,
-        };
-      }
-      case "REJECTED": {
-        // Executor-side boundary refusal — a denial leg, never a
-        // failure mark on the step (245-9 audit H-3).
-        return fail(outcome.reasonCode, outcome.message);
-      }
-      case "FAILED": {
-        const landed = await done({
-          status: "FAILED",
-          result: {
-            reasonCode: outcome.reasonCode,
-            message: sanitizeEcho(outcome.message),
-          },
-          lastError: `${outcome.reasonCode}: ${sanitizeEcho(outcome.message)}`,
-        });
-        if (!landed) return lostLease();
-        return {
-          commandId: command.commandId,
-          status: "FAILED",
-          reasonCode: outcome.reasonCode,
-          message: sanitizeEcho(outcome.message),
-          replayed: false,
-        };
-      }
-      case "DEFERRED": {
-        const at = Date.parse(outcome.scheduledAt);
-        const landed = await requeue({
-          scheduledAtMs: Number.isNaN(at) ? null : at,
-          lastError: outcome.note,
-        });
-        if (!landed) return lostLease();
-        return {
-          commandId: command.commandId,
-          status: "PENDING",
-          scheduledAtMs: Number.isNaN(at) ? null : at,
-          replayed: false,
-        };
-      }
-    }
+    return applyOutcome({
+      commandId: command.commandId,
+      ls,
+      lostLease,
+      writeFailed,
+      fail,
+      money,
+      moneyRetryBaseMs: 1_000,
+      outcome,
+      execError,
+      isTimeout: execError instanceof Error && execError.message === "EXECUTOR_TIMEOUT",
+      timeoutMs,
+    });
   });
 }

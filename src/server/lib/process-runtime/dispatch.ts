@@ -2,19 +2,17 @@
  * SLICE-245-3 (EPIC-245, D-245-Q2/Q4/Q8): sync dispatch for
  * executable-now commands.
  *
- *   parseExecutionCommand (bounded reject — 245-9: nothing untrusted
- *     reaches the journal)
- *     → journal.insert (commandId UNIQUE — dedup gate)
- *     → replay-compare on duplicate (audit M-2: same id, different
- *       command → REPLAY_MISMATCH, never a forged replay)
+ *   parseExecutionCommand (bounded reject) → journal.insert
+ *     (commandId UNIQUE — dedup gate) → replay-compare on duplicate
+ *     (audit M-2: same id, different command → REPLAY_MISMATCH)
  *     → executeClaimed (dispatch-exec.ts): lock → fenced claim →
  *       checks → executor → fenced complete/reschedule
  *
- * Trust boundary (audit C-1): the PUBLIC entry `dispatch()` refuses
- * system kinds — system commands are runtime-internal and enter via
- * `dispatchSystem()`, which verifies the deterministic sys: id.
- * commandId is the financial-safety anchor: a repeat dispatch
- * resolves the RECORDED result, never re-executes (D-245-Q8).
+ * Trust boundary (audit C-1): `dispatch()` refuses system kinds —
+ * they are runtime-internal and enter via `dispatchSystem()`, which
+ * verifies the deterministic sys: id. commandId is the financial-
+ * safety anchor: a repeat dispatch resolves the RECORDED result,
+ * never re-executes (D-245-Q8).
  */
 import {
   isSystemKind,
@@ -34,7 +32,7 @@ import type {
   JournalPort,
   PolicyPort,
 } from "./ports";
-import type { RuntimeWorkflowDefinition } from "./types";
+import type { ActorRef, RuntimeWorkflowDefinition } from "./types";
 
 export interface DispatchDeps {
   journal: JournalPort;
@@ -46,30 +44,33 @@ export interface DispatchDeps {
   ) => RuntimeWorkflowDefinition | undefined;
   /** stepType → executor (fail-closed: unresolved → DENY). */
   resolveExecutor: (stepType: string) => ExecutorPort | undefined;
-  /**
-   * Step ownership lookup — REQUIRED for domain commands unless
-   * `allowUnconstrainedActor` is set (245-9 audit C-1: an absent
-   * lookup is fail-closed, not "unconstrained").
-   */
+  /** Step ownership lookup — REQUIRED for domain commands unless
+   *  `allowUnconstrainedActor` (audit C-1: absent is fail-closed). */
   expectedActor?: ExpectedActorLookup;
   allowUnconstrainedActor?: boolean;
-  /**
-   * Money stepTypes refuse a volatile (in-memory) journal unless
-   * `allowVolatileJournal` — a restart would drop dedup state and
-   * replay would re-execute (245-9 audit M-10).
-   */
+  /** Volatile-journal opt-out (R2 M-6 deny-by-default — every
+   *  executor without `allowsVolatileJournal` needs durable). */
   allowVolatileJournal?: boolean;
-  /** StepType prefixes treated as money paths for the volatile guard. */
+  /** StepType prefixes treated as money paths (actor-wallet required,
+   *  timeout-reschedule). Default ["supply-chain."]. */
   moneyStepPrefixes?: readonly string[];
+  /** Deployment eip155 chainId (R2 H-1) — wallet matching pins
+   *  `eip155:<chainId>`; foreign chains are different identities. */
+  runtimeChainId?: number;
+  /** Authentication seam (R2 H-1): when set, dispatch() IGNORES the
+   *  caller-asserted actorRef — the verified identity is journalled.
+   *  Absent → trusted internal/test callers only. */
+  authenticateActor?: (
+    raw: unknown,
+  ) => ActorRef | undefined | Promise<ActorRef | undefined>;
   delegation?: DelegationPort;
   consent?: ConsentPort;
   policy?: PolicyPort;
   /** Journal lease identity — distinct per dispatcher (sweeper, ops). */
   leaseOwner?: string;
-  /** Claim lease window — must exceed the longest executor run. */
+  /** Claim lease window — must exceed executor+check budget. */
   leaseMs?: number;
-  /** Hard executor bound — below leaseMs so a hung executor fails
-   *  while its lease is still ours (245-9 audit C-2/M-4). */
+  /** Hard executor bound — below leaseMs (audit C-2/M-4). */
   executorTimeoutMs?: number;
   now?: () => number;
 }
@@ -187,13 +188,28 @@ export async function dispatch(
   if (!parsed.ok) {
     return denied(id, parsed.rejection.code, parsed.rejection.message);
   }
-  const command = parsed.command;
+  let command = parsed.command;
   if (isSystemKind(command.kind)) {
     return denied(
       id,
       CHECK_DENY.SYSTEM_KIND_EXTERNAL,
       `system kind ${command.kind} is runtime-internal — not accepted at dispatch()`,
     );
+  }
+  // R2 H-1: the authenticated identity replaces the caller-asserted
+  // actorRef at the public boundary — the JOURNALLED command carries
+  // the verified actor, so replays and sweeper resumes can't replay
+  // a forged identity either.
+  if (deps.authenticateActor) {
+    const verified = await deps.authenticateActor(raw);
+    if (!verified) {
+      return denied(
+        id,
+        "ACTOR_UNAUTHENTICATED",
+        "no verified actor for this request",
+      );
+    }
+    command = { ...command, actorRef: verified };
   }
   const journal = deps.journal;
 
@@ -247,7 +263,19 @@ export async function dispatchSystem(
     kind: command.kind,
     payload: command,
   });
-  if (ins.duplicate) return replay(ins.entry);
+  if (ins.duplicate) {
+    // Same-id different-command is a forgery even on the internal
+    // entry (R2 nit) — the deterministic sys: id already pins
+    // (kind,pid,step), the compare also binds payload+actor.
+    if (!commandMatchesRow(ins.entry, parsed.command)) {
+      return denied(
+        command.commandId,
+        CHECK_DENY.REPLAY_MISMATCH,
+        `sys commandId ${command.commandId} is bound to a different command`,
+      );
+    }
+    return replay(ins.entry);
+  }
   return executeClaimed(parsed.command, deps);
 }
 

@@ -23,6 +23,10 @@ const NotifyPayload = z.object({
 
 export const notifyExecutor: ExecutorPort = {
   stepTypes: [NOTIFY_STEP_TYPE],
+  // At-least-once either way: a crash between send and journal write
+  // re-sends on any journal — durability can't prevent the duplicate,
+  // so the volatile guard doesn't buy safety here (R2 M-6).
+  allowsVolatileJournal: true,
   async execute(command, ctx) {
     const pinned = ctx.step?.config?.channel;
     const raw =

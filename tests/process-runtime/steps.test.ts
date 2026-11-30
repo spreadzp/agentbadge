@@ -84,6 +84,7 @@ function mkCmd(over: Partial<ExecutionCommand> = {}): ExecutionCommand {
 
 const okExecutor: ExecutorPort = {
   stepTypes: ["test.step"],
+  allowsVolatileJournal: true, // pure test double (R2 M-6)
   async execute() {
     return { status: "DONE", result: { ok: 1 } } satisfies ExecutionOutcome;
   },

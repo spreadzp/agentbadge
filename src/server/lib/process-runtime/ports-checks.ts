@@ -88,13 +88,28 @@ export interface GatePort {
 }
 
 /**
+ * ExpectedActorResult (245-9 R2 audit H-1): the lookup's answer is
+ * TAGGED — a bare ActorRef|undefined made "couldn't decide" and
+ * "unconstrained" indistinguishable, and undefined silently skipped
+ * the whole ownership leg.
+ *   actor — only this actor may act on the step
+ *   any   — explicitly unconstrained (reason required, auditable)
+ *   none  — nobody may act (step locked / unknown domain)
+ * Returning undefined is a lookup failure → DENY, never a skip.
+ */
+export type ExpectedActorResult =
+  | { kind: "actor"; actor: ActorRef }
+  | { kind: "any"; reason: string }
+  | { kind: "none" };
+
+/**
  * ExpectedActorLookup — step ownership is domain knowledge (allowed
  * actors live in Policy per the contract), injected here as the
- * kernel-level auth leg: returns the ActorRef entitled to mutate the
- * step, or undefined for "unconstrained". Domain kinds only — system
- * commands are runtime-issued (SYSTEM actor by construction).
+ * kernel-level auth leg. Domain kinds only — system commands are
+ * runtime-issued (SYSTEM actor by construction). May read domain
+ * state (e.g. shipmentState) so it is async-capable.
  */
 export type ExpectedActorLookup = (
   command: ExecutionCommand,
   ctx: { step?: RuntimeProcessStep; instance?: ProcessInstance },
-) => ActorRef | undefined;
+) => ExpectedActorResult | undefined | Promise<ExpectedActorResult | undefined>;

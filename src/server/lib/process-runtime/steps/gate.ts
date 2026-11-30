@@ -17,8 +17,12 @@ import type { RuntimeWorkflowDefinition } from "../types";
 export const GATE_STEP_TYPE = "system.gate";
 export const GATE_PROVIDER_UNCONFIGURED = "GATE_PROVIDER_UNCONFIGURED";
 export const GATE_REJECTED = "GATE_REJECTED";
+export const GATE_HOLD_MAX = "GATE_HOLD_MAX";
 export const GATE_HOLD_MS = 60_000;
 export const GATE_DISPUTED_MS = 300_000;
+/** R2 nit: DEFERRED cycles count via ctx.attempt — a HOLD/DISPUTED/
+ *  unconfigured gate can't re-defer forever; the last cycle fails. */
+const GATE_MAX_ATTEMPTS = 200;
 /** Provider-suggested hold is clamped — a NaN/absurd holdMs can't
  *  throw RangeError in toISOString or park the step forever (M-9). */
 const GATE_HOLD_CAP_MS = 3_600_000;
@@ -37,8 +41,17 @@ type GateDeps = {
 
 export const gateExecutor: ExecutorPort = {
   stepTypes: [GATE_STEP_TYPE],
+  // Evaluate+defer is idempotent — safe on a volatile journal (R2 M-6).
+  allowsVolatileJournal: true,
   async execute(command, ctx) {
     const deps = ctx.deps as GateDeps;
+    if ((ctx.attempt ?? 1) >= GATE_MAX_ATTEMPTS) {
+      return {
+        status: "FAILED",
+        reasonCode: GATE_HOLD_MAX,
+        message: `gate deferred ${ctx.attempt} cycles — bounded, not infinite`,
+      };
+    }
     if (!deps.gatePort) {
       return {
         status: "DEFERRED",

@@ -65,6 +65,7 @@ function mkExecutor(
 ): FakeExecutor {
   return {
     stepTypes: ["test.step"],
+  allowsVolatileJournal: true, // pure test double (R2 M-6)
     calls: [],
     outcome,
     async execute(command) {
@@ -287,7 +288,11 @@ describe("sweeper resilience + timer (245-5)", () => {
       return origClaim(id, lease);
     };
     const res = await sweepOnce(deps);
-    expect(res.errors).toHaveLength(1);
+    // R2 M-3: a store blip on claim is honest IN_FLIGHT — the row
+    // stays PENDING for the next tick, not a swept error and not
+    // a spurious failure mark.
+    expect(res.errors).toHaveLength(0);
+    expect(res.skipped).toBe(1);
     expect(executor.calls).toHaveLength(1); // good row still ran
   });
 

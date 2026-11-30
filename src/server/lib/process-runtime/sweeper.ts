@@ -19,8 +19,9 @@
  * written into econ-events (ADR-03).
  */
 import { parseExecutionCommand } from "./commands";
-import { resumeCommand, type DispatchDeps, type DispatchOutcome } from "./dispatch";
+import { resumeCommand, type DispatchDeps } from "./dispatch";
 import { isProcessLocked, withProcessLock } from "./locks";
+import { isMoneyRow, tally } from "./sweeper-legs";
 import type { JournalEntryView } from "./ports";
 
 /** Global attempt cap for lease recovery (board MAX_ATTEMPTS precedent). */
@@ -95,9 +96,16 @@ export async function sweepOnce(deps: SweeperDeps): Promise<SweepResult> {
         continue;
       }
       const parsed = parseExecutionCommand(row.payload);
-      // A stored row must name the command it carries — a payload
-      // whose commandId differs from the row's is corrupt (M-11).
-      if (!parsed.ok || parsed.command.commandId !== row.commandId) {
+      // A stored row must name the command it carries — the payload's
+      // command fields must equal the row's columns, not just its id
+      // (R2 nit: a corrupt binding would resume under the wrong pid).
+      const corrupt =
+        !parsed.ok ||
+        parsed.command.commandId !== row.commandId ||
+        parsed.command.processInstanceId !== row.processInstanceId ||
+        parsed.command.stepId !== row.stepId ||
+        parsed.command.kind !== row.kind;
+      if (corrupt) {
         // A row that can never re-parse would re-loop forever — fail
         // it terminally. Claim under the instance lock so the pass
         // can't race a live dispatch on the same pid (M-11).
@@ -106,7 +114,7 @@ export async function sweepOnce(deps: SweeperDeps): Promise<SweepResult> {
           : "COMMAND_ID_MISMATCH";
         const message = !parsed.ok
           ? parsed.rejection.message
-          : `payload commandId ≠ row ${row.commandId}`;
+          : `payload fields ≠ row ${row.commandId} columns`;
         await withProcessLock(row.processInstanceId, async () => {
           const lease = { owner: "sweeper", untilMs: now() + (deps.leaseMs ?? 30_000) };
           if (await journal.claim(row.commandId, lease)) {
@@ -131,6 +139,8 @@ export async function sweepOnce(deps: SweeperDeps): Promise<SweepResult> {
   }
 
   // ── leg 2: lease recovery — RUNNING rows whose lease expired.
+  // Every write CASes on the row's OBSERVED lease (R2 H-5): a racing
+  // replica's recovery or a landed completion matches 0 rows.
   const expired = await journal.listExpiredLeases(now(), { limit });
   const max = deps.maxAttempts ?? SWEEP_MAX_ATTEMPTS;
   for (const row of expired) {
@@ -142,26 +152,39 @@ export async function sweepOnce(deps: SweeperDeps): Promise<SweepResult> {
         res.skipped++;
         continue;
       }
+      if (row.leaseOwner === null || row.leaseUntilMs === null) {
+        res.skipped++;
+        continue; // RUNNING without a lease is not ours to recover
+      }
+      const observed = { owner: row.leaseOwner, untilMs: row.leaseUntilMs };
+      const money = await isMoneyRow(row, deps);
       if (row.attempt >= max) {
-        await journal.complete(row.commandId, {
+        // Money rows mark NEEDS_RECONCILE (R2 H-2): the effect may
+        // have committed onchain — an operator reconciles the ledger,
+        // the journal never claims a clean failure.
+        const reasonCode = money
+          ? "NEEDS_RECONCILE"
+          : "LEASE_EXPIRED_MAX_ATTEMPTS";
+        await journal.recoverExpiredComplete(row.commandId, {
           status: "FAILED",
           result: {
-            reasonCode: "LEASE_EXPIRED_MAX_ATTEMPTS",
+            reasonCode,
+            needsReconcile: money,
             message: `attempt ${row.attempt}/${max} — lease expired`,
           },
-          lastError: `LEASE_EXPIRED_MAX_ATTEMPTS: attempt ${row.attempt}/${max}`,
-        });
+          lastError: `${reasonCode}: attempt ${row.attempt}/${max}`,
+        }, observed);
         res.failed++;
         continue;
       }
       const wake =
         now() +
         backoffMs(row.attempt, deps.retryBaseMs, deps.retryCapMs);
-      const r = await journal.reschedule(row.commandId, {
+      const r = await journal.recoverExpiredReschedule(row.commandId, {
         incrementAttempt: true,
         scheduledAtMs: wake,
-        lastError: "lease_expired",
-      });
+        lastError: money ? "NEEDS_RECONCILE: retry" : "lease_expired",
+      }, observed);
       if (r) res.recovered++;
       else res.skipped++;
     } catch (e) {
@@ -171,27 +194,11 @@ export async function sweepOnce(deps: SweeperDeps): Promise<SweepResult> {
   return res;
 }
 
-function tally(out: DispatchOutcome, res: SweepResult): void {
-  switch (out.status) {
-    case "DONE":
-    case "FAILED":
-    case "DENIED":
-      res.dispatched++;
-      break;
-    case "PENDING":
-    case "AWAITING_APPROVAL":
-      res.deferred++;
-      break;
-    case "IN_FLIGHT":
-      res.skipped++;
-      break;
-  }
-}
-
 // ---------- timer wrapper ----------
 
 let _timer: ReturnType<typeof setInterval> | null = null;
 let _running = false;
+let _inflight: Promise<unknown> | null = null;
 
 /**
  * startProcessSweeper — interval drain behind PROCESS_RUNTIME_ENABLED.
@@ -214,33 +221,47 @@ export function startProcessSweeper(
   _timer = setIv(() => {
     if (_running) return;
     _running = true;
-    sweepOnce(deps)
+    _inflight = sweepOnce(deps)
       .then((r) => {
         if (r.errors.length) log(`[process-sweeper] errors: ${r.errors.join(" | ")}`);
       })
       .catch((e) => log(`[process-sweeper] sweep error: ${bound(e)}`))
       .finally(() => {
         _running = false;
+        _inflight = null;
       });
   }, intervalMs);
   if (typeof _timer?.unref === "function") _timer.unref();
   log(`[process-sweeper] started intervalMs=${intervalMs}`);
 }
 
-export function stopProcessSweeper(
+/** Stop the timer AND wait out a sweep already in flight (R2 nit). */
+export async function stopProcessSweeper(
   clearIv: (t: ReturnType<typeof setInterval>) => void = clearInterval,
-): void {
+): Promise<void> {
   if (_timer) {
     clearIv(_timer);
     _timer = null;
   }
+  const running = _inflight;
   _running = false;
+  if (running) {
+    try {
+      await running;
+    } catch {
+      /* logged inside the tick already */
+    }
+  }
 }
 
 /** Test seam — reset module state between cases. */
 export function resetProcessSweeperForTests(): void {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("resetProcessSweeperForTests is a test seam (R2 M-7)");
+  }
   _timer = null;
   _running = false;
+  _inflight = null;
 }
 
 export type { JournalEntryView };

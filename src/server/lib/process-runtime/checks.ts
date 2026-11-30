@@ -5,104 +5,31 @@
  * identity → idempotency → step state+deps → delegation/consent stubs → policy.
  * Every failure is a typed DENY — the only "absent → pass" positions
  * are the designated seams (delegation/consent unbuilt, policy optional).
+ *
+ * Split for the max-lines limit: CHECK_DENY + types + deny/defer +
+ * the tail leg live in checks-legs.ts; actor identity helpers +
+ * the ownership leg in checks-actors.ts. Re-exports keep the import
+ * surface unchanged.
  */
 import { isSystemKind, type ExecutionCommand } from "./commands";
-import { sanitizeEcho } from "./text";
-import type { ProcessInstance } from "./instance";
-import type {
-  ConsentPort,
-  DelegationPort,
-  ExecutorContext,
-  ExpectedActorLookup,
-  JournalPort,
-  PolicyPort,
-} from "./ports";
-import type { RuntimeProcessStep, RuntimeWorkflowDefinition } from "./types";
+import type { ExecutorContext } from "./ports";
+import { matchActor, ownership, sameActor } from "./checks-actors";
+import {
+  CHECK_DENY,
+  deny,
+  finish,
+  type CheckContext,
+  type CheckResult,
+} from "./checks-legs";
 
-// ---------- typed denials ----------
-
-export const CHECK_DENY = {
-  INSTANCE_NOT_FOUND: "INSTANCE_NOT_FOUND",
-  INSTANCE_NOT_ACTIVE: "INSTANCE_NOT_ACTIVE",
-  ACTOR_TYPE_MISMATCH: "ACTOR_TYPE_MISMATCH",
-  ACTOR_MISMATCH: "ACTOR_MISMATCH",
-  ACTOR_LOOKUP_UNCONFIGURED: "ACTOR_LOOKUP_UNCONFIGURED",
-  COMMAND_STATE: "COMMAND_STATE",
-  WORKFLOW_UNRESOLVED: "WORKFLOW_UNRESOLVED",
-  STEP_NOT_FOUND: "STEP_NOT_FOUND",
-  STEP_ALREADY_DONE: "STEP_ALREADY_DONE",
-  STEP_FAILED: "STEP_FAILED",
-  STEP_NOT_EXECUTABLE: "STEP_NOT_EXECUTABLE",
-  KIND_STEP_MISMATCH: "KIND_STEP_MISMATCH",
-  DEPS_UNSATISFIED: "DEPS_UNSATISFIED",
-  DELEGATION_DENIED: "DELEGATION_DENIED",
-  CONSENT_DENIED: "CONSENT_DENIED",
-  POLICY_DENIED: "POLICY_DENIED",
-  POLICY_REQUIRES_APPROVAL: "POLICY_REQUIRES_APPROVAL",
-  EXECUTOR_UNRESOLVED: "EXECUTOR_UNRESOLVED",
-  EXECUTOR_ERROR: "EXECUTOR_ERROR",
-  EXECUTOR_TIMEOUT: "EXECUTOR_TIMEOUT",
-  LEASE_LOST: "LEASE_LOST",
-  JOURNAL_VOLATILE: "JOURNAL_VOLATILE",
-  REPLAY_MISMATCH: "REPLAY_MISMATCH",
-  SYSTEM_KIND_EXTERNAL: "SYSTEM_KIND_EXTERNAL",
-  CHECK_ERROR: "CHECK_ERROR",
-} as const;
-export type CheckDenyCode = (typeof CHECK_DENY)[keyof typeof CHECK_DENY];
-
-/** Policy REQUIRE_APPROVAL → sweeper re-check cadence. */
-export const APPROVAL_RECHECK_MS = 300_000;
-
-const bound = (s: string, n = 200): string => sanitizeEcho(s, n);
-
-export interface CheckContext {
-  journal: JournalPort;
-  /** Resolved by dispatch under the lock — null = instance not found. */
-  instance: ProcessInstance | null;
-  /** Resolved via DispatchDeps.resolveWorkflow — may be absent. */
-  workflow?: RuntimeWorkflowDefinition;
-  expectedActor?: ExpectedActorLookup;
-  /**
-   * Explicit opt-out of the actor-ownership layer (245-9 audit C-1):
-   * without it, a missing lookup is fail-CLOSED, not "unconstrained".
-   */
-  allowUnconstrainedActor?: boolean;
-  delegation?: DelegationPort;
-  consent?: ConsentPort;
-  policy?: PolicyPort;
-  /** Pass-through deps record shared with executors/seams. */
-  deps: Record<string, unknown>;
-  now: () => number;
-}
-
-export type CheckResult =
-  /**
-   * step === null → lifecycle command (CancelProcess): checks passed,
-   * no workflow step to route — dispatch handles the transition.
-   */
-  | { allowed: true; step: RuntimeProcessStep | null }
-  | { allowed: false; reasonCode: string; message: string }
-  | { allowed: "defer"; reasonCode: string; message: string; deferMs: number };
-
-const deny = (reasonCode: string, message: string): CheckResult => ({
-  allowed: false,
-  reasonCode,
-  message: bound(message),
-});
-const defer = (reasonCode: string, message: string, deferMs: number): CheckResult => ({
-  allowed: "defer",
-  reasonCode,
-  message: bound(message),
-  deferMs,
-});
-
-// ---------- actor helpers ----------
-// Moved to checks-actors.ts for the max-lines limit (same module —
-// re-export keeps the import surface unchanged).
-import { sameActor } from "./checks-actors";
+export {
+  APPROVAL_RECHECK_MS,
+  CHECK_DENY,
+  type CheckContext,
+  type CheckDenyCode,
+  type CheckResult,
+} from "./checks-legs";
 export { sameActor };
-
-// ---------- the ordered series ----------
 
 /**
  * Run the system checks for a claimed command. Instance and workflow
@@ -133,25 +60,28 @@ export async function runSystemChecks(
       }, got ${command.actorRef.type}`,
     );
   }
-  if (!sys) {
+  let matchedWallet: { namespace: string; value: string } | undefined;
+  if (!sys && !isCancel) {
     // Ownership: expectedActor is REQUIRED for domain commands —
     // an absent lookup is a wiring bug, not "unconstrained" (audit
-    // C-1). Opt out explicitly for unconstrained steps.
+    // C-1). Opt out explicitly for unconstrained steps. Cancel is
+    // exempt here — its authority is the initiator, decided at the
+    // cancel leg once the instance is proven (R2 H-1).
     if (!ctx.expectedActor && !ctx.allowUnconstrainedActor) {
       return deny(
         CHECK_DENY.ACTOR_LOOKUP_UNCONFIGURED,
         "no expectedActor lookup configured for a domain command",
       );
     }
-    const want = await ctx.expectedActor?.(command, {
-      step: step ?? undefined,
-      instance: instance ?? undefined,
-    });
-    if (want && !sameActor(want, command.actorRef)) {
-      return deny(
-        CHECK_DENY.ACTOR_MISMATCH,
-        `command actor is not the step owner for "${command.stepId}"`,
+    if (ctx.expectedActor) {
+      const own = await ownership(
+        command,
+        ctx,
+        step ?? undefined,
+        instance ?? undefined,
       );
+      if ("denied" in own) return own.denied;
+      matchedWallet = own.matchedWallet;
     }
   }
 
@@ -171,7 +101,12 @@ export async function runSystemChecks(
   if (!instance) {
     return deny(CHECK_DENY.INSTANCE_NOT_FOUND, `no instance ${command.processInstanceId}`);
   }
-  if (instance.status !== "ACTIVE") {
+  // CancelProcess is reachable on ACTIVE *and* FAILED instances (R2
+  // H-4) — a FAILED instance without a cancel path bricks every
+  // participant's position. COMPLETED/CANCELLED stay terminal.
+  const cancelStates: readonly string[] = ["ACTIVE", "FAILED"];
+  const allowed = isCancel ? cancelStates.includes(instance.status) : instance.status === "ACTIVE";
+  if (!allowed) {
     return deny(
       CHECK_DENY.INSTANCE_NOT_ACTIVE,
       `instance ${instance.id} is ${instance.status}`,
@@ -181,7 +116,27 @@ export async function runSystemChecks(
   // CancelProcess is a lifecycle transition — it owns no workflow
   // step; the step legs below do not apply (245-9 audit H-2).
   if (isCancel) {
-    return finish(command, ctx, execCtx, instance, null);
+    // Cancel authority (R2 H-1): the initiator recorded on the init
+    // row is the owner; instances without one fall back to the
+    // lookup — {any} grants, {none}/undefined deny.
+    if (instance.initiator) {
+      const m = matchActor(instance.initiator, command.actorRef, ctx.runtimeChainId);
+      if (!m.ok) {
+        return deny(
+          CHECK_DENY.CANCEL_NOT_AUTHORIZED,
+          "only the initiator may cancel this process",
+        );
+      }
+    } else if (!ctx.expectedActor && !ctx.allowUnconstrainedActor) {
+      return deny(
+        CHECK_DENY.ACTOR_LOOKUP_UNCONFIGURED,
+        "no cancel authority configured (no initiator, no lookup)",
+      );
+    } else if (ctx.expectedActor) {
+      const own = await ownership(command, ctx, undefined, instance);
+      if ("denied" in own) return own.denied;
+    }
+    return finish(command, ctx, execCtx, instance, null, matchedWallet);
   }
 
   if (!ctx.workflow) {
@@ -199,19 +154,52 @@ export async function runSystemChecks(
 
   // kind ↔ stepType binding (audit C-1/H-2): system kinds drive only
   // system.* steps — a WakeStep can never execute a domain step.
-  if (sys && !step.stepType.startsWith("system.")) {
+  // RetryStep is the exception (R2 H-4): it is precisely the operator
+  // recovery for a FAILED domain step, so it may target any stepType.
+  if (
+    sys &&
+    command.kind !== "RetryStep" &&
+    !step.stepType.startsWith("system.")
+  ) {
     return deny(
       CHECK_DENY.KIND_STEP_MISMATCH,
       `system kind ${command.kind} cannot drive stepType "${step.stepType}"`,
     );
   }
 
-  const history = await ctx.journal.listByInstance(instance.id);
+  // Definition-declared kind gate (R2 M-1): a step may pin the domain
+  // kinds that drive it — CompleteStep can't drive a step that only
+  // accepts SubmitEvidence. System kinds use their own binding above.
+  const allowedKinds = step.config?.allowedKinds;
+  if (
+    !sys &&
+    Array.isArray(allowedKinds) &&
+    !allowedKinds.includes(command.kind)
+  ) {
+    return deny(
+      CHECK_DENY.KIND_NOT_ALLOWED,
+      `kind ${command.kind} is not allowed on step "${command.stepId}"`,
+    );
+  }
+
+  // Bounded history read (R2 M-8): a done-set never needs more than
+  // the step count × max-attempts window — an unbounded scan is a
+  // slow-log vector on long-lived instances.
+  const history = await ctx.journal.listByInstance(instance.id, {
+    limit: 5_000,
+  });
   const doneSteps = new Set(
     history.filter((h) => h.status === "DONE").map((h) => h.stepId),
   );
+  // FAILED counts only as the step's LATEST outcome (R2 H-4): a
+  // failed attempt superseded by DONE/CANCELLED on a later commandId
+  // is resolved, not a brick. DONE is terminal per step on its own.
+  const latestByStep = new Map<string, string>();
+  for (const h of history) latestByStep.set(h.stepId, h.status);
   const failedSteps = new Set(
-    history.filter((h) => h.status === "FAILED").map((h) => h.stepId),
+    [...latestByStep.entries()]
+      .filter(([s, st]) => st === "FAILED" && !doneSteps.has(s))
+      .map(([s]) => s),
   );
   // FAILED is terminal per step (audit H-3): a re-attempt rides a new
   // commandId but the step already failed — only the runtime's own
@@ -251,47 +239,5 @@ export async function runSystemChecks(
     );
   }
 
-  return finish(command, ctx, execCtx, instance, step);
-}
-
-/** Tail of the ordered series — seams + policy (shared by cancel). */
-async function finish(
-  command: ExecutionCommand,
-  ctx: CheckContext,
-  execCtx: ExecutorContext,
-  instance: ProcessInstance,
-  step: RuntimeProcessStep | null,
-): Promise<CheckResult> {
-  // ── 4. delegation seam (stub → 246) ──────────────────────────
-  const del = ctx.delegation ? await ctx.delegation.check(command, execCtx) : undefined;
-  if (del && !del.allowed) {
-    return deny(del.reasonCode ?? CHECK_DENY.DELEGATION_DENIED, del.message ?? "delegation denied");
-  }
-
-  // ── 5. consent seam (stub → 249) ─────────────────────────────
-  const con = ctx.consent ? await ctx.consent.check(command, execCtx) : undefined;
-  if (con && !con.allowed) {
-    return deny(con.reasonCode ?? CHECK_DENY.CONSENT_DENIED, con.message ?? "consent denied");
-  }
-
-  // ── 6. policy seam — optional; absent → ALLOW ────────────────
-  if (ctx.policy) {
-    const decision = await ctx.policy.evaluate(command, {
-      ...execCtx,
-      instance,
-      step: step ?? undefined,
-    });
-    if (decision.verdict === "DENY") {
-      return deny(decision.reasonCode ?? CHECK_DENY.POLICY_DENIED, decision.message ?? "policy denied");
-    }
-    if (decision.verdict === "REQUIRE_APPROVAL") {
-      return defer(
-        decision.reasonCode ?? CHECK_DENY.POLICY_REQUIRES_APPROVAL,
-        decision.message ?? "policy requires approval",
-        APPROVAL_RECHECK_MS,
-      );
-    }
-  }
-
-  return { allowed: true, step };
+  return finish(command, ctx, execCtx, instance, step, matchedWallet);
 }

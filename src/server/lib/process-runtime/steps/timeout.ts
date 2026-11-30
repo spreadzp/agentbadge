@@ -34,6 +34,8 @@ type TimeoutDeps = {
 
 export const timeoutExecutor: ExecutorPort = {
   stepTypes: [TIMEOUT_STEP_TYPE],
+  // Pure control flow — safe on a volatile journal (R2 M-6).
+  allowsVolatileJournal: true,
   async execute(command, ctx) {
     const pinned = ctx.step?.config?.deadline;
     const raw = pinned !== undefined ? { deadline: pinned } : command.payload;

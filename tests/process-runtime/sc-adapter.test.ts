@@ -186,7 +186,7 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
     expect(view?.instance.status).toBe("COMPLETED");
   });
 
-  it("accept by the wrong 0x actor → FAILED SC_ORDER_GUARD, reason journalled", async () => {
+  it("accept by the wrong 0x actor → DENIED SC_ORDER_GUARD, reason journalled", async () => {
     const { deps, journal } = mkDeps();
     await boot(deps);
     await dispatch(mkCmd({ stepId: "offer", payload: OFFER }), deps);
@@ -196,10 +196,12 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
       payload: { shipmentId: SHIPMENT, hopIndex: 0, offerRef: "o" },
     });
     const out = await dispatch(bad, deps);
-    expect(out.status).toBe("FAILED");
+    // R2 H-4: a domain-guard refusal is REJECTED → the denial leg —
+    // the step stays open for a corrected retry, the row CANCELLED.
+    expect(out.status).toBe("DENIED");
     expect(out.reasonCode).toBe(SC_ORDER_GUARD);
     const row = await journal.getByCommandId(bad.commandId);
-    expect(row?.status).toBe("FAILED");
+    expect(row?.status).toBe("CANCELLED");
     expect(row?.lastError).toMatch(/≠ plan receiver/);
   });
 
@@ -283,7 +285,9 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
     expect(dup.status).toBe("DENIED");
     expect(dup.reasonCode).toBe("STEP_ALREADY_DONE");
     // Layer 3 — a zombie-lease retry re-entering the DOMAIN directly:
-    // the ledger's own guard refuses (seqFor slot is single-use).
+    // R2 H-2 reconcile-first sees the work_accept seq already
+    // committed → DONE without re-calling domain (the ledger's own
+    // seqFor guard is the deeper backstop).
     const domainRetry = await supplyChainExecutorAdapter.execute(
       mkCmd({
         stepId: "accept",
@@ -293,11 +297,17 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
       {
         now: () => T,
         deps: { shipment: { ledger, executor: new InMemoryHopExecutor() } },
-        step: { stepId: "accept", stepType: "supply-chain.accept", dependsOn: [], policyRefs: [] },
+        step: {
+          stepId: "accept",
+          stepType: "supply-chain.accept",
+          dependsOn: [],
+          policyRefs: [],
+          config: { hopIndex: 0 },
+        },
       },
     );
-    expect(domainRetry.status).toBe("FAILED");
-    expect((domainRetry as { reasonCode?: string }).reasonCode).toBe(SC_ORDER_GUARD);
+    expect(domainRetry.status).toBe("DONE");
+    expect((domainRetry as { result?: { reconciled?: boolean } }).result?.reconciled).toBe(true);
     const state = await shipmentState(ledger, SHIPMENT, { light: true });
     expect(state.events.filter((e) => e.kind === "work_accept")).toHaveLength(1);
   });

@@ -27,6 +27,25 @@ export interface ExecutorContext {
    * `step.stepType`. Optional only for seams that predate it.
    */
   step?: RuntimeProcessStep;
+  /**
+   * The process instance the step belongs to (245-9 R2 audit H-3):
+   * adapters bind payload ids (e.g. shipmentId) to the instance's
+   * start context, never to caller-chosen fields alone.
+   */
+  instance?: ProcessInstance;
+  /**
+   * The wallet ref the ownership check actually matched (R2 H-1):
+   * when present, this — not the first wallet in actorRef — is the
+   * identity a money executor must act as, so the checked identity
+   * and the spent identity cannot diverge.
+   */
+  matchedWallet?: { namespace: string; value: string };
+  /** Abort signal — fires on executor timeout so an adapter can skip
+   *  starting the domain call instead of orphaning it (R2 M-4). */
+  signal?: AbortSignal;
+  /** Journal attempt counter (R2 nit) — lets a deferring executor
+   *  bound its own retry loop (gate HOLD cap). */
+  attempt?: number;
 }
 
 /**
@@ -59,6 +78,15 @@ export type ExecutionOutcome =
 export interface ExecutorPort {
   readonly stepTypes: readonly string[];
   readonly domain?: string;
+  /**
+   * Volatile-journal opt-out (245-9 R2 audit M-6): an executor that
+   * only performs pure/idempotent work may declare this; every other
+   * stepType — money today, future side-effecting domains tomorrow —
+   * is refused on a volatile journal unless deps.allowVolatileJournal.
+   * Inverted from the round-1 prefix allowlist: side effects are the
+   * DEFAULT assumption, purity must be declared.
+   */
+  readonly allowsVolatileJournal?: boolean;
   execute(
     command: ExecutionCommand,
     ctx: ExecutorContext,
@@ -153,6 +181,10 @@ export interface JournalEntryView {
   result: unknown | null;
   lastError: string | null;
   scheduledAtMs: number | null;
+  /** Active lease — null when the row carries none (245-9 R2 H-5:
+   *  the sweeper's recovery write CASes on the OBSERVED lease). */
+  leaseOwner: string | null;
+  leaseUntilMs: number | null;
   /** Command payload — carries ProcessInitPayload on the init row. */
   payload: unknown;
   createdAt: string;
@@ -191,9 +223,9 @@ export interface JournalPort {
     lease: { owner: string; untilMs: number },
   ): Promise<JournalEntryView | null>;
   /**
-   * RUNNING → terminal. `fence` pins the write to the lease our claim
-   * landed (245-9 audit C-2): null → ownership lost mid-run, the
-   * caller must NOT report a landed transition.
+   * RUNNING → terminal. `fence` (REQUIRED — R2 H-5) pins the write to
+   * the lease our claim landed (245-9 audit C-2): null → ownership
+   * lost mid-run, the caller must NOT report a landed transition.
    */
   complete(
     commandId: string,
@@ -202,7 +234,7 @@ export interface JournalPort {
       result?: unknown;
       lastError?: string;
     },
-    fence?: { owner: string; untilMs: number },
+    fence: { owner: string; untilMs: number },
   ): Promise<JournalEntryView | null>;
   reschedule(
     commandId: string,
@@ -211,7 +243,32 @@ export interface JournalPort {
       lastError?: string;
       incrementAttempt?: boolean;
     },
-    fence?: { owner: string; untilMs: number },
+    fence: { owner: string; untilMs: number },
+  ): Promise<JournalEntryView | null>;
+  /**
+   * Sweeper lease-recovery write (R2 H-5): CAS on the row's OBSERVED
+   * expired lease — pass the listed row's {leaseOwner, leaseUntilMs}.
+   * A concurrent completion or a racing replica's recovery matches 0
+   * rows → null. Terminal variant.
+   */
+  recoverExpiredComplete(
+    commandId: string,
+    outcome: {
+      status: "DONE" | "FAILED" | "CANCELLED";
+      result?: unknown;
+      lastError?: string;
+    },
+    observedLease: { owner: string; untilMs: number },
+  ): Promise<JournalEntryView | null>;
+  /** Retry variant of lease recovery — RUNNING → PENDING. */
+  recoverExpiredReschedule(
+    commandId: string,
+    args: {
+      scheduledAtMs?: number | null;
+      lastError?: string;
+      incrementAttempt?: boolean;
+    },
+    observedLease: { owner: string; untilMs: number },
   ): Promise<JournalEntryView | null>;
   listByInstance(
     processInstanceId: string,

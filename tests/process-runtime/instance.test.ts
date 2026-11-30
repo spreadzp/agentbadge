@@ -41,6 +41,7 @@ const WF: RuntimeWorkflowDefinition = {
 
 const executor: ExecutorPort = {
   stepTypes: ["test.step"],
+  allowsVolatileJournal: true, // pure test double (R2 M-6)
   execute: async () => ({ status: "DONE", result: { ok: 1 } }),
 };
 
@@ -177,7 +178,7 @@ describe("startProcess / getProcess (245-4)", () => {
       payload: {},
     });
     await d.journal.claim("c1", { owner: "x", untilMs: 1 });
-    await d.journal.complete("c1", { status: "FAILED", lastError: "boom" });
+    await d.journal.complete("c1", { status: "FAILED", lastError: "boom" }, { owner: "x", untilMs: 1 });
     const view = await getProcess(pid, d);
     expect(view?.instance.status).toBe("FAILED");
   });

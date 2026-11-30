@@ -1,19 +1,33 @@
 /**
- * SLICE-245-9 (EPIC-245, audit M-7): shared echo/error sanitizer.
- * Text that reaches the journal (lastError) or an API response must
- * be bounded, control-char free, and carry no URLs or credential-ish
- * query params — a raw client/RPC error can embed endpoints and
- * tokens.
+ * SLICE-245-9 (EPIC-245, audit M-7 / R2 M-5): shared echo/error
+ * sanitizer. Text that reaches the journal (lastError) or an API
+ * response must be bounded, control-char free, and carry no URLs,
+ * credentials or connection strings — a raw client/RPC/DB error can
+ * embed endpoints, DSNs and tokens.
  */
 const ECHO_BAD = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu;
-const URL_RE = /https?:\/\/\S+/gi;
-const TOKENISH_RE = /([?&](?:token|key|secret|sig|signature|apikey|api_key|_rpc_token)=)[^\s&]+/gi;
+// Any scheme:// URI — postgresql://user:pass@host, redis://, wss://
+// leak through an http(s)-only filter (R2 M-5).
+const URL_RE = /[a-zA-Z][a-zA-Z0-9+.-]*:\/\/\S+/g;
+// Percent-encoded URLs — error strings sometimes carry them verbatim.
+const ENC_URL_RE = /https?%3A%2F%2F[^\s]+/gi;
+// Credential-ish key=value / key: value pairs, query-string or not.
+const CRED_RE =
+  /(?:[?&\s"']?)(?:token|key|secret|sig|signature|apikey|api_key|_rpc_token|password|passwd|authorization)(?:["']?\s*[:=]\s*["']?)[^\s,&"'}]+/gi;
+const BEARER_RE = /bearer\s+[\w.~+/=-]+/gi;
+// JWT compact form + bare 64-hex secrets (private keys leak in RPC errors).
+const JWT_RE = /eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{4,}/g;
+const HEXKEY_RE = /\b(?:0x)?[0-9a-fA-F]{64}\b/g;
 
 export const sanitizeEcho = (s: string, n = 400): string =>
   s
     .replace(ECHO_BAD, "")
-    .replace(TOKENISH_RE, "$1[redacted]")
     .replace(URL_RE, "[url]")
+    .replace(ENC_URL_RE, "[url]")
+    .replace(JWT_RE, "[jwt]")
+    .replace(BEARER_RE, "Bearer [redacted]")
+    .replace(CRED_RE, (m) => m.replace(/[^:=\s?&"']+$/, "[redacted]"))
+    .replace(HEXKEY_RE, "[hex]")
     .slice(0, n);
 
 /** Bound a JSON-serializable result before it enters the journal. */

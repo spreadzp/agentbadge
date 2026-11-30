@@ -27,6 +27,9 @@ const reject = (message: string): ExecutionOutcome => ({
 
 export const waitExecutor: ExecutorPort = {
   stepTypes: [WAIT_STEP_TYPE],
+  // Pure control flow — no durable effect, safe on a volatile
+  // journal (R2 M-6 inverted guard opt-out).
+  allowsVolatileJournal: true,
   async execute(command, ctx) {
     const pinned = ctx.step?.config?.until;
     const raw = pinned !== undefined ? { until: pinned } : command.payload;

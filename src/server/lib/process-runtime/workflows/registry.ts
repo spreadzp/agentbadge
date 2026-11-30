@@ -46,6 +46,19 @@ const ECHO_BAD = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu;
 const bound = (s: string, n = 200): string =>
   s.replace(ECHO_BAD, "").slice(0, n);
 
+/** R2 M-7: registered definitions are frozen — the registry hands
+ *  out shared objects; a caller mutating one must not corrupt the
+ *  def for every other instance. */
+function deepFreeze<T>(v: T): T {
+  if (v && typeof v === "object" && !Object.isFrozen(v)) {
+    for (const k of Object.getOwnPropertyNames(v)) {
+      deepFreeze((v as Record<string, unknown>)[k]);
+    }
+    Object.freeze(v);
+  }
+  return v;
+}
+
 /** Stable canonical JSON — content compare for the immutability rule. */
 export const canonicalJson = (v: unknown): string =>
   JSON.stringify(v, (_k, x) =>
@@ -117,8 +130,9 @@ export function registerDefinition(raw: unknown): RegisterResult {
       },
     };
   }
-  defs.set(k, parsed.data);
-  return { ok: true, definition: parsed.data };
+  const frozen = deepFreeze(parsed.data);
+  defs.set(k, frozen);
+  return { ok: true, definition: frozen };
 }
 
 export function getDefinition(
@@ -143,7 +157,11 @@ export function listDefinitions(): DefinitionSummary[] {
   }));
 }
 
-/** Test seam — the registry is a module singleton by design (code registry). */
+/** Test seam — the registry is a module singleton by design (code
+ *  registry); callable only outside production (R2 M-7). */
 export function resetDefinitions(): void {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("resetDefinitions is a test seam (R2 M-7)");
+  }
   defs.clear();
 }

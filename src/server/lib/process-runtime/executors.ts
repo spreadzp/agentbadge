@@ -31,7 +31,11 @@ export function resolveExecutor(stepType: string): ExecutorPort | undefined {
   return _byType.get(stepType);
 }
 
-/** Test seam — the registry is process-global, like workflows/. */
+/** Test seam — the registry is process-global, like workflows/;
+ *  callable only outside production (R2 M-7). */
 export function resetExecutorsForTests(): void {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("resetExecutorsForTests is a test seam (R2 M-7)");
+  }
   _byType.clear();
 }

@@ -23,8 +23,15 @@ import {
   lazyOperatorAuth,
 } from "../../middleware/operator-gate";
 import { getProcess } from "../../lib/process-runtime/instance";
-import { getDefinition } from "../../lib/process-runtime/workflows";
+import {
+  definitionHash,
+  getDefinition,
+} from "../../lib/process-runtime/workflows";
 import type { JournalPort } from "../../lib/process-runtime/ports";
+
+/** Instance ids are `proc_`-prefixed (R2 nit: bound the param before
+ *  it hits the store — an arbitrary string is not an id). */
+const ID_RE = /^proc_[A-Za-z0-9_-]{1,80}$/;
 
 export interface ProcessOpsDeps {
   journal?: JournalPort;
@@ -74,6 +81,14 @@ export function createProcessOpsRoutes(deps: ProcessOpsDeps = {}): Hono {
     capabilityGate(),
     async (c) => {
       const id = c.req.param("id");
+      if (!ID_RE.test(id)) {
+        return errorResponse(
+          c,
+          404,
+          ErrorCodes.REQUEST_NOT_FOUND,
+          "process instance not found",
+        );
+      }
       const view = await getProcess(id, {
         journal: journal(),
         resolveWorkflow: getDefinition,
@@ -91,6 +106,16 @@ export function createProcessOpsRoutes(deps: ProcessOpsDeps = {}): Hono {
         ? Math.min(Math.max(1, Number(limitQ) || 0), 200)
         : 50;
       const p = view.instance;
+      // R2 nit: drift = the def NOW registered under (id, version)
+      // differs from the hash pinned into this instance's init row.
+      const def = getDefinition(p.workflowId, p.version);
+      const initHash = (view.history.find((e) => e.stepId === "$init")
+        ?.payload as { definitionHash?: string } | undefined)
+        ?.definitionHash;
+      const definitionDrift =
+        def !== undefined &&
+        initHash !== undefined &&
+        initHash !== definitionHash(def);
       return c.json({
         process: {
           id: p.id,
@@ -99,6 +124,7 @@ export function createProcessOpsRoutes(deps: ProcessOpsDeps = {}): Hono {
           status: p.status,
           currentSteps: p.currentSteps,
           definitionMissing: view.definitionMissing,
+          definitionDrift,
         },
         journal: view.history.slice(-limit).map((e) => ({
           commandId: e.commandId,

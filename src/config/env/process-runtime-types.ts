@@ -14,4 +14,10 @@ export interface ProcessRuntimeEnvConfig {
   sweepIntervalMs: number;
   /** PROCESS_EXECUTOR_TIMEOUT_MS — per-executor timeout (245-9 audit M-4). */
   executorTimeoutMs: number;
+  /** PROCESS_RUNTIME_CHAIN_ID — eip155 chain the runtime pins; wallet
+   *  refs on other chains don't satisfy ownership (R2 H-1). */
+  chainId?: number;
+  /** PROCESS_RUNTIME_SINGLE_RUNNER — when true, boot refuses unless
+   *  this is the only sweeper/dispatch replica (R2 H-5 advisory). */
+  singleRunner: boolean;
 }

@@ -21,10 +21,11 @@ export const SUPPLY_CHAIN_V1_VERSION = "1.0.0";
 export const supplyChainVersion = (hops: number): string =>
   hops === 1 ? SUPPLY_CHAIN_V1_VERSION : `1.0.0-h${hops}`;
 
-const HOPS_MAX = 64;
+/** R2 M-2: at most 51 hops — the payload boundary caps hopIndex at
+ *  50, so a >51-hop workflow could never be executed anyway. */
+const HOPS_MAX = 51;
 
 const hopSteps = (i: number, prev: string): RuntimeProcessStep[] => {
-  const hop = { hopIndex: i };
   const names = {
     accept: `accept-${i}`,
     handoff: `handoff-${i}`,
@@ -32,11 +33,23 @@ const hopSteps = (i: number, prev: string): RuntimeProcessStep[] => {
     settle: `settle-${i}`,
     verify: `verify-${i}`,
   } as const;
+  // Fresh config per step (R2 M-7) — no shared mutable object across
+  // steps; allowedKinds binds the domain kind to the stepType (R2
+  // M-1): a system.* command kind can never land on a domain step.
   const s = (
     stepId: string,
     stepType: string,
     dependsOn: string[],
-  ): RuntimeProcessStep => ({ stepId, stepType, dependsOn, policyRefs: [], config: hop });
+  ): RuntimeProcessStep => ({
+    stepId,
+    stepType,
+    dependsOn,
+    policyRefs: [],
+    config: {
+      hopIndex: i,
+      allowedKinds: ["CompleteStep", "AcceptHandoff", "SubmitEvidence"],
+    },
+  });
   return [
     s(names.accept, "supply-chain.accept", [prev]),
     s(names.handoff, "supply-chain.handoff", [names.accept]),
@@ -56,6 +69,9 @@ export function buildSupplyChainWorkflow(hops: number): RuntimeWorkflowDefinitio
       stepType: "supply-chain.offer",
       dependsOn: [],
       policyRefs: [],
+      config: {
+        allowedKinds: ["CompleteStep", "AcceptHandoff", "SubmitEvidence"],
+      },
     },
   ];
   // The 1-hop shape keeps the UN-suffixed stepIds (accept/handoff/…)

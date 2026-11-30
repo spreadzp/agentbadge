@@ -1,0 +1,161 @@
+/**
+ * SLICE-245-9 R2 (EPIC-245): check-layer types + the tail legs —
+ * split from checks.ts for the max-lines limit (same module;
+ * checks.ts holds the ordered series, checks-actors.ts the identity
+ * helpers). CHECK_DENY lives here to keep the graph acyclic.
+ */
+import type { ExecutionCommand } from "./commands";
+import { sanitizeEcho } from "./text";
+import type { ProcessInstance } from "./instance";
+import type {
+  ConsentPort,
+  DelegationPort,
+  ExecutorContext,
+  ExpectedActorLookup,
+  JournalPort,
+  PolicyPort,
+} from "./ports";
+import type { RuntimeProcessStep, RuntimeWorkflowDefinition } from "./types";
+
+// ---------- typed denials ----------
+
+export const CHECK_DENY = {
+  INSTANCE_NOT_FOUND: "INSTANCE_NOT_FOUND",
+  INSTANCE_NOT_ACTIVE: "INSTANCE_NOT_ACTIVE",
+  ACTOR_TYPE_MISMATCH: "ACTOR_TYPE_MISMATCH",
+  ACTOR_MISMATCH: "ACTOR_MISMATCH",
+  ACTOR_LOOKUP_UNCONFIGURED: "ACTOR_LOOKUP_UNCONFIGURED",
+  ACTOR_LOOKUP_UNRESOLVED: "ACTOR_LOOKUP_UNRESOLVED",
+  ACTOR_WALLET_REQUIRED: "ACTOR_WALLET_REQUIRED",
+  CANCEL_NOT_AUTHORIZED: "CANCEL_NOT_AUTHORIZED",
+  STEP_LOCKED: "STEP_LOCKED",
+  KIND_NOT_ALLOWED: "KIND_NOT_ALLOWED",
+  COMMAND_STATE: "COMMAND_STATE",
+  WORKFLOW_UNRESOLVED: "WORKFLOW_UNRESOLVED",
+  STEP_NOT_FOUND: "STEP_NOT_FOUND",
+  STEP_ALREADY_DONE: "STEP_ALREADY_DONE",
+  STEP_FAILED: "STEP_FAILED",
+  STEP_NOT_EXECUTABLE: "STEP_NOT_EXECUTABLE",
+  KIND_STEP_MISMATCH: "KIND_STEP_MISMATCH",
+  DEPS_UNSATISFIED: "DEPS_UNSATISFIED",
+  DELEGATION_DENIED: "DELEGATION_DENIED",
+  CONSENT_DENIED: "CONSENT_DENIED",
+  POLICY_DENIED: "POLICY_DENIED",
+  POLICY_REQUIRES_APPROVAL: "POLICY_REQUIRES_APPROVAL",
+  EXECUTOR_UNRESOLVED: "EXECUTOR_UNRESOLVED",
+  EXECUTOR_ERROR: "EXECUTOR_ERROR",
+  EXECUTOR_TIMEOUT: "EXECUTOR_TIMEOUT",
+  LEASE_LOST: "LEASE_LOST",
+  JOURNAL_VOLATILE: "JOURNAL_VOLATILE",
+  REPLAY_MISMATCH: "REPLAY_MISMATCH",
+  SYSTEM_KIND_EXTERNAL: "SYSTEM_KIND_EXTERNAL",
+  CHECK_ERROR: "CHECK_ERROR",
+} as const;
+export type CheckDenyCode = (typeof CHECK_DENY)[keyof typeof CHECK_DENY];
+
+/** Policy REQUIRE_APPROVAL → sweeper re-check cadence. */
+export const APPROVAL_RECHECK_MS = 300_000;
+
+export const bound = (s: string, n = 200): string => sanitizeEcho(s, n);
+
+export interface CheckContext {
+  journal: JournalPort;
+  /** Resolved by dispatch under the lock — null = instance not found. */
+  instance: ProcessInstance | null;
+  /** Resolved via DispatchDeps.resolveWorkflow — may be absent. */
+  workflow?: RuntimeWorkflowDefinition;
+  expectedActor?: ExpectedActorLookup;
+  /**
+   * Explicit opt-out of the actor-ownership layer (245-9 audit C-1):
+   * without it, a missing lookup is fail-CLOSED, not "unconstrained".
+   * Code-only dep — never env-reachable: production wiring passes a
+   * real lookup; the flag exists for tests/dev seeds.
+   */
+  allowUnconstrainedActor?: boolean;
+  /** eip155 chainId pin for wallet matching (R2 H-1). */
+  runtimeChainId?: number;
+  /** Money stepType prefixes — wallet identity required (R2 H-1). */
+  moneyStepPrefixes?: readonly string[];
+  delegation?: DelegationPort;
+  consent?: ConsentPort;
+  policy?: PolicyPort;
+  /** Pass-through deps record shared with executors/seams. */
+  deps: Record<string, unknown>;
+  now: () => number;
+}
+
+export type CheckResult =
+  /**
+   * step === null → lifecycle command (CancelProcess): checks passed,
+   * no workflow step to route — dispatch handles the transition.
+   * matchedWallet: the wallet the ownership check verified (R2 H-1) —
+   * executors act as THIS wallet, never the first ref in actorRef.
+   */
+  | {
+      allowed: true;
+      step: RuntimeProcessStep | null;
+      matchedWallet?: { namespace: string; value: string };
+    }
+  | { allowed: false; reasonCode: string; message: string }
+  | { allowed: "defer"; reasonCode: string; message: string; deferMs: number };
+
+export const deny = (reasonCode: string, message: string): CheckResult => ({
+  allowed: false,
+  reasonCode,
+  message: bound(message),
+});
+export const defer = (
+  reasonCode: string,
+  message: string,
+  deferMs: number,
+): CheckResult => ({
+  allowed: "defer",
+  reasonCode,
+  message: bound(message),
+  deferMs,
+});
+
+/** Tail of the ordered series — seams + policy (shared by cancel). */
+export async function finish(
+  command: ExecutionCommand,
+  ctx: CheckContext,
+  execCtx: ExecutorContext,
+  instance: ProcessInstance,
+  step: RuntimeProcessStep | null,
+  matchedWallet?: { namespace: string; value: string },
+): Promise<CheckResult> {
+  // ── 4. delegation seam (stub → 246) ──────────────────────────
+  const del = ctx.delegation ? await ctx.delegation.check(command, execCtx) : undefined;
+  if (del && !del.allowed) {
+    return deny(del.reasonCode ?? CHECK_DENY.DELEGATION_DENIED, del.message ?? "delegation denied");
+  }
+
+  // ── 5. consent seam (stub → 249) ─────────────────────────────
+  const con = ctx.consent ? await ctx.consent.check(command, execCtx) : undefined;
+  if (con && !con.allowed) {
+    return deny(con.reasonCode ?? CHECK_DENY.CONSENT_DENIED, con.message ?? "consent denied");
+  }
+
+  // ── 6. policy seam — optional; absent → ALLOW ────────────────
+  if (ctx.policy) {
+    const decision = await ctx.policy.evaluate(command, {
+      ...execCtx,
+      instance,
+      step: step ?? undefined,
+    });
+    if (decision.verdict === "DENY") {
+      return deny(decision.reasonCode ?? CHECK_DENY.POLICY_DENIED, decision.message ?? "policy denied");
+    }
+    if (decision.verdict === "REQUIRE_APPROVAL") {
+      return defer(
+        decision.reasonCode ?? CHECK_DENY.POLICY_REQUIRES_APPROVAL,
+        decision.message ?? "policy requires approval",
+        APPROVAL_RECHECK_MS,
+      );
+    }
+  }
+
+  return matchedWallet
+    ? { allowed: true, step, matchedWallet }
+    : { allowed: true, step };
+}

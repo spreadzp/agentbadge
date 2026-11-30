@@ -19,10 +19,14 @@ import { startKnowledgeOverdueSweeper } from "../services/knowledge-overdue-swee
 import { startVenueBillingSweeper } from "../lib/venue/billing";
 import { startBoardOutboxDispatcher } from "../lib/board/dispatch";
 import { startProcessSweeper } from "../lib/process-runtime/sweeper";
-import { journalInstancePort } from "../lib/process-runtime/instance";
+import {
+  journalInstancePort,
+  type ProcessInstance,
+} from "../lib/process-runtime/instance";
 import { getDefinition, ensureSupplyChainWorkflow } from "../lib/process-runtime/workflows";
 import { resolveExecutor, registerExecutor } from "../lib/process-runtime/executors";
 import type { JournalPort } from "../lib/process-runtime/ports";
+import type { ExpectedActorLookup } from "../lib/process-runtime/ports-checks";
 import "../lib/process-runtime/steps"; // 245-6: registers system.* executors
 import { supplyChainExecutorAdapter } from "../lib/process-runtime/adapters/supply-chain";
 import { startAiWorker } from "../lib/ai/worker-service";
@@ -53,6 +57,37 @@ process.on("uncaughtException", (err: Error) => {
   console.error("[process] uncaught exception:", err);
   captureError(err);
 });
+
+/**
+ * R2 H-5: single-runner lock — `pg_try_advisory_lock` on a fixed key
+ * over a DEDICATED connection (session-scoped: pooled queries can't
+ * hold it; the lock auto-releases when this process dies). Returns
+ * true only when THIS process holds the lock.
+ */
+async function acquireRunnerLock(): Promise<boolean> {
+  const url = process.env.DATABASE_URL;
+  if (!url) return true; // no Postgres → dev/test posture
+  try {
+    const { Client } = await import("pg");
+    const client = new Client({ connectionString: url });
+    await client.connect();
+    const r = await client.query<{ got: boolean }>(
+      "SELECT pg_try_advisory_lock($1) AS got",
+      [0x245_001],
+    );
+    if (r.rows[0]?.got !== true) {
+      await client.end();
+      return false;
+    }
+    client.on("error", (e) =>
+      console.warn("[process-runtime] runner-lock connection lost:", e),
+    );
+    return true; // keep the connection — the lock lives on it
+  } catch (e) {
+    console.warn("[process-runtime] SINGLE_RUNNER lock probe failed:", e);
+    return false; // fail-closed: can't prove single → don't drain
+  }
+}
 
 // Rebuild directory/A2A/market caches from HCS in background (SLICE-7-2:
 // graceful degradation — server starts immediately with empty cache, rebuilds
@@ -112,9 +147,10 @@ export function startBackgroundJobs(): void {
         ? ensureSupplyChainWorkflow(Number(m[1]))
         : undefined;
     };
+    const instances = journalInstancePort(journal, resolveWorkflow);
     const sweeperDeps = {
       journal,
-      instances: journalInstancePort(journal, resolveWorkflow),
+      instances,
       resolveWorkflow,
       // 245-6: system.* resolve to built-ins; domain adapters (245-7)
       // register alongside — unresolved stepTypes deny fail-closed.
@@ -122,6 +158,20 @@ export function startBackgroundJobs(): void {
       leaseOwner: "sweeper",
       intervalMs: processRuntime.sweepIntervalMs,
       executorTimeoutMs: processRuntime.executorTimeoutMs,
+      // R2 H-5: leaseMs derives from executorTimeout + check budget
+      // inside dispatch; the env timeout alone can't pin it short.
+      // R2 H-1: wallet identity pins to the deployment chain — an
+      // eip155 ref on a foreign chain is a different actor.
+      runtimeChainId: processRuntime.chainId,
+      // R2 H-1: the expected actor for any step is the instance
+      // initiator — the recorded starter is the only authorized
+      // wallet set (v1 single-actor posture; per-step role binding
+      // lands with the 244 gate model). No initiator → "none"
+      // (fail-closed, nobody may act).
+      expectedActor: ((_command: unknown, ctx: { instance?: ProcessInstance }) =>
+        ctx.instance?.initiator
+          ? { kind: "actor" as const, actor: ctx.instance.initiator }
+          : { kind: "none" as const }) as ExpectedActorLookup,
       // 245-9 audit M-11: sweeper start is fail-closed — enabled must
       // be an explicit true, never just "the deps got built".
       enabled: true,
@@ -129,7 +179,22 @@ export function startBackgroundJobs(): void {
       // deps ride the open deps record (adapters narrow at boundary).
       shipment: { ledger: getDatabase().econLedger },
     };
-    startProcessSweeper(sweeperDeps);
+    // R2 H-5: single-runner posture — when flagged, the sweeper must
+    // hold the Postgres advisory lock or refuse to start (no silent
+    // second drainer). Absent flag → multi-replica fencing posture.
+    if (processRuntime.singleRunner) {
+      void acquireRunnerLock().then((ok) => {
+        if (ok) {
+          startProcessSweeper(sweeperDeps);
+        } else {
+          console.warn(
+            "[process-runtime] SINGLE_RUNNER: advisory lock held elsewhere — sweeper NOT started",
+          );
+        }
+      });
+    } else {
+      startProcessSweeper(sweeperDeps);
+    }
   }
 
   // 232-1 D-232-8: AiJob outbox worker — drains queued LLM jobs into

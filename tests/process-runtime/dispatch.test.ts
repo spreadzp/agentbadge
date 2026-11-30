@@ -80,6 +80,8 @@ interface FakeExecutor extends ExecutorPort {
 function mkExecutor(outcome: ExecutionOutcome | (() => Promise<ExecutionOutcome>)): FakeExecutor {
   const ex: FakeExecutor = {
     stepTypes: ["test.step"],
+    // Pure test double — opts out of the durable-journal guard (R2 M-6).
+    allowsVolatileJournal: true,
     calls: [],
     outcome,
     maxConcurrent: 0,
@@ -222,7 +224,7 @@ describe("dispatch (245-3)", () => {
 
   it("non-owner actor → DENIED ACTOR_MISMATCH", async () => {
     const { deps, executor, instances } = mkDeps({
-      expectedActor: () => AGENT_B,
+      expectedActor: () => ({ kind: "actor" as const, actor: AGENT_B }),
     });
     instances.set("proc-1", mkInstance());
     const r = await dispatch(mkCmd(), deps); // actorRef = AGENT_A
@@ -233,7 +235,7 @@ describe("dispatch (245-3)", () => {
 
   it("shared externalReference → same actor → ALLOW", async () => {
     const { deps, executor, instances } = mkDeps({
-      expectedActor: () => AGENT_B,
+      expectedActor: () => ({ kind: "actor" as const, actor: AGENT_B }),
     });
     instances.set("proc-1", mkInstance());
     const shared: ActorRef = {

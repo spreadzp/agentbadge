@@ -94,6 +94,7 @@ const mkCmd = (over: Partial<ExecutionCommand> = {}): ExecutionCommand => ({
 
 const okExecutor: ExecutorPort = {
   stepTypes: ["test.step"],
+  allowsVolatileJournal: true, // pure test double (R2 M-6)
   async execute() {
     return { status: "DONE", result: { ok: 1 } } satisfies ExecutionOutcome;
   },
@@ -123,7 +124,7 @@ describe("C-1: forged identity", () => {
       allowUnconstrainedActor: false,
       // Auth lookup: the step belongs to WALLET_A — the command actor
       // shares the benign did:web ref but carries a DIFFERENT wallet.
-      expectedActor: () => walletActor(WALLET_A),
+      expectedActor: () => ({ kind: "actor" as const, actor: walletActor(WALLET_A) }),
     });
     instances.set("proc-1", mkInstance());
     const r = await dispatch(
@@ -137,7 +138,7 @@ describe("C-1: forged identity", () => {
   it("matching wallet identity → DONE", async () => {
     const { deps, instances } = mkDeps({
       allowUnconstrainedActor: false,
-      expectedActor: () => walletActor(WALLET_A),
+      expectedActor: () => ({ kind: "actor" as const, actor: walletActor(WALLET_A) }),
     });
     instances.set("proc-1", mkInstance());
     const r = await dispatch(
@@ -157,18 +158,19 @@ describe("C-1: forged identity", () => {
 });
 
 describe("C-2: stale-lease fencing", () => {
-  it("ownership lost mid-run → LEASE_LOST, journal stays authoritative", async () => {
+  it("foreign-fence write is CAS-rejected — our completion lands DONE", async () => {
     const journal = new InMemoryJournalStore();
-    // Executor that loses ownership mid-run: a recovery writes the
-    // row back to PENDING (sweeper leg-2 semantics) while the
-    // executor is still executing.
+    // A cross-replica writer holds a DIFFERENT fence — the CAS must
+    // reject it; our own completion lands the row DONE (R2 H-5).
+    let stealResult: unknown = "unset";
     const stealing: ExecutorPort = {
       stepTypes: ["test.step"],
+      allowsVolatileJournal: true, // pure test double (R2 M-6)
       async execute(cmd) {
-        await journal.reschedule(cmd.commandId, {
+        stealResult = await journal.reschedule(cmd.commandId, {
           scheduledAtMs: null,
           lastError: "lease_expired",
-        });
+        }, { owner: "sweeper", untilMs: Date.now() + 30_000 });
         return { status: "DONE", result: { money: "settled" } };
       },
     };
@@ -178,7 +180,38 @@ describe("C-2: stale-lease fencing", () => {
     });
     instances.set("proc-1", mkInstance());
     const out = await dispatch(mkCmd(), deps);
-    // The fenced complete matched 0 rows — the caller hears the truth.
+    expect(stealResult).toBeNull(); // foreign fence rejected by CAS
+    expect(out.status).toBe("DONE");
+  });
+
+  it("legit recovery wins the row → our write hears LEASE_LOST", async () => {
+    const journal = new InMemoryJournalStore();
+    // A sweeper leg-2 recovery CASes on the OBSERVED lease — it
+    // legitimately requeues the row — then our fenced complete
+    // matches 0 rows → LEASE_LOST, never a false DONE.
+    const stealing: ExecutorPort = {
+      stepTypes: ["test.step"],
+      allowsVolatileJournal: true, // pure test double (R2 M-6)
+      async execute(cmd) {
+        const row = await journal.getByCommandId(cmd.commandId);
+        const recovered = await journal.recoverExpiredReschedule(
+          cmd.commandId,
+          { scheduledAtMs: null, lastError: "lease_expired" },
+          {
+            owner: row!.leaseOwner!,
+            untilMs: row!.leaseUntilMs!,
+          },
+        );
+        expect(recovered).not.toBeNull(); // observed-fence CAS lands
+        return { status: "DONE", result: { money: "settled" } };
+      },
+    };
+    const { deps, instances } = mkDeps({
+      journal,
+      resolveExecutor: () => stealing,
+    });
+    instances.set("proc-1", mkInstance());
+    const out = await dispatch(mkCmd(), deps);
     expect(out.status).toBe("IN_FLIGHT");
     expect(out.reasonCode).toBe("LEASE_LOST");
     const row = await journal.listByInstance("proc-1").then((rs) =>
@@ -230,6 +263,7 @@ describe("M-4: executor timeout", () => {
   it("a hung executor fails EXECUTOR_TIMEOUT inside its lease", async () => {
     const hang: ExecutorPort = {
       stepTypes: ["test.step"],
+      allowsVolatileJournal: true, // pure test double (R2 M-6)
       execute: () => new Promise(() => {}), // never resolves
     };
     const { deps, instances } = mkDeps({

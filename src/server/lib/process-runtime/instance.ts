@@ -16,10 +16,31 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { PROCESS_CANCEL_STEP_ID, PROCESS_INSTANCE_ID_RE } from "./commands";
-import type { InstancePort, JournalEntryView, JournalPort } from "./ports";
+import { PROCESS_INSTANCE_ID_RE } from "./commands";
+import type {
+  InstancePort,
+  JournalEntryView,
+  JournalPort,
+} from "./ports";
 import type { ActorRef, RuntimeWorkflowDefinition } from "./types";
 import { canonicalJson, definitionHash } from "./workflows/registry";
+import {
+  initCommandId,
+  isInitRow,
+  PROCESS_INIT_KIND,
+  PROCESS_INIT_STEP_ID,
+  reconstructInstance,
+  type ProcessInitPayload,
+} from "./instance-project";
+
+// Moved to instance-project.ts for the max-lines limit (same
+// module — re-export keeps the import surface unchanged).
+export {
+  PROCESS_INIT_KIND,
+  PROCESS_INIT_STEP_ID,
+  reconstructInstance,
+  type ProcessInitPayload,
+} from "./instance-project";
 
 export type ProcessStatus = "ACTIVE" | "COMPLETED" | "FAILED" | "CANCELLED";
 
@@ -30,24 +51,10 @@ export interface ProcessInstance {
   version: string;
   currentSteps: string[];
   status: ProcessStatus;
-  /** Caller-supplied start context — opaque to the kernel. */
+  /** Caller-supplied start context — opaque to the kernel (adapters
+   *  bind payload ids to it, e.g. context.shipmentId — R2 H-3). */
   context?: Record<string, unknown>;
-}
-
-// ---------- lifecycle (journal-derived, 245-4) ----------
-
-/** Un-representable as a workflow stepId (STEP_ID_RE bans '$'). */
-export const PROCESS_INIT_STEP_ID = "$init";
-export const PROCESS_INIT_KIND = "StartProcess";
-const initCommandId = (pid: string): string => `init:${pid}`;
-
-export interface ProcessInitPayload {
-  workflowId: string;
-  version: string;
-  /** Content hash of the definition at start (245-9 audit M-6):
-   *  a redeploy mutating (id, version) shows as drift on read. */
-  definitionHash?: string;
-  context?: Record<string, unknown>;
+  /** The actor recorded at start — the cancel authority (R2 H-1). */
   initiator?: ActorRef;
 }
 
@@ -59,85 +66,30 @@ export interface ProcessRuntimeDeps {
   ) => RuntimeWorkflowDefinition | undefined;
   /** Test seam — deterministic instance ids. */
   genInstanceId?: () => string;
+  /**
+   * Start authorization seam (R2 H-3): absent → open (kernel is a
+   * lib, auth lives at the route). Wiring should require at least a
+   * recorded `initiator` — it is the cancel authority.
+   */
+  authorizeStart?: (args: {
+    initiator?: ActorRef;
+    workflowId: string;
+    version: string;
+    context?: Record<string, unknown>;
+  }) => { ok: true } | { ok: false; code: string; message: string };
+  /**
+   * Version derivation (R2 H-3): when the caller passes version
+   * "auto", wiring resolves the definition version from the start
+   * context (e.g. supply-chain → 1.0.0-h<hopCount>) — the first
+   * caller can't pin a weaker shape onto a bound pid.
+   */
+  resolveStartVersion?: (
+    workflowId: string,
+    context?: Record<string, unknown>,
+  ) => string | undefined;
 }
 
 export const newProcessInstanceId = (): string => `proc:${randomUUID()}`;
-
-/**
- * Init row identity is EXACT (245-9 audit H-4): a row is the init
- * record only when it is OUR deterministic id in a landed terminal
- * state — a caller-squatted $init/StartProcess row (different
- * commandId, non-DONE, or malformed payload) never counts.
- */
-const isInitRow = (e: JournalEntryView, pid: string): boolean =>
-  e.stepId === PROCESS_INIT_STEP_ID &&
-  e.kind === PROCESS_INIT_KIND &&
-  e.status === "DONE" &&
-  e.commandId === initCommandId(pid);
-
-/** doneSteps — real steps only; lifecycle markers never collide. */
-const LIFECYCLE_STEP_IDS = new Set([PROCESS_INIT_STEP_ID, PROCESS_CANCEL_STEP_ID]);
-const doneStepsOf = (rows: JournalEntryView[]): Set<string> =>
-  new Set(
-    rows
-      .filter((r) => r.status === "DONE" && !LIFECYCLE_STEP_IDS.has(r.stepId))
-      .map((r) => r.stepId),
-  );
-
-/** A landed CancelProcess row is the terminal cancel marker (H-2). */
-const isCancelled = (rows: JournalEntryView[]): boolean =>
-  rows.some(
-    (r) =>
-      r.status === "DONE" &&
-      r.stepId === PROCESS_CANCEL_STEP_ID &&
-      r.kind === "CancelProcess",
-  );
-
-/**
- * Rebuild a ProcessInstance from its journal history. `def` may be
- * undefined (definition removed or not yet registered) — the result
- * stays honest: currentSteps empty, status derived from rows alone.
- */
-export function reconstructInstance(
-  processInstanceId: string,
-  rows: JournalEntryView[],
-  def: RuntimeWorkflowDefinition | undefined,
-  init: ProcessInitPayload,
-): ProcessInstance {
-  const done = doneStepsOf(rows);
-  const cancelled = isCancelled(rows);
-  const allDone =
-    def !== undefined && def.steps.every((s) => done.has(s.stepId));
-  const halted =
-    !allDone &&
-    !cancelled &&
-    rows.some((r) => r.status === "FAILED") &&
-    !rows.some((r) => r.status === "PENDING" || r.status === "RUNNING");
-  const currentSteps =
-    def && !cancelled
-      ? def.steps
-          .filter(
-            (s) =>
-              !done.has(s.stepId) &&
-              s.dependsOn.every((d) => done.has(d)),
-          )
-          .map((s) => s.stepId)
-      : [];
-  return {
-    id: processInstanceId,
-    workflowId: init.workflowId,
-    version: init.version,
-    currentSteps,
-    status: allDone
-      ? "COMPLETED"
-      : cancelled
-        ? "CANCELLED"
-        : halted
-          ? "FAILED"
-          : "ACTIVE",
-    ...(init.context ? { context: init.context } : {}),
-  };
-}
 
 export interface ProcessView {
   instance: ProcessInstance;
@@ -158,7 +110,9 @@ export async function getProcess(
   processInstanceId: string,
   deps: Pick<ProcessRuntimeDeps, "journal" | "resolveWorkflow">,
 ): Promise<ProcessView | null> {
-  const history = await deps.journal.listByInstance(processInstanceId);
+  const history = await deps.journal.listByInstance(processInstanceId, {
+    limit: 5_000,
+  });
   const initRow = history.find((e) => isInitRow(e, processInstanceId));
   if (!initRow) return null;
   const init = initRow.payload as ProcessInitPayload;
@@ -205,15 +159,44 @@ export async function startProcess(
   args: StartProcessArgs,
   deps: ProcessRuntimeDeps,
 ): Promise<StartProcessResult> {
-  const def = deps.resolveWorkflow(args.workflowId, args.version);
+  // version "auto" → wiring derives the definition version from the
+  // start context (R2 H-3) — the caller can't pin a weaker shape.
+  const version =
+    args.version === "auto" && deps.resolveStartVersion
+      ? deps.resolveStartVersion(args.workflowId, args.context)
+      : args.version;
+  if (version === undefined) {
+    return {
+      ok: false,
+      rejection: {
+        code: "VERSION_UNRESOLVED",
+        message: `version "auto" for ${args.workflowId} did not resolve from context`,
+      },
+    };
+  }
+  const def = deps.resolveWorkflow(args.workflowId, version);
   if (!def) {
     return {
       ok: false,
       rejection: {
         code: "WORKFLOW_NOT_FOUND",
-        message: `no definition ${args.workflowId}@${args.version}`,
+        message: `no definition ${args.workflowId}@${version}`,
       },
     };
+  }
+  if (deps.authorizeStart) {
+    const authz = deps.authorizeStart({
+      initiator: args.initiator,
+      workflowId: args.workflowId,
+      version,
+      context: args.context,
+    });
+    if (!authz.ok) {
+      return {
+        ok: false,
+        rejection: { code: authz.code, message: authz.message },
+      };
+    }
   }
   const pid = args.processInstanceId ?? deps.genInstanceId?.() ?? newProcessInstanceId();
   // The pid becomes a journal key — it must re-parse everywhere
@@ -229,7 +212,7 @@ export async function startProcess(
   }
   const payload: ProcessInitPayload = {
     workflowId: args.workflowId,
-    version: args.version,
+    version,
     definitionHash: definitionHash(def),
     ...(args.context ? { context: args.context } : {}),
     ...(args.initiator ? { initiator: args.initiator } : {}),
