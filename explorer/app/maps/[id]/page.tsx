@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { ExplorerApiError } from "@/lib/api";
 import { ssrMap, ssrMapProcesses, ssrWorlds } from "@/lib/api-server";
 import { mountMap } from "@/lib/mount-package";
@@ -15,6 +16,9 @@ import { LoadingPanel } from "@/components/loading";
  * API-descriptor path as fallback for platform-served maps.
  */
 async function MapInner({ params }: { params: Promise<{ id: string }> }) {
+  // Request-time render (268-09 finding) — mount+world+processes
+  // resolve against live upstream; nothing may bake into static HTML.
+  await connection();
   const { id } = await params;
 
   const mount = await mountMap(id, {

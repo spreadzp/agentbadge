@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { ssrWorld, ssrWorlds } from "@/lib/api-server";
 import { WorldIndex } from "@/components/world-index";
 import { ErrorStateScreen } from "@/components/state-screen";
@@ -7,6 +8,12 @@ import { ExplorerApiError } from "@/lib/api";
 import type { ExplorerMapDescriptor } from "@/lib/contract";
 
 async function WorldsInner() {
+  // Request-time render, always (268-09 finding): a build-time
+  // prerender once baked a "Source unavailable" screen into static
+  // HTML because apiBase() threw before the no-store fetch could
+  // mark the subtree dynamic. `connection()` is the Cache-Components
+  // contract for "this subtree reads live upstream truth".
+  await connection();
   let env;
   try {
     env = await ssrWorlds();

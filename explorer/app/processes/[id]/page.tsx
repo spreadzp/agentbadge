@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { ExplorerApiError } from "@/lib/api";
 import { ssrProcess, ssrWorld, ssrWorlds } from "@/lib/api-server";
 import { ProcessView } from "@/components/process-view";
@@ -30,6 +31,9 @@ async function viewModeForSourceType(
 }
 
 async function ProcessInner({ params }: { params: Promise<{ id: string }> }) {
+  // Request-time render (268-09 finding) — canonical detail streams
+  // per request, never a build-time snapshot.
+  await connection();
   const { id } = await params;
   let env;
   try {
