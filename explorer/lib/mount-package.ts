@@ -10,6 +10,7 @@
  * (G59 — registry controlled by code+config), API-descriptor mount
  * as fallback for platform-served maps that aren't packaged yet.
  */
+import { isRegisteredAdapter } from "./adapter-registry";
 import { getRegisteredPackage } from "../registry/maps";
 import type { ExplorerMapDescriptor } from "./contract";
 import { MapPackageSchema, type MapPackage } from "./map-package";
@@ -19,14 +20,6 @@ import {
   type MountResult,
 } from "./mount-types";
 import { checkPackageLimits } from "./package-limits";
-
-/** Trusted adapter allowlist (268-03 turns this into the real
- *  adapter registry + iface). Adapter code lives in app code, never
- *  in the package — the package only names an adapterId. */
-const REGISTERED_ADAPTERS = new Set([
-  "builtin:shipment",
-  "builtin:process-demo-task",
-]);
 
 /**
  * Run the package mount pipeline on an authored object. Throws
@@ -70,9 +63,10 @@ export function mountPackage(pkg: unknown): MountResult {
     return { ok: false, reason: compat.reason, message: compat.message };
   }
 
-  // 4. adapter-resolve — the declared adapterId must be a trusted
-  //    registered adapter; anything else is refused, never executed.
-  if (!REGISTERED_ADAPTERS.has(pack.bindings.adapterId)) {
+  // 4. adapter-resolve — the declared adapterId must resolve in the
+  //    trusted code registry (268-03); anything else is refused,
+  //    never executed (G48).
+  if (!isRegisteredAdapter(pack.bindings.adapterId)) {
     return {
       ok: false,
       reason: "UNKNOWN_ADAPTER",

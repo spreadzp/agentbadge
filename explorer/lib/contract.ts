@@ -23,6 +23,7 @@ export const EXPLORER_ENVIRONMENTS = ["LOCAL", "TESTNET", "MAINNET"] as const;
 export const EXPLORER_OPERATING_MODES = ["SIMULATION", "SHADOW", "LIVE"] as const;
 export const EXPLORER_VIEW_MODES = ["LIVE", "RECORDED"] as const;
 export const EXPLORER_SOURCE_TYPES = ["shipment", "process-demo-task"] as const;
+export type ExplorerSourceType = (typeof EXPLORER_SOURCE_TYPES)[number];
 
 export const ExplorerRealitySchema = z.enum(EXPLORER_REALITIES);
 export const ExplorerEnvironmentSchema = z.enum(EXPLORER_ENVIRONMENTS);

@@ -11,6 +11,7 @@
  * `mountMap(mapId)` (mount-package.ts) is the unified entry: package
  * registry first, API descriptor as fallback — never a white screen.
  */
+import { isRegisteredAdapter } from "./adapter-registry";
 import {
   EXPLORER_SCHEMA_VERSION,
   ExplorerMapDescriptorSchema,
@@ -123,6 +124,19 @@ export async function mountViaApiDescriptor(
   if (compat instanceof MountError) {
     return { ok: false, reason: compat.reason, message: compat.message };
   }
+  // Adapter-resolve (268-03): the derived builtin id must resolve to
+  // a trusted registered adapter — a mount that can't transform is
+  // refused here, not half-broken in the scene region.
+  const adapterId = adapterIdFor(map.servedSourceTypes);
+  if (!isRegisteredAdapter(adapterId)) {
+    return {
+      ok: false,
+      reason: "UNKNOWN_ADAPTER",
+      message:
+        `no trusted adapter registered for "${adapterId}" — mount ` +
+        "refused rather than mounted without a transformer",
+    };
+  }
   return {
     ok: true,
     via: "api",
@@ -141,7 +155,7 @@ export async function mountViaApiDescriptor(
       },
       servedSourceTypes: [...map.servedSourceTypes],
     },
-    adapterId: adapterIdFor(map.servedSourceTypes),
+    adapterId,
     compat,
   };
 }

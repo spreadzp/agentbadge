@@ -3,11 +3,12 @@
 /**
  * Mounted map view — the shell's mounted surface. ViewContext through
  * the tree, snapshot-versioned polling of the map's published process
- * cards, scene region showing real mount data (coordinate space,
- * interpretation, package scene config when mounted via 268-02
- * pipeline). The canvas renderer lands in 268-04 — declared as
- * pending, never faked with a decorative graphic.
+ * cards, scene region showing real mount data: coordinate space,
+ * interpretation, package scene config, and the adapter's SceneModel
+ * (268-03 — the transform runs here on every poll refresh). The
+ * canvas renderer lands in 268-04 — declared as pending, never faked.
  */
+import { useMemo } from "react";
 import { z } from "zod";
 import { useSnapshotPoll } from "./poll";
 import { ViewContextProvider, useViewContext } from "./view-context";
@@ -15,6 +16,9 @@ import { SnapshotStamp } from "./snapshot-stamp";
 import { ProcessCard } from "./process-card";
 import { EmptyStateScreen, ErrorStateScreen } from "./state-screen";
 import type { MountResult } from "@/lib/mount";
+import { resolveAdapter } from "@/lib/adapter-registry";
+import { runAdapter, type AdapterRun } from "@/lib/adapter";
+import type { ExplorerProcess } from "@/lib/contract";
 import {
   ExplorerProcessSchema,
   type ExplorerEnvelope,
@@ -32,10 +36,17 @@ type ProcessesData = z.infer<typeof processesSchema>;
 
 type Mounted = Extract<MountResult, { ok: true }>;
 
-/** Scene region — honest mount surface. Coordinate space,
- *  interpretation and (for package mounts) the declared scene config
- *  are real mount data; the canvas renderer is pending (268-04). */
-function SceneRegion({ mount }: { mount: Mounted }) {
+/** Scene region — honest mount surface. Mount data, package scene
+ *  config, and the adapter's transform output are real; the canvas
+ *  renderer is pending (268-04). Adapter failures render as an
+ *  honest error inside the region — never a silent empty scene. */
+function SceneRegion({
+  mount,
+  scene,
+}: {
+  mount: Mounted;
+  scene?: AdapterRun;
+}) {
   const ctx = useViewContext();
   return (
     <section
@@ -66,6 +77,24 @@ function SceneRegion({ mount }: { mount: Mounted }) {
           curated slots
         </div>
       ) : null}
+      {scene === undefined ? (
+        <div className="mt-3 font-mono text-[11px] text-warn">
+          no adapter registered for {mount.adapterId} — scene withheld,
+          processes below are canonical
+        </div>
+      ) : scene.ok ? (
+        <div className="mt-3 font-mono text-[11px] text-faint">
+          scene model · {scene.model.nodes.length} nodes ·{" "}
+          {scene.model.edges.length} edges · {scene.model.assets.length}{" "}
+          assets — all sourceRef-bound to canonical ids
+        </div>
+      ) : (
+        <div className="mt-3 font-mono text-[11px] text-warn">
+          adapter {mount.adapterId} refused: {scene.error.code} —{" "}
+          {scene.error.message}. Scene withheld; processes below are
+          canonical.
+        </div>
+      )}
       <div className="mt-3 font-mono text-[11px] text-faint">
         view {ctx.viewMode} · reality {ctx.reality} · env {ctx.environment} ·
         mode {ctx.operatingMode}
@@ -80,6 +109,20 @@ function ProcessList() {
       published processes
     </span>
   );
+}
+
+/** Run the mounted adapter under the contract guards — shared by the
+ *  published-map view and the registered-package surface. */
+function useSceneModel(
+  mount: Mounted,
+  context: ViewContext,
+  cards: readonly ExplorerProcess[],
+): AdapterRun | undefined {
+  return useMemo(() => {
+    const adapter = resolveAdapter(mount.adapterId);
+    if (!adapter) return undefined;
+    return runAdapter(adapter, { kind: "process-cards", cards }, context);
+  }, [mount.adapterId, cards, context]);
 }
 
 export function MapViewClient({
@@ -98,6 +141,8 @@ export function MapViewClient({
     processesSchema,
     initial,
   );
+
+  const scene = useSceneModel(mount, context, state.data.processes);
 
   const semantic = state.data.state;
   const isEmpty =
@@ -126,7 +171,7 @@ export function MapViewClient({
         </div>
       ) : null}
 
-      <SceneRegion mount={mount} />
+      <SceneRegion mount={mount} scene={scene} />
 
       <section aria-label="Published processes" className="mt-6">
         <ProcessList />
@@ -168,6 +213,7 @@ export function MountedPackageView({
   mount: Mounted;
   context: ViewContext;
 }) {
+  const scene = useSceneModel(mount, context, []);
   return (
     <ViewContextProvider context={context}>
       <div className="mb-4">
@@ -187,7 +233,7 @@ export function MountedPackageView({
         ) : null}
       </div>
 
-      <SceneRegion mount={mount} />
+      <SceneRegion mount={mount} scene={scene} />
 
       <p className="mt-4 rounded-lg border border-line bg-panel px-4 py-3 font-mono text-[11px] leading-relaxed text-faint">
         package mounts cleanly through the full pipeline — not published
