@@ -74,6 +74,7 @@ import { article as arcC67ShadowFirstAi } from "./arc-c67-shadow-first-ai";
 import { article as arcC68ProcessMapping } from "./arc-c68-process-mapping";
 import { article as arcC69ProcessDemo } from "./arc-c69-process-demo";
 import { article as arcC70SluzenXrpl } from "./arc-c70-sluzen-xrpl";
+import { article as arcC71ExplorerApi } from "./arc-c71-explorer-api";
 import { article as ups0LayersBricks } from "./ups-0-layers-bricks";
 
 export const BLOG_ARTICLES: BlogArticle[] = [
@@ -152,5 +153,6 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   arcC68ProcessMapping,
   arcC69ProcessDemo,
   arcC70SluzenXrpl,
+  arcC71ExplorerApi,
   ups0LayersBricks,
 ];
