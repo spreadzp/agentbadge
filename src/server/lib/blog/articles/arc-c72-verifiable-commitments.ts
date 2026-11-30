@@ -54,5 +54,15 @@ export const article: BlogArticle = {
     "verify-epic-237",
     "commitment-e2e-dogfood",
   ],
+  externalLinks: [
+    {
+      platform: "devto",
+      url: "https://dev.to/spread2009/proof-you-can-recompute-our-agents-decisions-are-now-anchored-where-we-cant-rewrite-them-le8",
+    },
+    {
+      platform: "linkedin",
+      url: "https://www.linkedin.com/pulse/proof-you-can-recompute-our-agents-decisions-now-anchored-spread-hkywf",
+    },
+  ],
   content: arcC72VerifiableCommitmentsContent,
 };
