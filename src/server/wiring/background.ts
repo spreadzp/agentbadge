@@ -21,7 +21,9 @@ import { startBoardOutboxDispatcher } from "../lib/board/dispatch";
 import { startProcessSweeper } from "../lib/process-runtime/sweeper";
 import { journalInstancePort } from "../lib/process-runtime/instance";
 import { getDefinition } from "../lib/process-runtime/workflows";
+import { resolveExecutor } from "../lib/process-runtime/executors";
 import type { JournalPort } from "../lib/process-runtime/ports";
+import "../lib/process-runtime/steps"; // 245-6: registers system.* executors
 import { startAiWorker } from "../lib/ai/worker-service";
 import { startWebhookWorker } from "../lib/webhooks/worker";
 import { wireAiIntake } from "../lib/ai/intake";
@@ -99,9 +101,9 @@ export function startBackgroundJobs(): void {
       journal,
       instances: journalInstancePort(journal, getDefinition),
       resolveWorkflow: getDefinition,
-      // system.* executors land in 245-6, domain adapters in 245-7 —
-      // unresolved stepTypes deny fail-closed (EXECUTOR_UNRESOLVED).
-      resolveExecutor: () => undefined,
+      // 245-6: system.* resolve to built-ins; domain adapters (245-7)
+      // register alongside — unresolved stepTypes deny fail-closed.
+      resolveExecutor,
       leaseOwner: "sweeper",
       intervalMs: processRuntime.sweepIntervalMs,
     });

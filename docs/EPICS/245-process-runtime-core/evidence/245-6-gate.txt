@@ -1,0 +1,17 @@
+=== SLICE-245-6 gate 2026-11-30T07:20:27Z ===
+
+## vitest tests/process-runtime/ + tests/ops/process-route.test.ts
+stderr | tests/process-runtime/sweeper.test.ts > sweeper resilience + timer (245-5) > startProcessSweeper: interval + unref + running-guard, disabled → noop
+[process-sweeper] started intervalMs=50
+
+ ✓ tests/process-runtime/instance.test.ts (7 tests) 22ms
+ ✓ tests/process-runtime/sweeper.test.ts (14 tests) 79ms
+ ✓ tests/ops/process-route.test.ts (4 tests) 14ms
+
+ Test Files  8 passed (8)
+      Tests  87 passed (87)
+   Start at  09:20:27
+   Duration  2.63s (transform 484ms, setup 250ms, collect 8.33s, tests 317ms, environment 2ms, prepare 792ms)
+
+
+## eslint

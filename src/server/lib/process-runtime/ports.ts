@@ -245,6 +245,45 @@ export interface PolicyPort {
   ): Promise<PolicyDecision>;
 }
 
+// ---------- system-step seams (245-6) ----------
+
+/**
+ * NotifyPort — `system.notify` side-effect seam. Channels are owned
+ * by domain/epic code (TG/email impls land with their epics); a
+ * missing port → bounded FAILED, never a silent no-op.
+ */
+export interface NotifyPort {
+  send(
+    req: { channel: string; message: string },
+    ctx: ExecutorContext,
+  ): Promise<ExecutionOutcome>;
+}
+
+export type GateVerdictKind = "RELEASE" | "HOLD" | "REJECT" | "DISPUTED";
+
+export interface GateVerdict {
+  verdict: GateVerdictKind;
+  reason?: string;
+  /** Provider-suggested re-check delay for HOLD/DISPUTED (ms). */
+  holdMs?: number;
+}
+
+/**
+ * GatePort — `system.gate` quality-gate seam: the point where the
+ * 244 gate model plugs in (its impl is a later slice/epic). Absent
+ * provider → fail-closed FAILED, explicit "provider not configured".
+ */
+export interface GatePort {
+  evaluate(
+    req: {
+      command: ExecutionCommand;
+      instance?: ProcessInstance;
+      step?: ProcessStep;
+    },
+    ctx: ExecutorContext,
+  ): Promise<GateVerdict>;
+}
+
 /**
  * ExpectedActorLookup — step ownership is domain knowledge (allowed
  * actors live in Policy per the contract), injected here as the
