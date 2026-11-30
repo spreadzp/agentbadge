@@ -163,8 +163,20 @@ function SceneRegion({
                 <span className="text-ink">{selected.label}</span> ·{" "}
                 <span className="text-faint">
                   {selected.sourceRef.type}:{selected.sourceRef.id}
-                </span>{" "}
-                — detail surface lands in 268-05
+                </span>
+                {selected.kind === "node" &&
+                selected.id.startsWith("proc:") ? (
+                  <>
+                    {" "}
+                    ·{" "}
+                    <a
+                      href={`/processes/${encodeURIComponent(selected.id.slice(5))}`}
+                      className="text-link hover:underline"
+                    >
+                      open detail →
+                    </a>
+                  </>
+                ) : null}
               </div>
               <button
                 type="button"

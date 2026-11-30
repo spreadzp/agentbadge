@@ -25,7 +25,8 @@ export async function GET(req: NextRequest) {
   let res: Response;
   try {
     res = await fetch(upstream, { headers, cache: "no-store" });
-  } catch {
+  } catch (e) {
+    console.error("[proxy] upstream fetch failed", upstream, e);
     return Response.json(
       {
         error: {

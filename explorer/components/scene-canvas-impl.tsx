@@ -43,6 +43,10 @@ export interface SceneCanvasProps {
   presentation?: MapPresentation;
   selected: SceneEntityRef | null;
   onSelect: (e: SceneEntityRef | null) => void;
+  /** Replay-sync (268-05): entity ids confirmed at the current
+   *  position — others draw dimmed, never hidden (a hidden entity
+   *  would fabricate emptiness). Absent = no dimming. */
+  activeIds?: ReadonlySet<string>;
 }
 
 const NODE_TINT: Record<SceneNodeType, number> = {
@@ -87,6 +91,7 @@ export default function SceneCanvasImpl({
   presentation,
   selected,
   onSelect,
+  activeIds,
 }: SceneCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
@@ -105,6 +110,7 @@ export default function SceneCanvasImpl({
   const nodeViewsRef = useRef(new Map<string, Container>());
   const assetViewsRef = useRef(new Map<string, Container>());
   const nodePosRef = useRef(new Map<string, { x: number; y: number }>());
+  const edgeMetaRef = useRef(new Map<Container, { from: string; to: string }>());
   const onSelectRef = useRef(onSelect);
   const selectedRef = useRef(selected);
 
@@ -249,6 +255,7 @@ export default function SceneCanvasImpl({
     // edges: rebuilt wholesale — tens of edges, cheap; line styles
     // join edge.kind → package edgeStyles (presentation, not data).
     layers.edges.removeChildren().forEach((c) => c.destroy());
+    edgeMetaRef.current.clear();
     for (const e of model.edges) {
       const a = nodePos.get(e.from);
       const b = nodePos.get(e.to);
@@ -272,6 +279,7 @@ export default function SceneCanvasImpl({
           sourceRef: e.sourceRef,
         }),
       );
+      edgeMetaRef.current.set(g, { from: e.from, to: e.to });
       layers.edges.addChild(g);
     }
 
@@ -433,6 +441,28 @@ export default function SceneCanvasImpl({
       .stroke({ color: SELECT, width: 2, alpha: 0.9 });
     ring.position.set(p.x, p.y);
   }, [selected, model]);
+
+  // ── replay dim (activeIds) — dim, never hide ────────────────────
+  // Refs hold imperative Pixi display objects; mutating their alpha is
+  // the standard imperative-integration pattern, so the purity rule is
+  // scoped-disabled at the two assignment sites.
+  useEffect(() => {
+    const layers = layersRef.current;
+    if (!layers) return;
+    for (const [id, v] of nodeViewsRef.current) {
+      const dim = activeIds ? (activeIds.has(id) ? 1 : 0.28) : 1;
+      // eslint-disable-next-line react-hooks/immutability
+      (v.children[0] as Graphics).alpha = dim;
+    }
+    for (const [g, ends] of edgeMetaRef.current) {
+      // eslint-disable-next-line react-hooks/immutability
+      g.alpha = activeIds
+        ? activeIds.has(ends.from) && activeIds.has(ends.to)
+          ? 1
+          : 0.25
+        : 1;
+    }
+  }, [activeIds, model]);
 
   const resetCamera = () => {
     const app = appRef.current;
