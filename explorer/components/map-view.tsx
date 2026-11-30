@@ -1,11 +1,12 @@
 "use client";
 
 /**
- * Mounted map view — the shell's mounted surface for 268-01: ViewContext
- * through the tree, snapshot-versioned polling of the map's published
- * process cards, scene region as an honest placeholder (the 2.5D
- * renderer lands in 268-04 — the mount is real, the canvas is not
- * faked). Empty/error conditions resolve to distinct StateScreens.
+ * Mounted map view — the shell's mounted surface. ViewContext through
+ * the tree, snapshot-versioned polling of the map's published process
+ * cards, scene region showing real mount data (coordinate space,
+ * interpretation, package scene config when mounted via 268-02
+ * pipeline). The canvas renderer lands in 268-04 — declared as
+ * pending, never faked with a decorative graphic.
  */
 import { z } from "zod";
 import { useSnapshotPoll } from "./poll";
@@ -29,10 +30,12 @@ const processesSchema = z.object({
 });
 type ProcessesData = z.infer<typeof processesSchema>;
 
-/** Scene region — honest mount placeholder. The coordinate space and
- *  interpretation are real mount data; the canvas renderer is declared
- *  as pending (268-04), never faked with a decorative graphic. */
-function SceneRegion({ mount }: { mount: Extract<MountResult, { ok: true }> }) {
+type Mounted = Extract<MountResult, { ok: true }>;
+
+/** Scene region — honest mount surface. Coordinate space,
+ *  interpretation and (for package mounts) the declared scene config
+ *  are real mount data; the canvas renderer is pending (268-04). */
+function SceneRegion({ mount }: { mount: Mounted }) {
   const ctx = useViewContext();
   return (
     <section
@@ -45,17 +48,24 @@ function SceneRegion({ mount }: { mount: Extract<MountResult, { ok: true }> }) {
         </span>
         <span className="font-mono text-[11px] text-faint">
           {mount.manifest.coordinateSpace.type} ·{" "}
-          {mount.manifest.contentInterpretation}
+          {mount.manifest.coordinateSpace.contentInterpretation}
         </span>
       </div>
       <p className="mt-4 text-sm leading-relaxed text-dim">
-        Map mounted — adapter{" "}
+        Map mounted via{" "}
+        <code className="text-link">{mount.via}</code> — adapter{" "}
         <code className="text-link">{mount.adapterId}</code>, shell api{" "}
         <code className="text-link">{mount.compat.shellApiVersion}</code>,
         schema <code className="text-link">{mount.compat.schemaVersion}</code>.
-        The canvas renderer arrives in 268-04; processes are listed below
-        as the scene&apos;s published objects.
+        The canvas renderer arrives in 268-04.
       </p>
+      {mount.scene ? (
+        <div className="mt-3 font-mono text-[11px] text-faint">
+          package scene · camera {mount.scene.camera.preset} · theme{" "}
+          {mount.scene.visualTheme} · {mount.scene.positions.length}{" "}
+          curated slots
+        </div>
+      ) : null}
       <div className="mt-3 font-mono text-[11px] text-faint">
         view {ctx.viewMode} · reality {ctx.reality} · env {ctx.environment} ·
         mode {ctx.operatingMode}
@@ -79,12 +89,12 @@ export function MapViewClient({
   initial,
 }: {
   world: WorldView;
-  mount: Extract<MountResult, { ok: true }>;
+  mount: Mounted;
   context: ViewContext;
   initial: ExplorerEnvelope<ProcessesData>;
 }) {
   const state = useSnapshotPoll(
-    `/maps/${encodeURIComponent(mount.manifest.ref.mapId)}/processes`,
+    `/maps/${encodeURIComponent(mount.manifest.mapId)}/processes`,
     processesSchema,
     initial,
   );
@@ -101,9 +111,9 @@ export function MapViewClient({
             {world.label}
           </div>
           <h1 className="mt-1 text-xl font-semibold text-ink">
-            {mount.manifest.ref.mapId}
+            {mount.manifest.mapId}
             <span className="ml-2 font-mono text-[11px] font-normal text-faint">
-              v{mount.manifest.ref.version}
+              v{mount.manifest.version}
             </span>
           </h1>
         </div>
@@ -144,6 +154,46 @@ export function MapViewClient({
           </p>
         ) : null}
       </section>
+    </ViewContextProvider>
+  );
+}
+
+/** A registered package that mounts but is not published to any
+ *  world — the mount is real and shown; the non-publication is
+ *  stated honestly (no fabricated world, no fake process list). */
+export function MountedPackageView({
+  mount,
+  context,
+}: {
+  mount: Mounted;
+  context: ViewContext;
+}) {
+  return (
+    <ViewContextProvider context={context}>
+      <div className="mb-4">
+        <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-dim">
+          registered package
+        </div>
+        <h1 className="mt-1 text-xl font-semibold text-ink">
+          {mount.manifest.title ?? mount.manifest.mapId}
+          <span className="ml-2 font-mono text-[11px] font-normal text-faint">
+            {mount.manifest.mapId} · v{mount.manifest.version}
+          </span>
+        </h1>
+        {mount.manifest.description ? (
+          <p className="mt-1 max-w-lg text-sm text-dim">
+            {mount.manifest.description}
+          </p>
+        ) : null}
+      </div>
+
+      <SceneRegion mount={mount} />
+
+      <p className="mt-4 rounded-lg border border-line bg-panel px-4 py-3 font-mono text-[11px] leading-relaxed text-faint">
+        package mounts cleanly through the full pipeline — not published
+        to any world view, so there are no processes to poll. This is a
+        registered-package surface (reference/test), not an empty map.
+      </p>
     </ViewContextProvider>
   );
 }

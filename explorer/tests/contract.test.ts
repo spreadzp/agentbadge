@@ -90,7 +90,8 @@ describe("contract mirror — envelopes", () => {
   });
 
   it("process card rejects missing trust (object-scope required)", () => {
-    const { trust: _t, ...noTrust } = card;
+    const { trust, ...noTrust } = card;
+    void trust;
     expect(ExplorerProcessSchema.safeParse(noTrust).success).toBe(false);
   });
 

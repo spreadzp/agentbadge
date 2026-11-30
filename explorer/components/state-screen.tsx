@@ -70,10 +70,50 @@ const MOUNT_SPECS: Record<MountErrorCode, StateSpec> = {
     title: "Unknown map",
     body: "No such map is registered on the platform.",
   },
+  MAP_NOT_REGISTERED: {
+    tone: "error",
+    title: "Map not registered",
+    body: "No package is registered for this map id — the v1 registry is a code-controlled allowlist.",
+  },
   INVALID_DESCRIPTOR: {
     tone: "error",
     title: "Invalid map package",
     body: "The map descriptor failed contract validation and was refused before mount.",
+  },
+  INVALID_PACKAGE: {
+    tone: "error",
+    title: "Invalid map package",
+    body: "The package failed schema validation and was refused before mount.",
+  },
+  UNKNOWN_ADAPTER: {
+    tone: "error",
+    title: "Unknown adapter",
+    body: "The package names an adapter that is not in the trusted registry — package code is never executed.",
+  },
+  PACKAGE_OVERSIZE: {
+    tone: "error",
+    title: "Package too large",
+    body: "The package exceeds the serialized-size limit and was refused before mount.",
+  },
+  TOO_MANY_OBJECTS: {
+    tone: "error",
+    title: "Too many objects",
+    body: "The package declares more scene objects than the runtime allows. Mount refused.",
+  },
+  URL_NOT_ALLOWED: {
+    tone: "error",
+    title: "URL not allowed",
+    body: "Packages cannot carry arbitrary URLs — assets resolve only through the local allowlist.",
+  },
+  UNKNOWN_ASSET_TYPE: {
+    tone: "error",
+    title: "Unknown asset type",
+    body: "An asset reference uses a type outside the whitelist. Mount refused.",
+  },
+  TEXT_TOO_LONG: {
+    tone: "error",
+    title: "Text too long",
+    body: "A package text field exceeds the runtime limit. Mount refused.",
   },
   INCOMPATIBLE_SHELL_API: {
     tone: "error",

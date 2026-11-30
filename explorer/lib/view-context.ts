@@ -17,7 +17,6 @@
  */
 import type {
   ExplorerEnvironment,
-  ExplorerMapDescriptor,
   ExplorerOperatingMode,
   ExplorerProcess,
   ExplorerReality,
@@ -32,9 +31,13 @@ const SOURCE_REALITY: Record<string, ExplorerReality> = {
   "process-demo-task": "DIGITAL",
 };
 
+/** The only map field the derivation needs — accepts the API
+ *  descriptor and the normalized mount manifest alike (268-02). */
+type SourceSet = { servedSourceTypes: readonly string[] };
+
 export function viewContextFor(input: {
   viewMode: ExplorerViewMode;
-  map: ExplorerMapDescriptor;
+  map: SourceSet;
   sample?: ExplorerProcess;
   artifactId?: string;
 }): ViewContext {

@@ -1,90 +1,74 @@
 /**
- * EPIC-268 / SLICE-268-01 — Map mount contract (D-266-24 shape;
- * package pipeline lands in 268-02, adapter iface in 268-03).
+ * EPIC-268 — Map mount contract (D-266-24 shape).
  *
- * `mountMap(mapId)` asks the platform for a map and gets either a
- * mounted handle or a typed refusal — never a white screen. v1 mounts
- * the API-served map descriptor (ref + coordinateSpace +
- * interpretation + servedSourceTypes): the compat matrix checks
- * shellApiVersion ↔ shell, schemaVersion ↔ contract, and
- * coordinateSpace.type against what this shell can actually draw.
+ * Two mount surfaces share one normalized result (mount-types.ts):
+ * - API-descriptor mount (268-01): the platform serves a map
+ *   descriptor; the compat matrix decides mount/refuse; adapterId is
+ *   the builtin slot derived from servedSourceTypes.
+ * - Package mount (268-02, mount-package.ts): a registered repo
+ *   package runs limits → schema → compat → adapter-resolve.
  *
- * adapterId is the v1 builtin adapter slot derived from the map's
- * served source set (`builtin:shipment`, `builtin:process-demo-task`,
- * `builtin:composite:*` for mixed) — package-declared bindings take
- * this over when the registry lands (268-02/03).
+ * `mountMap(mapId)` (mount-package.ts) is the unified entry: package
+ * registry first, API descriptor as fallback — never a white screen.
  */
 import {
   EXPLORER_SCHEMA_VERSION,
   ExplorerMapDescriptorSchema,
   type ExplorerMapDescriptor,
 } from "./contract";
+import {
+  MountError,
+  SUPPORTED_SHELL_API_VERSIONS,
+  type MountCompat,
+  type MountResult,
+} from "./mount-types";
 
-/** Shell API versions this shell can mount — the compatibility matrix
- *  (r4): current schema supported; unknown/breaking → reject. */
-export const SUPPORTED_SHELL_API_VERSIONS = ["shell.v1"] as const;
+export {
+  MOUNT_ERROR_CODES,
+  MountError,
+  SUPPORTED_SHELL_API_VERSIONS,
+} from "./mount-types";
+export type {
+  MountCompat,
+  MountErrorCode,
+  MountedManifest,
+  MountResult,
+} from "./mount-types";
 
-export const MOUNT_ERROR_CODES = [
-  "MAP_NOT_FOUND",
-  "INVALID_DESCRIPTOR",
-  "INCOMPATIBLE_SHELL_API",
-  "UNSUPPORTED_SCHEMA_VERSION",
-  "UNSUPPORTED_COORDINATE_SPACE",
-  "API_UNAVAILABLE",
-] as const;
-export type MountErrorCode = (typeof MOUNT_ERROR_CODES)[number];
-
-export interface MountCompat {
+/** Compat matrix — single place that decides mount/refuse (r4).
+ *  Takes plain fields so the descriptor path and the package
+ *  pipeline share it. */
+export function compatCheck(input: {
   shellApiVersion: string;
   schemaVersion: string;
-  coordinateSpace: string;
-}
-
-export type MountResult =
-  | {
-      ok: true;
-      manifest: ExplorerMapDescriptor;
-      adapterId: string;
-      compat: MountCompat;
-    }
-  | { ok: false; reason: MountErrorCode; message: string };
-
-export class MountError extends Error {
-  constructor(
-    readonly reason: MountErrorCode,
-    message: string,
+  coordinateSpaceType: string;
+}): MountCompat | MountError {
+  if (
+    !SUPPORTED_SHELL_API_VERSIONS.includes(input.shellApiVersion as never)
   ) {
-    super(message);
-    this.name = "MountError";
-  }
-}
-
-/** Compat matrix — single place that decides mount/refuse (r4). */
-export function compatCheck(map: ExplorerMapDescriptor): MountCompat | MountError {
-  if (!SUPPORTED_SHELL_API_VERSIONS.includes(map.ref.shellApiVersion as never)) {
     return new MountError(
       "INCOMPATIBLE_SHELL_API",
-      `map requires shell api "${map.ref.shellApiVersion}"; ` +
+      `map requires shell api "${input.shellApiVersion}"; ` +
         `this shell supports ${SUPPORTED_SHELL_API_VERSIONS.join(", ")}`,
     );
   }
-  if (map.ref.schemaVersion !== EXPLORER_SCHEMA_VERSION) {
+  if (input.schemaVersion !== EXPLORER_SCHEMA_VERSION) {
     return new MountError(
       "UNSUPPORTED_SCHEMA_VERSION",
-      `map schema "${map.ref.schemaVersion}" ≠ contract ${EXPLORER_SCHEMA_VERSION}`,
+      `map schema "${input.schemaVersion}" ≠ contract ${EXPLORER_SCHEMA_VERSION}`,
     );
   }
-  if (map.coordinateSpace.type !== "SCHEMATIC") {
+  if (input.coordinateSpaceType !== "SCHEMATIC") {
     return new MountError(
       "UNSUPPORTED_COORDINATE_SPACE",
-      `coordinate space "${map.coordinateSpace.type}" is reserved ` +
+      `coordinate space "${input.coordinateSpaceType}" is reserved ` +
         "but not renderable by this shell (v1 draws SCHEMATIC only)",
     );
   }
   return {
-    shellApiVersion: map.ref.shellApiVersion,
-    schemaVersion: map.ref.schemaVersion,
-    coordinateSpace: map.coordinateSpace.type,
+    shellApiVersion: input.shellApiVersion,
+    schemaVersion: input.schemaVersion,
+    coordinateSpace: input.coordinateSpaceType,
   };
 }
 
@@ -93,11 +77,9 @@ const adapterIdFor = (served: readonly string[]): string =>
     ? `builtin:${served[0]}`
     : `builtin:composite:${[...served].sort().join("+")}`;
 
-/**
- * Ask the shell to mount a map. `fetchDescriptor` is injectable —
- * the server page passes the SSR fetcher; tests can pass fixtures.
- */
-export async function mountMap(
+/** Mount a platform-served map descriptor (268-01 path). Injectable
+ *  fetcher — the page passes the SSR fetcher, tests pass fixtures. */
+export async function mountViaApiDescriptor(
   mapId: string,
   fetchDescriptor: (
     id: string,
@@ -132,14 +114,34 @@ export async function mountMap(
         .join(", ")}`,
     };
   }
-  const compat = compatCheck(parsed.data);
+  const map = parsed.data;
+  const compat = compatCheck({
+    shellApiVersion: map.ref.shellApiVersion,
+    schemaVersion: map.ref.schemaVersion,
+    coordinateSpaceType: map.coordinateSpace.type,
+  });
   if (compat instanceof MountError) {
     return { ok: false, reason: compat.reason, message: compat.message };
   }
   return {
     ok: true,
-    manifest: parsed.data,
-    adapterId: adapterIdFor(parsed.data.servedSourceTypes),
+    via: "api",
+    manifest: {
+      mapId: map.ref.mapId,
+      version: map.ref.version,
+      shellApiVersion: map.ref.shellApiVersion,
+      schemaVersion: map.ref.schemaVersion,
+      coordinateSpace: {
+        id: map.coordinateSpace.id,
+        type: map.coordinateSpace.type,
+        ...(map.coordinateSpace.crs
+          ? { crs: map.coordinateSpace.crs }
+          : {}),
+        contentInterpretation: map.contentInterpretation,
+      },
+      servedSourceTypes: [...map.servedSourceTypes],
+    },
+    adapterId: adapterIdFor(map.servedSourceTypes),
     compat,
   };
 }

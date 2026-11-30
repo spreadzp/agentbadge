@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import { ExplorerApiError } from "@/lib/api";
 import { ssrMap, ssrMapProcesses, ssrWorlds } from "@/lib/api-server";
-import { mountMap } from "@/lib/mount";
+import { mountMap } from "@/lib/mount-package";
 import { viewContextFor } from "@/lib/view-context";
-import { MapViewClient } from "@/components/map-view";
+import { MapViewClient, MountedPackageView } from "@/components/map-view";
 import { MountErrorScreen, ErrorStateScreen } from "@/components/state-screen";
 import { LoadingPanel } from "@/components/loading";
 
@@ -11,21 +11,25 @@ import { LoadingPanel } from "@/components/loading";
  * /maps/:id — the mounted-map page. Mount happens server-side (the
  * mount contract's compat matrix runs before any pixel): a refused
  * mount renders the typed MountError screen — never a white scene.
+ * 268-02: mountMap is registry-first (package pipeline) with the
+ * API-descriptor path as fallback for platform-served maps.
  */
 async function MapInner({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  const mount = await mountMap(id, async (mapId) => {
-    try {
-      return (await ssrMap(mapId)).data;
-    } catch (err) {
-      if (err instanceof ExplorerApiError && err.code === "NOT_FOUND") {
-        throw Object.assign(new Error(`unknown map ${mapId}`), {
-          code: "NOT_FOUND",
-        });
+  const mount = await mountMap(id, {
+    fetchDescriptor: async (mapId) => {
+      try {
+        return (await ssrMap(mapId)).data;
+      } catch (err) {
+        if (err instanceof ExplorerApiError && err.code === "NOT_FOUND") {
+          throw Object.assign(new Error(`unknown map ${mapId}`), {
+            code: "NOT_FOUND",
+          });
+        }
+        throw err;
       }
-      throw err;
-    }
+    },
   });
   if (!mount.ok) {
     return <MountErrorScreen reason={mount.reason} detail={mount.message} />;
@@ -38,7 +42,7 @@ async function MapInner({ params }: { params: Promise<{ id: string }> }) {
   try {
     const worlds = await ssrWorlds();
     world = worlds.data.worlds.find((w) =>
-      w.mapIds.includes(mount.manifest.ref.mapId),
+      w.mapIds.includes(mount.manifest.mapId),
     );
   } catch (err) {
     return (
@@ -49,10 +53,20 @@ async function MapInner({ params }: { params: Promise<{ id: string }> }) {
     );
   }
   if (!world) {
+    // A registered package the platform never published to a world:
+    // the mount is real and shown, the non-publication is stated —
+    // not dressed up as an empty map (reference/test surface, 268-07).
+    if (mount.via === "package") {
+      const context = viewContextFor({
+        viewMode: "RECORDED",
+        map: mount.manifest,
+      });
+      return <MountedPackageView mount={mount} context={context} />;
+    }
     return (
       <ErrorStateScreen
         code="NOT_FOUND"
-        detail={`no world view declares map ${mount.manifest.ref.mapId}`}
+        detail={`no world view declares map ${mount.manifest.mapId}`}
       />
     );
   }
