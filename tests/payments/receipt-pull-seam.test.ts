@@ -26,7 +26,9 @@ import type {
   PaymentRouter,
 } from "@agentbadge/circle-payments";
 import {
+  createInMemoryPaymentStores,
   createInMemoryReceiptPullStores,
+  type UsageRecordStore,
   type VerifiedPaymentStore,
 } from "@agentbadge/database";
 import { InMemoryUsageRecordStore } from "@agentbadge/payments";
@@ -87,6 +89,8 @@ function appWith(
   opts: {
     router: PaymentRouter;
     verifiedPayments?: VerifiedPaymentStore;
+    usageRecords?: UsageRecordStore;
+    refunds?: Parameters<typeof createSettleSeamTwoPhase>[0]["refunds"];
     mode?: "commit" | "refuse";
     capture?: (h: PaymentHandle) => void;
     onResult?: (r: SettleSeamResult) => void;
@@ -98,8 +102,14 @@ function appWith(
     amountAtomic: () => "1000000",
     resourceUrl: "https://api.test/work",
     ...(opts.verifiedPayments
-      ? { verifiedPayments: opts.verifiedPayments }
+      ? {
+          verifiedPayments: opts.verifiedPayments,
+          // arc-audit C3: ctor fails without the UR sink.
+          usageRecords:
+            opts.usageRecords ?? createInMemoryPaymentStores().usageRecords,
+        }
       : {}),
+    ...(opts.refunds ? { refunds: opts.refunds } : {}),
   });
   app.post("/work", async (c) => {
     const h = await seam(c);
@@ -193,7 +203,7 @@ describe("receipt-pull seam (282-2)", () => {
     expect(row?.paymentTx).toBe(TX);
   });
 
-  it("retry of the same payload → same verified row, still serves", async () => {
+  it("retry of the same payload → same verified row while pending; 402 once terminal", async () => {
     const stores = createInMemoryReceiptPullStores();
     const app = appWith({
       router: mockRouter(),
@@ -202,7 +212,10 @@ describe("receipt-pull seam (282-2)", () => {
     const r1 = await post(app, exactHeader());
     const r2 = await post(app, exactHeader());
     expect(r1.status).toBe(200);
-    expect(r2.status).toBe(200);
+    // arc-audit H2: the first request committed the row — a replayed
+    // payment header must NOT mint a second live handle (double-drive
+    // of service + refund). Terminal row → seam returns null → 402.
+    expect(r2.status).toBe(402);
     // one row total — the conflict returned the existing record
     const all = [
       ...(await stores.verifiedPayments.listByState("pending")),

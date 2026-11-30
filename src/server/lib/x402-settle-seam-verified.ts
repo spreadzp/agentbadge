@@ -77,7 +77,10 @@ function sameAuthorizationContext(
 
 /** Insert-or-return-existing. Throws on store failure (C1); logs
  *  `nonce_conflict` when the claimed nonce sits under a different
- *  authorization context — the OLD record stays authoritative. */
+ *  authorization context — the OLD record stays authoritative.
+ *  arc-audit H2: returns null when the existing row is already
+ *  terminal (committed|refused) — a retry of a consumed payment must
+ *  not mint a live handle (double-drive: commit + refund). */
 export async function persistVerified(
   store: VerifiedPaymentStore,
   ctx: {
@@ -92,7 +95,7 @@ export async function persistVerified(
     verifiedAtMs: number;
     expiresAtMs: number;
   },
-): Promise<VerifiedPaymentRow> {
+): Promise<VerifiedPaymentRow | null> {
   const inserted = await store.insert({
     network: ctx.network,
     payer: ctx.payer,
@@ -107,8 +110,17 @@ export async function persistVerified(
   });
   if (inserted) return inserted;
   const existing = await store.getByKey(ctx.network, ctx.payer, ctx.nonce);
-  if (existing && sameAuthorizationContext(existing, ctx)) {
-    return existing; // client retry of the same payment — idempotent
+  if (existing && existing.state === "pending" && sameAuthorizationContext(existing, ctx)) {
+    return existing; // client retry of the same pending payment — idempotent
+  }
+  if (existing && existing.state !== "pending") {
+    logger.warn("x402-settle-seam: replay of a terminal verified row", {
+      nonce: ctx.nonce,
+      network: ctx.network,
+      payer: ctx.payer,
+      state: existing.state,
+    });
+    return null;
   }
   logger.error("x402-settle-seam: nonce_conflict — nonce claimed under divergent authorization context", {
     nonce: ctx.nonce,
@@ -130,30 +142,31 @@ export async function persistVerified(
   return existing;
 }
 
-/** Best-effort state flip (C9): the pull's UsageRecord precedence makes
- *  a stuck flip an accounting anomaly, not a correctness bug — log it
- *  as `verified_flip_failed` and stamp flipLoggedAtMs for the sweep. */
-export function flipVerified(
+/** Guarded state flip (arc-audit H2): AWAITED — the caller must abort
+ *  its side effects (refund record / UsageRecord) when the pending→X
+ *  transition loses the CAS to a concurrent drive. Returns the flipped
+ *  row, or null on guard failure (logged, flipLoggedAtMs stamped). */
+export async function flipVerified(
   store: VerifiedPaymentStore,
   id: string,
   to: "committed" | "refused",
-): void {
-  void store
-    .transition(id, "pending", to)
-    .then(async (row) => {
-      if (row) return;
-      logger.warn("x402-settle-seam: verified_flip_failed — pending row not found or already transitioned", {
-        id,
-        to,
-      });
-      await store.markFlipLogged(id, Date.now()).catch(() => {});
-    })
-    .catch(async (err: unknown) => {
-      logger.warn("x402-settle-seam: verified_flip_failed", {
-        id,
-        to,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      await store.markFlipLogged(id, Date.now()).catch(() => {});
+): Promise<VerifiedPaymentRow | null> {
+  try {
+    const row = await store.transition(id, "pending", to);
+    if (row) return row;
+    logger.warn("x402-settle-seam: verified_flip_failed — pending row not found or already transitioned", {
+      id,
+      to,
     });
+    await store.markFlipLogged(id, Date.now()).catch(() => {});
+    return null;
+  } catch (err) {
+    logger.warn("x402-settle-seam: verified_flip_failed", {
+      id,
+      to,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    await store.markFlipLogged(id, Date.now()).catch(() => {});
+    return null;
+  }
 }

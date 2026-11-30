@@ -15,19 +15,27 @@
  *   getTransaction(nonce) directly, no getLogs round-trip.
  * - eip-3009: AuthorizationUsed(authorizer, nonce) getLogs @USDC →
  *   txHash → decode transferWithAuthorization input.
- * Checks: tx.to == usdc, decoded from == payer, (logs path) decoded
- * nonce == row.nonce. Missing/contradictory → reconciliation_anomaly,
- * row STAYS needs_enrichment — the amount is never invented (C13).
+ * Checks (arc-audit C2): tx.to == usdc, decoded authorizer == payer,
+ * decoded payee == payTo (a transfer to anyone else proves nothing for
+ * THIS seller), receipt status == success (reverted/pending ≠ paid),
+ * (logs path) decoded nonce == row.nonce. Missing/contradictory →
+ * reconciliation_anomaly, row STAYS needs_enrichment — the amount is
+ * never invented (C13).
+ *
+ * Promotion-time re-check (arc-audit C3): a UsageRecord that landed
+ * between recon-write and this tick voids the row → "failed" (the
+ * payment was delivered, not refundable).
  *
  * Idempotent (R2-2): rows re-listed each tick; the needs_enrichment→
- * pending transition is a guarded CAS — concurrent/crash retries are
- * no-ops by construction.
+ * pending|failed transitions are guarded CAS — concurrent/crash
+ * retries are no-ops by construction.
  */
 
 import { decodeFunctionData, parseAbiItem } from "viem";
 import type {
   RefundRecordRow,
   RefundRecordStore,
+  UsageRecordStore,
 } from "@agentbadge/database";
 import { logger } from "@agentbadge/passport/logger";
 
@@ -35,22 +43,35 @@ export const AUTH_USED_EVENT = parseAbiItem(
   "event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)",
 );
 
+const TWA_ARGS = [
+  { name: "from", type: "address" },
+  { name: "to", type: "address" },
+  { name: "value", type: "uint256" },
+  { name: "validAfter", type: "uint256" },
+  { name: "validBefore", type: "uint256" },
+  { name: "nonce", type: "bytes32" },
+] as const;
+
+/** (v,r,s) variant 0xe3ee160e + bytes-signature variant 0xcf092995 —
+ *  contract wallets sign TwA through the second form. */
 const TWA_ABI = [
   {
     type: "function",
     name: "transferWithAuthorization",
     stateMutability: "nonpayable",
     inputs: [
-      { name: "from", type: "address" },
-      { name: "to", type: "address" },
-      { name: "value", type: "uint256" },
-      { name: "validAfter", type: "uint256" },
-      { name: "validBefore", type: "uint256" },
-      { name: "nonce", type: "bytes32" },
+      ...TWA_ARGS,
       { name: "v", type: "uint8" },
       { name: "r", type: "bytes32" },
       { name: "s", type: "bytes32" },
     ],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "transferWithAuthorization",
+    stateMutability: "nonpayable",
+    inputs: [...TWA_ARGS, { name: "signature", type: "bytes" }],
     outputs: [],
   },
 ] as const;
@@ -62,22 +83,28 @@ const BATCH_LIMIT = 50;
 export interface EnrichmentChainDeps {
   /** USDC contract — emitter + decode target. */
   usdcAddress: string;
+  /** THIS seller's payTo — a transfer to anyone else is not our debt. */
+  payTo: string;
   /** eth_getTransactionByHash — null when the hash isn't a tx. */
   getTransaction(
     hash: `0x${string}`,
   ): Promise<{ input: string; to: string | null } | null>;
+  /** eth_getTransactionReceipt status ("success"|"reverted") — null unknown. */
+  getReceiptStatus(hash: `0x${string}`): Promise<string | null>;
   /** AuthorizationUsed(authorizer, nonce) @usdc → matching txHashes. */
   getAuthUsedLogs(
     authorizer: string,
     nonce: string,
+    fromBlock?: bigint,
   ): Promise<(string | null)[]>;
+  /** C3: a delivered UsageRecord voids the refund debt. */
+  usageRecords?: UsageRecordStore;
 }
 
 export interface EnrichmentResult {
-  checked: number;
-  enriched: number;
-  anomalies: number;
-  skipped: number;
+  checked: number; enriched: number; anomalies: number; skipped: number;
+  /** Rows voided because delivery evidence exists (C3). */
+  voided: number;
 }
 
 const eq = (a: string | null | undefined, b: string) =>
@@ -104,7 +131,7 @@ function decodeTwa(
   try {
     const d = decodeFunctionData({ abi: TWA_ABI, data: input as `0x${string}` });
     const [from, to, value, , , nonce] = d.args as unknown as [
-      string, string, bigint, bigint, bigint, string, number, string, string,
+      string, string, bigint, bigint, bigint, string, ...unknown[],
     ];
     return { from, to, value, nonce };
   } catch {
@@ -126,6 +153,12 @@ async function verifyTx(
     anomaly("resolved tx not found", row, { txHash });
     return "anomaly";
   }
+  // Reverted or still-pending transactions never moved the money.
+  const status = await deps.getReceiptStatus(txHash as `0x${string}`);
+  if (status !== "success") {
+    anomaly("tx receipt is not a success", row, { txHash, status });
+    return "anomaly";
+  }
   if (!eq(tx.to, deps.usdcAddress)) {
     anomaly("tx target is not the USDC contract", row, { txHash, to: tx.to });
     return "anomaly";
@@ -137,6 +170,11 @@ async function verifyTx(
   }
   if (!eq(twa.from, row.payer)) {
     anomaly("authorizer != payer", row, { txHash, authorizer: twa.from });
+    return "anomaly";
+  }
+  // C2: a transfer whose payee is not THIS seller proves no debt.
+  if (!eq(twa.to, deps.payTo)) {
+    anomaly("payee != seller payTo", row, { txHash, payee: twa.to });
     return "anomaly";
   }
   if (checkNonce && !eq(twa.nonce, row.nonce ?? "")) {
@@ -153,12 +191,45 @@ async function verifyTx(
   };
 }
 
+export interface EnrichmentDeps extends EnrichmentChainDeps {
+  /** Optional getLogs lower bound (bounded range on busy chains, M4). */
+  fromBlock?: bigint;
+}
+
 async function enrichOne(
   row: RefundRecordRow,
   store: RefundRecordStore,
-  deps: EnrichmentChainDeps,
-): Promise<"enriched" | "anomaly" | "skipped"> {
+  deps: EnrichmentDeps,
+): Promise<"enriched" | "anomaly" | "skipped" | "voided"> {
   if (!row.nonce) return "skipped"; // unkeyed legacy row — nothing to look up
+  if (!deps.payTo) {
+    // Without the seller's receiving address nothing can be proven —
+    // fail-closed rather than enrich a debt we can't verify (C2).
+    anomaly("seller payTo not configured — cannot verify payee", row);
+    return "anomaly";
+  }
+
+  // C3: a UsageRecord means the payment was DELIVERED — the recon
+  // row is a stale debt marker, never a refund. Void it (failed CAS).
+  if (deps.usageRecords && row.network) {
+    const ur = await deps.usageRecords
+      .getByNonce(row.network, row.payer, row.nonce)
+      .catch(() => null);
+    if (ur) {
+      const voided = await store.transition(
+        row.id,
+        "needs_enrichment",
+        "failed",
+      );
+      if (voided) {
+        anomaly("usage record exists — recon row voided (delivered)", row, {
+          usageRecordId: ur.id,
+        });
+      }
+      return "voided";
+    }
+  }
+
   let txHash: string | null = null;
   let checkNonce = true;
 
@@ -170,14 +241,14 @@ async function enrichOne(
     if (tx) {
       txHash = row.nonce;
       // The decoded auth-nonce differs from the txHash nonce on this
-      // rail — the tx's existence + authorizer are the evidence.
+      // rail — the tx's success + authorizer + payee are the evidence.
       checkNonce = false;
     }
   }
 
   if (!txHash) {
     const hits = (
-      await deps.getAuthUsedLogs(row.payer, row.nonce)
+      await deps.getAuthUsedLogs(row.payer, row.nonce, deps.fromBlock)
     ).filter((h): h is string => Boolean(h));
     if (hits.length === 0) {
       anomaly("AuthorizationUsed event not found", row);
@@ -205,7 +276,7 @@ async function enrichOne(
 
 export async function enrichRefundRecords(
   store: RefundRecordStore,
-  deps: EnrichmentChainDeps,
+  deps: EnrichmentDeps,
   limit = BATCH_LIMIT,
 ): Promise<EnrichmentResult> {
   const rows = await store.listByState("needs_enrichment", limit);
@@ -214,11 +285,13 @@ export async function enrichRefundRecords(
     enriched: 0,
     anomalies: 0,
     skipped: 0,
+    voided: 0,
   };
   for (const row of rows) {
     const outcome = await enrichOne(row, store, deps);
     if (outcome === "enriched") r.enriched += 1;
     else if (outcome === "anomaly") r.anomalies += 1;
+    else if (outcome === "voided") r.voided += 1;
     else r.skipped += 1;
   }
   return r;

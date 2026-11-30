@@ -6,6 +6,7 @@
  * Deps resolve lazily on first request: the Database singleton and
  * ARC envs are not guaranteed at module-import time in tests.
  */
+import { getConfig } from "../../../config/env";
 import { MemoryStore } from "../../middleware/rate-limit.js";
 import { getDatabase } from "../../lib/database.js";
 import { createJsonRefundLog } from "../../lib/refund-log.js";
@@ -20,7 +21,6 @@ import {
 } from "./x402-receipt.js";
 import {
   ARC_MAINNET_CAIP2,
-  ARC_MAINNET_USDC,
   ARC_TESTNET_CAIP2,
 } from "@agentbadge/payments";
 
@@ -37,17 +37,28 @@ function liveDeps(): X402ReceiptDeps {
   const net = resolveVenueNetwork();
   const caip2 =
     net.name === "mainnet" ? ARC_MAINNET_CAIP2 : ARC_TESTNET_CAIP2;
+  // arc-audit M5: USDC comes from the network registry — the mainnet
+  // constant is wrong for any other chain the venue runs on.
+  const usdc = net.chain.usdc as `0x${string}`;
   _deps = {
     stores: db.receiptPull,
     usageRecords: db.payments.usageRecords,
     legacyRefunds: createJsonRefundLog(".data/refunds.json"),
     chain: createViemReceiptChain({
       rpcUrl: net.chain.rpcUrl,
-      usdc: ARC_MAINNET_USDC as `0x${string}`,
+      usdc,
     }),
     authChain: createViemAuthChain({ rpcUrl: net.chain.rpcUrl }),
     chainCaip2: caip2,
-    asset: ARC_MAINNET_USDC,
+    asset: usdc,
+    // C2: payee must equal the seller treasury (same source the
+    // x402-gateway requirements use).
+    payTo:
+      getConfig().marketplace?.treasury ?? process.env.X402_PAY_TO ?? undefined,
+    // M3: pin the signed origin behind proxies when configured.
+    ...(process.env.RECEIPT_PULL_ORIGIN
+      ? { origin: process.env.RECEIPT_PULL_ORIGIN }
+      : {}),
     rl: {
       source: new MemoryStore(),
       payer: new MemoryStore(),

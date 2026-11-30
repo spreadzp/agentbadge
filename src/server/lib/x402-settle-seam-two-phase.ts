@@ -16,6 +16,7 @@
  */
 
 import type { Context } from "hono";
+import { logger } from "@agentbadge/passport/logger";
 import type { PaymentRequirements } from "@agentbadge/circle-payments";
 import type {
   UsageRecordStore,
@@ -80,6 +81,14 @@ type SeamPhase = "verified" | "committed" | "refused";
 export function createSettleSeamTwoPhase(
   opts: TwoPhaseSeamOptions,
 ): (c: Context) => Promise<PaymentHandle | null> {
+  // arc-audit C3: verified rows without the UsageRecord sink fail open
+  // — every committed payment would answer `credited` on pull and seed
+  // a refund for delivered work. Fail construction instead.
+  if (opts.verifiedPayments && !opts.usageRecords) {
+    throw new Error(
+      "createSettleSeamTwoPhase: verifiedPayments requires usageRecords",
+    );
+  }
   return async (c) => {
     const v = await verifyPhase(c, opts);
     if (!v) return null;
@@ -92,8 +101,8 @@ export function createSettleSeamTwoPhase(
       const nowMs = Date.now();
       const row = await persistVerified(opts.verifiedPayments, {
         network: v.requirements.network,
-        payer: v.payer,
-        nonce: v.nonce,
+        payer: v.payer.toLowerCase(),
+        nonce: v.nonce.toLowerCase(),
         paymentTx: v.selfSettleTx ?? null,
         amountAtomic: v.requirements.amount,
         asset: v.requirements.asset ?? null,
@@ -103,6 +112,9 @@ export function createSettleSeamTwoPhase(
         verifiedAtMs: nowMs,
         expiresAtMs: nowMs + verifiedTtlMs(),
       });
+      // arc-audit H2: a terminal (committed|refused) row means this
+      // payment was already driven — treat as replay, not a new handle.
+      if (!row) return null;
       verifiedId = row.id;
     }
     let phase: SeamPhase = "verified";
@@ -124,42 +136,57 @@ export function createSettleSeamTwoPhase(
         }
         phase = "committed";
         if (verifiedId && opts.verifiedPayments) {
-          flipVerified(opts.verifiedPayments, verifiedId, "committed");
+          // H2: awaited — a lost CAS means another drive owns the row.
+          const flipped = await flipVerified(
+            opts.verifiedPayments,
+            verifiedId,
+            "committed",
+          );
+          if (!flipped) {
+            logger.warn(
+              "x402-settle-seam: commit settled but verified flip lost the CAS — row already terminal",
+              { verifiedId },
+            );
+          }
         }
         if (opts.usageRecords) {
           // The pull endpoint's delivered verdict reads this row —
           // keyed (network,payer,nonce), dup → null is fine (C11).
+          // Errors still surface: a swallowed failure would starve the
+          // delivered verdict (C3) — log anything the append drops.
           await opts.usageRecords
             .append({
               id: `ur_${crypto.randomUUID()}`,
               paymentId: r.tx ?? v.nonce ?? `vp_${verifiedId}`,
               resource: opts.resourceUrl ?? c.req.url,
-              requestId: `rp_${v.nonce ?? r.tx ?? verifiedId}`,
+              requestId: `rp_${r.payer.toLowerCase()}_${v.nonce ?? r.tx ?? verifiedId}`,
               amount: r.amountAtomic,
               currency: v.requirements.asset ?? "USDC",
               network: r.sourceChain ?? v.requirements.network,
               payerAddress: r.payer.toLowerCase(),
-              nonce: v.nonce ?? r.tx ?? null,
+              nonce: (v.nonce ?? r.tx)?.toLowerCase() ?? null,
               txHash: r.tx ?? null,
               createdAtMs: Date.now(),
               payload: {},
             })
-            .catch(() => null);
+            .catch((e) => {
+              logger.error(
+                "x402-settle-seam: usage-record append failed — payment settled but delivered verdict will miss",
+                { verifiedId, error: e instanceof Error ? e.message : String(e) },
+              );
+              return null;
+            });
         }
         return r;
       },
 
       async refuse(code, msg) {
         if (phase !== "verified") throw new SeamStateError(phase, "refuse");
-        phase = "refused";
-        if (verifiedId && opts.verifiedPayments) {
-          flipVerified(opts.verifiedPayments, verifiedId, "refused");
-        }
         let refund;
         if (handle.selfSettled && opts.refunds) {
-          // 282-4: keyed by (network,payer,nonce) — the pull endpoint's
-          // refused-branch lookup resolves the SAME record, never a
-          // second one (C11/C17).
+          // H3: the keyed refund record lands FIRST (idempotent
+          // createOrGet) — a throw here keeps the row pending for an
+          // honest retry instead of a refused row with lost debt.
           const rec = await opts.refunds.recordRefund({
             payer: handle.payer,
             amountAtomic: v.requirements.amount,
@@ -168,10 +195,33 @@ export function createSettleSeamTwoPhase(
             network: v.requirements.network,
             nonce: v.nonce,
           });
-          // Fire-and-forget: response reports the record's status; a
-          // successful send flips the log entry to "sent" asynchronously.
-          void opts.refunds.tryAutoRefund(rec);
           refund = { status: rec.status };
+          phase = "refused";
+          if (verifiedId && opts.verifiedPayments) {
+            const flipped = await flipVerified(
+              opts.verifiedPayments,
+              verifiedId,
+              "refused",
+            );
+            // H2: flip lost → another drive owns the row (e.g. a
+            // racing commit) — do NOT send the refund; the worker's
+            // UR re-check voids the debt if delivery evidence lands.
+            if (!flipped) {
+              logger.warn(
+                "x402-settle-seam: refuse recorded but verified flip lost the CAS — skipping auto-refund",
+                { verifiedId },
+              );
+            } else {
+              void opts.refunds.tryAutoRefund(rec);
+            }
+          } else {
+            void opts.refunds.tryAutoRefund(rec);
+          }
+        } else {
+          phase = "refused";
+          if (verifiedId && opts.verifiedPayments) {
+            await flipVerified(opts.verifiedPayments, verifiedId, "refused");
+          }
         }
         return refusalResponse(c, code, msg, {
           ...(refund ? { refund } : {}),

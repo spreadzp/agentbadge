@@ -191,7 +191,7 @@ export function x402Middleware(
           extensions: deps.extensions,
         }),
       );
-      c.header("Link", RECEIPT_PULL_LINK);
+      c.header("Link", RECEIPT_PULL_LINK, { append: true });
       return errorResponse(
         c,
         402,
@@ -203,7 +203,7 @@ export function x402Middleware(
     const result = await deps.seam(c);
     if (!result) {
       // Seam already stamped PAYMENT-REQUIRED — propagate the 402.
-      c.header("Link", RECEIPT_PULL_LINK);
+      c.header("Link", RECEIPT_PULL_LINK, { append: true });
       return errorResponse(
         c,
         402,
@@ -214,7 +214,7 @@ export function x402Middleware(
 
     c.set(X402_PAYMENT_KEY, result);
     c.header("PAYMENT-RESPONSE", paymentResponseHeader(settleResponseFrom(result)));
-    c.header("Link", RECEIPT_PULL_LINK);
+    c.header("Link", RECEIPT_PULL_LINK, { append: true });
     await deps.onSettled?.(c, result, resource);
     await next();
   };

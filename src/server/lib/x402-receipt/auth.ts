@@ -1,14 +1,12 @@
-/**
- * SLICE-282-3: `X402-Receipt-Auth` verification (draft x402receipt1 §6).
- * Zero-IO core — chain probes (getCode, isValidSignature) are injected.
- * Signed message binds the full query: EIP-712 ReceiptPull typed data
- * preferred, EIP-191 personal_sign over canonical JSON (sorted keys)
- * as fallback. EOA via ecrecover, contract wallets via ERC-1271
- * eth_call; ERC-6492 wrappers → unsupported_wallet (epic deferred it).
- * Freshness §6.2: window ≤300s, not expired, issuedAt ≤ now+60s skew.
- * Replay: caller inserts the returned sigHash atomically (C3/C14).
- */
+/** SLICE-282-3: `X402-Receipt-Auth` verification (draft x402receipt1 §6).
+ *  Zero-IO core — chain probes (getCode, isValidSignature) are injected.
+ *  Message binds the full query: EIP-712 ReceiptPull typed data preferred,
+ *  EIP-191 personal_sign canonical-JSON fallback. EOA via ecrecover,
+ *  contract wallets via ERC-1271 eth_call; ERC-6492 → unsupported_wallet.
+ *  Freshness §6.2: window ≤300s, not expired, issuedAt ≤ now+60s skew.
+ *  Replay: caller inserts the returned sigHash atomically (C3/C14). */
 
+import { createHash } from "node:crypto";
 import {
   hashMessage,
   hashTypedData,
@@ -37,27 +35,31 @@ export interface ReceiptPullAuth {
   signature: string;
 }
 
-export type AuthReject =
-  | "malformed"
-  | "stale_window"
-  | "expired"
-  | "future_issued"
-  | "window_too_wide"
-  | "unsupported_wallet"
-  | "bad_signature";
+export const MAX_WINDOW_SEC = 300;
+export const FUTURE_SKEW_SEC = 60;
+
+export type AuthReject = "malformed" | "stale_window" | "expired"
+  | "future_issued" | "window_too_wide" | "unsupported_wallet" | "bad_signature";
 
 export type AuthOutcome =
-  | { ok: true; sigHash: string }
-  | { ok: false; reason: AuthReject };
+  | { ok: true; sigHash: string; probedContract?: true }
+  | { ok: false; reason: AuthReject; probedContract?: true };
 
 // ---------- parse + freshness ----------
 
 const B64URL_RE = /^[A-Za-z0-9_-]+$/;
+const HEX_RE = /^0x[0-9a-fA-F]+$/;
+const BYTES32_STRICT_RE = /^0x[0-9a-fA-F]{64}$/;
+/** arc-audit M1/M-nits: cap wire sizes — a malformed header must
+ *  never reach BigInt/hashTypedData with attacker-chosen lengths. */
+const MAX_HEADER_B64_LEN = 2048;
+const MAX_SIG_HEX_LEN = 4098; // 0x + 2048 bytes — ERC-1271 sigs can be long
 
 export function parseAuthHeader(
   header: string | undefined | null,
 ): ReceiptPullAuth | null {
-  if (!header || !B64URL_RE.test(header)) return null;
+  if (!header || header.length > MAX_HEADER_B64_LEN || !B64URL_RE.test(header))
+    return null;
   let parsed: unknown;
   try {
     const s = header.replace(/-/g, "+").replace(/_/g, "/");
@@ -68,7 +70,7 @@ export function parseAuthHeader(
   if (!parsed || typeof parsed !== "object") return null;
   const a = parsed as Record<string, unknown>;
   const num = (v: unknown) =>
-    typeof v === "number" && Number.isFinite(v)
+    typeof v === "number" && Number.isSafeInteger(v)
       ? v
       : typeof v === "string" && /^\d+$/.test(v)
         ? Number(v)
@@ -77,21 +79,24 @@ export function parseAuthHeader(
   const expiresAt = num(a.expiresAt);
   const signature = a.signature;
   const challenge = a.challenge;
-  if (!Number.isFinite(issuedAt) || !Number.isFinite(expiresAt)) return null;
-  if (typeof signature !== "string" || !signature.startsWith("0x"))
+  if (!Number.isSafeInteger(issuedAt) || !Number.isSafeInteger(expiresAt))
     return null;
-  if (challenge !== null && challenge !== undefined && typeof challenge !== "string")
+  // A zero/negative window is meaningless — and BigInt(1.5) throws
+  // downstream if fractional values ever get this far (M1).
+  if (issuedAt < 0 || expiresAt < 0 || issuedAt >= expiresAt) return null;
+  if (typeof signature !== "string" || signature.length > MAX_SIG_HEX_LEN
+    || !HEX_RE.test(signature))
+    return null;
+  if (challenge !== null && challenge !== undefined
+    && (typeof challenge !== "string" || !BYTES32_STRICT_RE.test(challenge)))
     return null;
   return {
     issuedAt,
     expiresAt,
-    challenge: challenge ?? null,
+    challenge: challenge ? challenge.toLowerCase() : null,
     signature,
   };
 }
-
-const MAX_WINDOW_SEC = 300;
-const FUTURE_SKEW_SEC = 60;
 
 export function checkFreshness(
   auth: ReceiptPullAuth,
@@ -122,23 +127,16 @@ const ZERO_BYTES32 = `0x${"0".repeat(64)}` as `0x${string}`;
 
 /** bytes32 the client must sign for an absent optional field. */
 const bytes32Or = (v: string | null | undefined): `0x${string}` =>
-  v && /^0x[0-9a-fA-F]{64}$/i.test(v)
-    ? (`0x${v.slice(2).toLowerCase()}` as `0x${string}`)
-    : ZERO_BYTES32;
+  v && /^0x[0-9a-fA-F]{64}$/i.test(v) ? `0x${v.slice(2).toLowerCase()}` : ZERO_BYTES32;
 
 export interface ReceiptPullTypedData {
   domain: { name: string; version: string; chainId: number };
   types: typeof RECEIPT_PULL_TYPES;
   primaryType: "ReceiptPull";
   message: {
-    origin: string;
-    network: string;
-    payer: `0x${string}`;
-    nonce: `0x${string}`;
-    tx: `0x${string}`;
-    issuedAt: bigint;
-    expiresAt: bigint;
-    challenge: `0x${string}`;
+    origin: string; network: string; payer: `0x${string}`;
+    nonce: `0x${string}`; tx: `0x${string}`;
+    issuedAt: bigint; expiresAt: bigint; challenge: `0x${string}`;
   };
 }
 
@@ -186,6 +184,9 @@ export function canonicalAuthJson(
     origin: m.origin,
     payer: m.payer,
     tx: m.tx,
+    // Domain tag inside the JSON too — a same-shape JSON signed for
+    // another protocol must not verify here (arc-audit nit).
+    type: "x402receipt1",
   });
 }
 
@@ -263,6 +264,8 @@ export async function verifyReceiptPullAuth(args: {
   }
 
   // Contract wallet: only a deployed contract can answer isValidSignature.
+  // probedContract marks the RPC spend — the route charges the rpc
+  // bucket for it (arc-audit M2: unauthenticated amplification).
   if (chain) {
     const code = await chain.getCode(query.payer as `0x${string}`).catch(
       () => null,
@@ -272,23 +275,25 @@ export async function verifyReceiptPullAuth(args: {
       const s = sig as `0x${string}`;
       try {
         if (await chain.isValidSignature(a, digest712, s)) {
-          return { ok: true, sigHash: sha(digest712) };
+          return { ok: true, sigHash: sha(digest712), probedContract: true };
         }
         if (await chain.isValidSignature(a, digest191, s)) {
-          return { ok: true, sigHash: sha(digest191) };
+          return { ok: true, sigHash: sha(digest191), probedContract: true };
         }
       } catch {
         /* verifier reverted → bad signature */
       }
+      return {
+        ok: false,
+        reason: "bad_signature",
+        probedContract: true,
+      };
     }
   }
   return { ok: false, reason: "bad_signature" };
 }
 
 function defaultSha256(hex: string): string {
-  // Lazy import keeps this lib usable where node:crypto is absent.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { createHash } = require("node:crypto") as typeof import("node:crypto");
   return `0x${createHash("sha256")
     .update(Buffer.from(hex.slice(2), "hex"))
     .digest("hex")}`;

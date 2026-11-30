@@ -159,7 +159,7 @@ export function x402GatewayMiddleware(
             : {}),
         }),
       );
-      c.header("Link", RECEIPT_PULL_LINK); // x402receipt1 §3 discovery
+      c.header("Link", RECEIPT_PULL_LINK, { append: true }); // x402receipt1 §3 discovery
       return errorResponse(
         c,
         402,
@@ -188,7 +188,7 @@ export function x402GatewayMiddleware(
       );
     }
     if (!result) {
-      c.header("Link", RECEIPT_PULL_LINK);
+      c.header("Link", RECEIPT_PULL_LINK, { append: true });
       return errorResponse(
         c,
         402,
@@ -229,7 +229,7 @@ export function x402GatewayMiddleware(
       "PAYMENT-RESPONSE",
       paymentResponseHeader(settleResponseFrom(result)),
     );
-    c.header("Link", RECEIPT_PULL_LINK);
+    c.header("Link", RECEIPT_PULL_LINK, { append: true });
 
     // SLICE-257-6: the handler's own outcome is the fulfillment fact.
     // Emit AFTER next() — never before, and never let it alter what the

@@ -1,26 +1,20 @@
 /**
  * SLICE-181-2: refund ledger for self-settled refusals (D-181-3).
  * SLICE-282-4: Prisma-backed store + recon lookup + needs_enrichment.
+ * SLICE-282-6 (arc-audit C1): send outcomes persist via guarded
+ * `transition()` (pending|failed → sending → sent|failed) — a put()
+ * never rewrites a keyed row, and tryAutoRefund never throws.
  *
- * Arc self-settle ("eip3009-client-broadcast") payments land on-chain at
- * verify time, so an honest refusal can no longer withhold settlement —
- * the money must be returned. Every self-settled refusal is recorded as a
- * RefundRecord ("pending" | "sent" | "failed"); tryAutoRefund attempts the
- * treasury→payer USDC transfer only behind REFUND_AUTO_ENABLED.
+ * Arc self-settle payments land on-chain at verify time, so an honest
+ * refusal must return the money. Every self-settled refusal records a
+ * RefundRecord; tryAutoRefund attempts the treasury→payer transfer only
+ * behind REFUND_AUTO_ENABLED. Pending = the manual-ops queue.
  *
- * Pending records are the manual-ops queue — never silently dropped.
- *
- * Storage (282-4, Q13/Q14): the receipt-pull path needs DB-level
- * uniqueness on (network,payer,nonce) — impossible on the json file.
- * `createPrismaRefundLog` wraps refund_records (one table, explicit
- * state transitions: needs_enrichment → pending → sent|failed — C12);
- * json/memory stay for local dev (DATABASE_ENABLED=off) and the
- * legacy eaas path. Coexistence decision (slice landmine): historical
- * .data/refunds.json rows are NOT migrated — they remain a parallel
- * ops queue that lookupByPaymentIdentity can still answer from by
- * paymentTx (self-settle nonce IS the txHash).
- *
- * All log methods are async — a Prisma impl cannot pretend otherwise;
+ * Storage (Q13/Q14): `createPrismaRefundLog` wraps refund_records
+ * (keyed create-or-get, explicit transitions C12); json/memory stay for
+ * local dev + the legacy eaas path. Historical .data/refunds.json is
+ * NOT migrated — lookupByPaymentIdentity still answers from it by
+ * paymentTx (self-settle nonce IS the txHash). All methods are async —
  * honest durability beats a sync facade that silently drops writes.
  */
 
@@ -33,10 +27,7 @@ import type {
 } from "@agentbadge/database";
 
 export type RefundStatus =
-  | "needs_enrichment"
-  | "pending"
-  | "sent"
-  | "failed";
+  | "needs_enrichment" | "pending" | "sending" | "sent" | "failed";
 
 export interface RefundRecord {
   id: string;
@@ -62,6 +53,15 @@ export interface RefundLog {
   /** Returns the canonical stored record — on a keyed conflict the
    *  EXISTING row (create-or-get idempotency, C11). */
   put(r: RefundRecord): Promise<RefundRecord>;
+  /** Guarded state transition — only when the row is currently in
+   *  `from`; returns the updated record, null on guard miss (arc-audit
+   *  C1: send outcomes persist via transitions, never via put). */
+  transition(
+    id: string,
+    from: RefundStatus | RefundStatus[],
+    to: RefundStatus,
+    patch?: { refundTx?: string | null },
+  ): Promise<RefundRecord | null>;
   list(): Promise<RefundRecord[]>;
 }
 
@@ -72,6 +72,17 @@ export function createMemoryRefundLog(): RefundLog {
     put: async (r) => {
       map.set(r.id, r);
       return r;
+    },
+    transition: async (id, from, to, patch) => {
+      const cur = map.get(id);
+      const froms = Array.isArray(from) ? from : [from];
+      if (!cur || !froms.includes(cur.status)) return null;
+      const next: RefundRecord = {
+        ...cur, status: to,
+        ...(patch?.refundTx !== undefined ? { refundTx: patch.refundTx ?? undefined } : {}),
+      };
+      map.set(id, next);
+      return next;
     },
     list: async () => [...map.values()],
   };
@@ -100,6 +111,11 @@ export function createJsonRefundLog(file: string): RefundLog {
       await flush();
       return r;
     },
+    transition: async (id, from, to, patch) => {
+      const next = await mem.transition(id, from, to, patch);
+      if (next) await flush();
+      return next;
+    },
     list: () => mem.list(),
   };
 }
@@ -125,12 +141,7 @@ function rowToRecord(row: RefundRecordRow): RefundRecord {
   };
 }
 
-const ALL_STATES = [
-  "needs_enrichment",
-  "pending",
-  "sent",
-  "failed",
-] as const;
+const ALL_STATES = ["needs_enrichment", "pending", "sending", "sent", "failed"] as const;
 
 /** RefundLog over refund_records — keyed create-or-get (Q13/C11). */
 export function createPrismaRefundLog(store: RefundRecordStore): RefundLog {
@@ -154,6 +165,12 @@ export function createPrismaRefundLog(store: RefundRecordStore): RefundLog {
         source: r.source ?? "existing",
       });
       return rowToRecord(row);
+    },
+    transition: async (id, from, to, patch) => {
+      const row = await store.transition(id, from, to, {
+        ...(patch?.refundTx !== undefined ? { refundTx: patch.refundTx } : {}),
+      });
+      return row ? rowToRecord(row) : null;
     },
     list: async () => {
       const rows = (
@@ -219,12 +236,15 @@ export interface RefundService {
 }
 
 export function createRefundService(deps: RefundServiceDeps): RefundService {
-  let seq = 0;
   return {
     async recordRefund(r) {
       const rec: RefundRecord = {
         ...r,
-        id: `rf_${Date.now().toString(36)}_${(seq++).toString(36)}`,
+        // Key normalization (arc-audit C3): the pull lookup lowercases —
+        // writes must too or the same payment reads as two identities.
+        payer: r.payer.toLowerCase() as `0x${string}`,
+        nonce: r.nonce?.toLowerCase() ?? r.nonce,
+        id: `rf_${crypto.randomUUID()}`,
         status: "pending",
         createdAt: new Date(deps.now?.() ?? Date.now()).toISOString(),
       };
@@ -239,29 +259,40 @@ export function createRefundService(deps: RefundServiceDeps): RefundService {
       return stored;
     },
 
+    // arc-audit C1: the send outcome MUST persist. Claim pending|failed
+    // → sending (CAS — a retried refusal sees "sending" and backs off),
+    // send, then transition → sent|failed. Never throws: a rejection on
+    // the fire-and-forget call would crash the process after money moved.
     async tryAutoRefund(rec) {
-      if (
-        !deps.autoEnabled() ||
-        !deps.send ||
-        rec.status === "sent" ||
-        rec.status === "needs_enrichment"
-      ) {
-        return rec;
-      }
+      const terminal = rec.status === "sent" || rec.status === "sending"
+        || rec.status === "needs_enrichment";
+      if (!deps.autoEnabled() || !deps.send || terminal) return rec;
       try {
-        const refundTx = await deps.send(rec);
-        const updated: RefundRecord = { ...rec, status: "sent", refundTx };
-        await deps.log.put(updated);
-        return updated;
+        const claimed = await deps.log.transition(rec.id, ["pending", "failed"], "sending");
+        if (!claimed) return rec; // someone else owns the row
+        try {
+          const refundTx = await deps.send(claimed);
+          const sent = await deps.log
+            .transition(rec.id, "sending", "sent", { refundTx })
+            .catch(() => null);
+          if (!sent) {
+            logger.error("refund sent but state persistence failed — manual reconciliation needed",
+              { id: rec.id, paymentTx: rec.paymentTx, refundTx });
+          }
+          return { ...claimed, status: "sent", refundTx };
+        } catch (e) {
+          await deps.log.transition(rec.id, "sending", "failed").catch(() => {});
+          logger.error("auto-refund failed — manual retry needed", {
+            id: rec.id, paymentTx: rec.paymentTx,
+            err: e instanceof Error ? e.message : String(e),
+          });
+          return { ...claimed, status: "failed" };
+        }
       } catch (e) {
-        const updated: RefundRecord = { ...rec, status: "failed" };
-        await deps.log.put(updated);
-        logger.error("auto-refund failed — manual retry needed", {
-          id: rec.id,
-          paymentTx: rec.paymentTx,
-          err: e instanceof Error ? e.message : String(e),
+        logger.error("auto-refund persistence error", {
+          id: rec.id, err: e instanceof Error ? e.message : String(e),
         });
-        return updated;
+        return rec;
       }
     },
   };

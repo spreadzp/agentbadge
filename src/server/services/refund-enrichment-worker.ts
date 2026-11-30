@@ -21,12 +21,12 @@ import {
 import {
   AUTH_USED_EVENT,
   enrichRefundRecords,
-  type EnrichmentChainDeps,
+  type EnrichmentDeps,
 } from "../lib/refund-enrichment";
 
 export {
   enrichRefundRecords,
-  type EnrichmentChainDeps,
+  type EnrichmentDeps,
   type EnrichmentResult,
 } from "../lib/refund-enrichment";
 
@@ -37,12 +37,24 @@ const DEFAULT_INTERVAL_MS = 60_000;
 const FIRST_TICK_MS = 30_000;
 const JITTER_MS = 15_000;
 
-function defaultDeps(): EnrichmentChainDeps {
+function defaultDeps(): EnrichmentDeps {
   const net = resolveVenueNetwork();
   const pub = venuePublicClient(net);
   const usdc = net.chain.usdc;
+  // arc-audit C2: the decoded payee must equal THIS seller's treasury,
+  // else any transfer to a third party enriches a debt we never owed.
+  const payTo =
+    getConfig().marketplace?.treasury ?? process.env.X402_PAY_TO ?? "";
+  // arc-audit M4: bounded getLogs — genesis-range scans are slow and
+  // can trip RPC range limits. Env override or a wide recent lookback.
+  const fromBlock = process.env.REFUND_ENRICHMENT_FROM_BLOCK
+    ? BigInt(process.env.REFUND_ENRICHMENT_FROM_BLOCK)
+    : undefined;
   return {
     usdcAddress: usdc,
+    payTo,
+    ...(fromBlock !== undefined ? { fromBlock } : {}),
+    usageRecords: getDatabase().payments.usageRecords,
     getTransaction: async (hash) => {
       try {
         const tx = await pub.getTransaction({ hash });
@@ -51,7 +63,15 @@ function defaultDeps(): EnrichmentChainDeps {
         return null; // not a tx hash — the eip-3009 probe path
       }
     },
-    getAuthUsedLogs: async (authorizer, nonce) => {
+    getReceiptStatus: async (hash) => {
+      try {
+        const r = await pub.getTransactionReceipt({ hash });
+        return r?.status ?? null;
+      } catch {
+        return null;
+      }
+    },
+    getAuthUsedLogs: async (authorizer, nonce, from) => {
       const logs = await pub.getLogs({
         address: usdc as `0x${string}`,
         event: AUTH_USED_EVENT,
@@ -59,7 +79,7 @@ function defaultDeps(): EnrichmentChainDeps {
           authorizer: authorizer as `0x${string}`,
           nonce: nonce as `0x${string}`,
         },
-        fromBlock: 0n,
+        fromBlock: from ?? 0n,
         toBlock: "latest",
       });
       return logs.map((l) => l.transactionHash);
@@ -69,7 +89,7 @@ function defaultDeps(): EnrichmentChainDeps {
 
 export function startRefundEnrichmentWorker(opts?: {
   intervalMs?: number;
-  deps?: EnrichmentChainDeps;
+  deps?: EnrichmentDeps;
   store?: RefundRecordStore;
 }): void {
   if (process.env.REFUND_ENRICHMENT_ENABLED === "false") {

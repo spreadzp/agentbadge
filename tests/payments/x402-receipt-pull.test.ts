@@ -276,9 +276,13 @@ describe("x402-receipt verdicts", () => {
     ]);
     expect(r1.body.verdict).toBe("credited");
     expect(r2.body.verdict).toBe("credited");
-    const rows = await stores.refundRecords.listByState("pending");
+    // arc-audit C3: committed-without-UR seeds needs_enrichment — the
+    // worker re-checks delivery evidence before promotion, never a
+    // sendable pending refund for already-delivered work.
+    const rows = await stores.refundRecords.listByState("needs_enrichment");
     expect(rows).toHaveLength(1);
     expect(rows[0]!.reason).toBe("verified_committed");
+    expect(r1.body.credit.status).toBe("needs_enrichment");
   });
 
   it("refused → keyed refund row resolves the credit", async () => {
@@ -372,6 +376,80 @@ describe("x402-receipt verdicts", () => {
     const r = await pull(app, qn, await authHeader(buyer, qn));
     expect(r.status).toBe(200);
     expect(r.body.verdict).toBe("not_found");
+  });
+
+  it("arc-audit H1: a recon row answers before the chain probe (swept verified row)", async () => {
+    const { app, stores } = mkApp();
+    await stores.refundRecords.createOrGet({
+      network: NET,
+      payer: buyer.address.toLowerCase(),
+      nonce: NONCE,
+      amountAtomic: "1500000",
+      paymentTx: `0x${"dd".repeat(32)}`,
+      reason: "refused_eval",
+      source: "receipt_pull",
+      state: "pending",
+    });
+    // Chain would say UNUSED — the recon row must still win.
+    const r = await pull(app, {}, await authHeader(buyer, q()));
+    expect(r.status).toBe(200);
+    expect(r.body.verdict).toBe("credited");
+    expect(r.body.credit.status).toBe("pending");
+    expect(r.body.tx).toBe(`0x${"dd".repeat(32)}`);
+  });
+
+  it("arc-audit H1: self-settle nonce==txHash probes the tx, payee must be payTo", async () => {
+    const { app, stores, chain } = mkApp({ payTo: "0x9999999999999999999999999999999999999999" });
+    chain.settlementEvidence = async () => ({
+      authorizer: buyer.address,
+      amountAtomic: 1_500_000n,
+      to: "0x9999999999999999999999999999999999999999" as `0x${string}`,
+      nonce: `0x${"ee".repeat(32)}` as `0x${string}`,
+    });
+    chain.receiptStatus = async () => "success";
+    const r = await pull(app, {}, await authHeader(buyer, q()));
+    expect(r.body.verdict).toBe("credited");
+    expect(r.body.credit.status).toBe("needs_enrichment");
+    const rows = await stores.refundRecords.listByState("needs_enrichment");
+    expect(rows[0]!.paymentTx).toBe(NONCE); // txHash-as-nonce recorded
+
+    // A payment to a third party is NOT our debt → not_found.
+    const { app: app2, chain: chain2 } = mkApp({ payTo: "0x9999999999999999999999999999999999999999" });
+    chain2.settlementEvidence = async () => ({
+      authorizer: buyer.address,
+      amountAtomic: 1_500_000n,
+      to: "0x5555555555555555555555555555555555555555" as `0x${string}`,
+      nonce: `0x${"ee".repeat(32)}` as `0x${string}`,
+    });
+    chain2.receiptStatus = async () => "success";
+    const r2 = await pull(app2, {}, await authHeader(buyer, q()));
+    expect(r2.body.verdict).toBe("not_found");
+  });
+
+  it("arc-audit M7: the tx hint is never persisted or echoed", async () => {
+    const { app, stores, chain } = mkApp();
+    chain.authorizationState = async () => "used";
+    const hint = `0x${"ab".repeat(32)}`;
+    const qh = q({ tx: hint });
+    const r = await pull(app, qh, await authHeader(buyer, qh));
+    expect(r.body.verdict).toBe("credited");
+    expect(r.body.tx).toBeUndefined(); // hint is not evidence (C15)
+    const rows = await stores.refundRecords.listByState("needs_enrichment");
+    expect(rows[0]!.paymentTx).toBeNull(); // not stored as paymentTx
+  });
+
+  it("arc-audit M1: fractional/huge envelope values → uniform 401, not 500", async () => {
+    const { app } = mkApp();
+    for (const envelope of [
+      { issuedAt: Math.floor(Date.now() / 1000) + 10.5, expiresAt: Math.floor(Date.now() / 1000) + 60 },
+      { issuedAt: Math.floor(Date.now() / 1000) - 5, expiresAt: Math.floor(Date.now() / 1000) - 1 },
+      { issuedAt: Math.floor(Date.now() / 1000) + 60, expiresAt: Math.floor(Date.now() / 1000) + 60 },
+    ]) {
+      const h = b64url({ ...envelope, challenge: null, signature: `0x${"11".repeat(65)}` });
+      const r = await pull(app, {}, h);
+      expect(r.status).toBe(401);
+      expect(r.body).toEqual({ error: "unauthorized" });
+    }
   });
 });
 

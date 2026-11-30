@@ -21,6 +21,7 @@ import { encodeFunctionData, parseAbi } from "viem";
 
 import {
   createInMemoryReceiptPullStores,
+  InMemoryUsageRecordStore,
   type RefundRecordInsert,
 } from "@agentbadge/database";
 import {
@@ -32,9 +33,10 @@ import {
 import {
   enrichRefundRecords,
   type EnrichmentChainDeps,
-} from "../../src/server/services/refund-enrichment-worker";
+} from "../../src/server/lib/refund-enrichment";
 
 const PAYER = "0x2222222222222222222222222222222222222222";
+const PAYTO = "0x9999999999999999999999999999999999999999";
 const USDC = "0x3600000000000000000000000000000000000000";
 const NETWORK = "eip155:5042002";
 const TX = `0x${"aa".repeat(32)}`;
@@ -55,7 +57,7 @@ const twaInput = (args: {
     functionName: "transferWithAuthorization",
     args: [
       (args.from ?? PAYER) as `0x${string}`,
-      (args.to ?? "0x9999999999999999999999999999999999999999") as `0x${string}`,
+      (args.to ?? PAYTO) as `0x${string}`,
       args.value ?? 1_000_000n,
       0n,
       9_999_999_999n,
@@ -80,7 +82,9 @@ function reconInsert(over: Partial<RefundRecordInsert> = {}): RefundRecordInsert
 function chainDeps(over: Partial<EnrichmentChainDeps> = {}): EnrichmentChainDeps {
   return {
     usdcAddress: USDC,
+    payTo: PAYTO,
     getTransaction: async () => null,
+    getReceiptStatus: async () => "success",
     getAuthUsedLogs: async () => [],
     ...over,
   };
@@ -364,5 +368,214 @@ describe("enrichment worker (C12/C13)", () => {
     );
     expect(r.anomalies).toBe(1);
     expect((await stores.refundRecords.getById(row.id))?.paymentTx).toBeNull();
+  });
+
+  it("arc-audit C2: payee != seller payTo → anomaly, never enriched", async () => {
+    const stores = createInMemoryReceiptPullStores();
+    const { row } = await stores.refundRecords.createOrGet(reconInsert());
+    const r = await enrichRefundRecords(
+      stores.refundRecords,
+      chainDeps({
+        getAuthUsedLogs: async () => [TX],
+        getTransaction: async () => ({
+          // A payment to a THIRD party — proves nothing for this seller.
+          input: twaInput({ to: "0x5555555555555555555555555555555555555555" }),
+          to: USDC,
+        }),
+      }),
+    );
+    expect(r.anomalies).toBe(1);
+    expect(r.enriched).toBe(0);
+    expect((await stores.refundRecords.getById(row.id))?.state).toBe(
+      "needs_enrichment",
+    );
+  });
+
+  it("arc-audit C2: reverted receipt → anomaly (a failed tx moved nothing)", async () => {
+    const stores = createInMemoryReceiptPullStores();
+    const { row } = await stores.refundRecords.createOrGet(reconInsert());
+    const r = await enrichRefundRecords(
+      stores.refundRecords,
+      chainDeps({
+        getTransaction: async () => ({ input: twaInput({}), to: USDC }),
+        getReceiptStatus: async () => "reverted",
+      }),
+    );
+    expect(r.anomalies).toBe(1);
+    expect(r.enriched).toBe(0);
+    expect((await stores.refundRecords.getById(row.id))?.state).toBe(
+      "needs_enrichment",
+    );
+  });
+
+  it("arc-audit C3: a landed UsageRecord voids the recon row → failed", async () => {
+    const stores = createInMemoryReceiptPullStores();
+    const { row } = await stores.refundRecords.createOrGet(reconInsert());
+    const usageRecords = new InMemoryUsageRecordStore();
+    await usageRecords.append({
+      id: "ur_1",
+      paymentId: TX,
+      resource: "r",
+      requestId: "rq_1",
+      amount: "1000000",
+      network: NETWORK,
+      payerAddress: PAYER.toLowerCase(),
+      nonce: AUTH_NONCE,
+      createdAtMs: Date.now(),
+      payload: {},
+    });
+    const r = await enrichRefundRecords(
+      stores.refundRecords,
+      chainDeps({ usageRecords }),
+    );
+    expect(r.voided).toBe(1);
+    expect(r.enriched).toBe(0);
+    expect((await stores.refundRecords.getById(row.id))?.state).toBe("failed");
+  });
+
+  it("self-settle fast path verifies payee too (nonce==txHash, C2)", async () => {
+    const stores = createInMemoryReceiptPullStores();
+    const { row } = await stores.refundRecords.createOrGet(
+      reconInsert({ nonce: TX }),
+    );
+    const r = await enrichRefundRecords(
+      stores.refundRecords,
+      chainDeps({
+        getTransaction: async () => ({
+          // payer paid a third party — the txHash resolves but is not our debt
+          input: twaInput({ to: "0x5555555555555555555555555555555555555555" }),
+          to: USDC,
+        }),
+      }),
+    );
+    expect(r.anomalies).toBe(1);
+    expect((await stores.refundRecords.getById(row.id))?.state).toBe(
+      "needs_enrichment",
+    );
+  });
+
+  it("bytes-signature TwA variant decodes (contract-wallet rail)", async () => {
+    const stores = createInMemoryReceiptPullStores();
+    const { row } = await stores.refundRecords.createOrGet(reconInsert());
+    const BYTES_TWA = parseAbi([
+      "function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, bytes signature)",
+    ]);
+    const input = encodeFunctionData({
+      abi: BYTES_TWA,
+      functionName: "transferWithAuthorization",
+      args: [
+        PAYER as `0x${string}`,
+        PAYTO as `0x${string}`,
+        1_000_000n,
+        0n,
+        9_999_999_999n,
+        AUTH_NONCE as `0x${string}`,
+        "0x1234",
+      ],
+    });
+    const r = await enrichRefundRecords(
+      stores.refundRecords,
+      chainDeps({
+        getAuthUsedLogs: async () => [TX],
+        getTransaction: async () => ({ input, to: USDC }),
+      }),
+    );
+    expect(r.enriched).toBe(1);
+    expect((await stores.refundRecords.getById(row.id))?.state).toBe("pending");
+  });
+});
+
+describe("arc-audit C1: tryAutoRefund claim CAS — sent persists", () => {
+  it("send success persists 'sent' through a guarded transition", async () => {
+    const stores = createInMemoryReceiptPullStores();
+    const svc = createRefundService({
+      log: createPrismaRefundLog(stores.refundRecords),
+      autoEnabled: () => true,
+      send: async () => `0x${"cc".repeat(32)}` as `0x${string}`,
+    });
+    const rec = await svc.recordRefund({
+      payer: PAYER as `0x${string}`,
+      amountAtomic: "1000000",
+      paymentTx: TX,
+      reason: "refusal",
+      network: NETWORK,
+      nonce: TX,
+    });
+    const out = await svc.tryAutoRefund(rec);
+    expect(out.status).toBe("sent");
+    // The DB row must carry the terminal state — not just the returned copy.
+    const persisted = await stores.refundRecords.getById(rec.id);
+    expect(persisted?.state).toBe("sent");
+    expect(persisted?.refundTx).toBe(`0x${"cc".repeat(32)}`);
+  });
+
+  it("a retried refusal on a sent row does NOT send again", async () => {
+    const stores = createInMemoryReceiptPullStores();
+    let sends = 0;
+    const svc = createRefundService({
+      log: createPrismaRefundLog(stores.refundRecords),
+      autoEnabled: () => true,
+      send: async () => {
+        sends++;
+        return `0x${"cc".repeat(32)}` as `0x${string}`;
+      },
+    });
+    const rec = await svc.recordRefund({
+      payer: PAYER as `0x${string}`,
+      amountAtomic: "1000000",
+      paymentTx: TX,
+      reason: "refusal",
+      network: NETWORK,
+      nonce: TX,
+    });
+    await svc.tryAutoRefund(rec);
+    const again = await svc.tryAutoRefund(rec); // stale status:"pending" copy
+    expect(sends).toBe(1);
+    expect(again.status).not.toBe("sent");
+  });
+
+  it("send failure lands as 'failed' — still persisted, never thrown", async () => {
+    const stores = createInMemoryReceiptPullStores();
+    const svc = createRefundService({
+      log: createPrismaRefundLog(stores.refundRecords),
+      autoEnabled: () => true,
+      send: async () => {
+        throw new Error("rpc down");
+      },
+    });
+    const rec = await svc.recordRefund({
+      payer: PAYER as `0x${string}`,
+      amountAtomic: "1000000",
+      paymentTx: TX,
+      reason: "refusal",
+      network: NETWORK,
+      nonce: TX,
+    });
+    const out = await svc.tryAutoRefund(rec);
+    expect(out.status).toBe("failed");
+    expect((await stores.refundRecords.getById(rec.id))?.state).toBe("failed");
+  });
+
+  it("concurrent claims converge: two tryAutoRefund calls → one send", async () => {
+    const stores = createInMemoryReceiptPullStores();
+    let sends = 0;
+    const svc = createRefundService({
+      log: createPrismaRefundLog(stores.refundRecords),
+      autoEnabled: () => true,
+      send: async () => {
+        sends++;
+        return `0x${"cc".repeat(32)}` as `0x${string}`;
+      },
+    });
+    const rec = await svc.recordRefund({
+      payer: PAYER as `0x${string}`,
+      amountAtomic: "1000000",
+      paymentTx: TX,
+      reason: "refusal",
+      network: NETWORK,
+      nonce: TX,
+    });
+    await Promise.all([svc.tryAutoRefund(rec), svc.tryAutoRefund(rec)]);
+    expect(sends).toBe(1);
   });
 });

@@ -140,7 +140,7 @@ export async function verifyPhase(
       }),
     );
     // x402receipt1 §3: seam-authored 402s advertise the pull too.
-    c.header("Link", RECEIPT_PULL_LINK);
+    c.header("Link", RECEIPT_PULL_LINK, { append: true });
   };
 
   const header = c.req.header("payment-signature");
