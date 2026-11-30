@@ -47,6 +47,10 @@ export interface SceneCanvasProps {
    *  position — others draw dimmed, never hidden (a hidden entity
    *  would fabricate emptiness). Absent = no dimming. */
   activeIds?: ReadonlySet<string>;
+  /** a11y (268-06): id of the text alternative element (entity list /
+   *  canonical timeline) — wired to aria-describedby so the canvas is
+   *  announced as "same data in text form at …". */
+  describedBy?: string;
 }
 
 const NODE_TINT: Record<SceneNodeType, number> = {
@@ -92,6 +96,7 @@ export default function SceneCanvasImpl({
   selected,
   onSelect,
   activeIds,
+  describedBy,
 }: SceneCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
@@ -505,7 +510,8 @@ export default function SceneCanvasImpl({
         ref={hostRef}
         data-testid="scene-canvas"
         role="img"
-        aria-label={`Map scene — ${model.nodes.length} nodes, ${model.edges.length} edges, ${model.assets.length} assets`}
+        aria-label={`Map scene — ${model.nodes.length} nodes, ${model.edges.length} edges, ${model.assets.length} assets; same data as text list below`}
+        {...(describedBy ? { "aria-describedby": describedBy } : {})}
         className="h-[420px] w-full overflow-hidden rounded-lg border border-line bg-bg"
       />
       <div className="absolute right-2 top-2 flex gap-1">
@@ -526,7 +532,8 @@ export default function SceneCanvasImpl({
         </button>
       </div>
       <div className="pointer-events-none absolute bottom-2 left-2 font-mono text-[10px] text-faint">
-        drag to pan · scroll to zoom (bounded) · tap to select
+        drag to pan · scroll to zoom (bounded) · tap to select — same
+        data as text list below (keyboard/AT)
       </div>
     </div>
   );

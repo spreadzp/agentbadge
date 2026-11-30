@@ -16,6 +16,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { SceneCanvas, type SceneEntityRef } from "./scene-canvas";
 import { SnapshotStamp } from "./snapshot-stamp";
+import { TrustBanner } from "./trust-banner";
 import { detailToScene } from "@/lib/detail-scene";
 import { layoutNodes } from "@/lib/iso";
 import { explainFlag } from "@/lib/advisory";
@@ -27,7 +28,7 @@ import {
   REPLAY_SPEEDS,
   type ReplaySpeed,
 } from "@/lib/replay";
-import { shortId } from "@/lib/format";
+import { shortId, statusMark } from "@/lib/format";
 import type {
   ExplorerEvidenceRef,
   ExplorerProcessDetail,
@@ -95,7 +96,9 @@ function StepCard({ step }: { step: ExplorerStep }) {
         <span className={`${MONO} text-[12px] text-ink`}>
           {step.index} · {step.stepId}
         </span>
-        <span className={`${MONO} text-[11px] text-warn`}>{step.status}</span>
+        <span className={`${MONO} text-[11px] text-warn`}>
+          {statusMark(step.status)}
+        </span>
       </div>
       <div className="mt-1 flex flex-wrap gap-x-3">
         <Field k="kind" v={step.kind} />
@@ -201,6 +204,16 @@ export function DetailSurface({
 
   return (
     <div>
+      {/* Mandatory trust chrome — the object's own axes + provenance,
+          shell-rendered; not derived from any package content (G52). */}
+      <TrustBanner
+        axes={{
+          reality: process.trust.reality,
+          environment: process.trust.environment,
+          operatingMode: process.trust.operatingMode,
+        }}
+        trust={process.trust}
+      />
       {/* header — per-object trust, no aggregate */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -214,7 +227,9 @@ export function DetailSurface({
         <SnapshotStamp snapshot={snapshot} />
       </div>
       <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1">
-        <span className={`${MONO} text-[12px] text-warn`}>{process.status}</span>
+        <span className={`${MONO} text-[12px] text-warn`}>
+          {statusMark(process.status)}
+        </span>
         <span className={`${MONO} text-[12px] text-dim`}>{process.reality}</span>
         <span className={`${MONO} text-[12px] text-dim`}>{process.environment}</span>
         <span className={`${MONO} text-[12px] text-dim`}>{process.operatingMode}</span>
@@ -295,6 +310,7 @@ export function DetailSurface({
                 selected={selected}
                 onSelect={setSelected}
                 activeIds={activeIds}
+                describedBy="canonical-timeline"
               />
             </div>
             <p className={`mt-2 ${MONO} text-[10px] text-faint`}>
@@ -306,10 +322,16 @@ export function DetailSurface({
         )}
       </section>
 
-      {/* ── timeline — always available, not replay-only ── */}
+      {/* ── timeline — always available, not replay-only; this is
+          also the canvas's text alternative (aria-describedby) ── */}
       <section aria-label="Timeline" className="mt-6">
-        <h2 className={sectionTitle}>canonical timeline</h2>
-        <ol className={`mt-3 space-y-1 ${MONO} text-[12px]`}>
+        <h2 className={sectionTitle}>
+          canonical timeline — canvas text equivalent
+        </h2>
+        <ol
+          id="canonical-timeline"
+          className={`mt-3 space-y-1 ${MONO} text-[12px]`}
+        >
           {timeline.map((t, i) => {
             const covered = i <= replay.cursor;
             return (
@@ -320,6 +342,10 @@ export function DetailSurface({
                     setPlaying(false);
                     at(i);
                   }}
+                  {...(i === replay.cursor
+                    ? { "aria-current": "true" as const }
+                    : {})}
+                  aria-label={`go to event ${i + 1} of ${timeline.length}: ${t.kind}`}
                   className={`flex w-full flex-wrap gap-x-3 gap-y-0.5 border-l px-3 py-1 text-left ${
                     covered
                       ? "border-ink/60 bg-panel/60 text-ink"
@@ -382,7 +408,7 @@ export function DetailSurface({
                   <span className="text-ink">
                     {o.amount} {o.currency}
                   </span>
-                  <span className="text-warn">{o.status}</span>
+                  <span className="text-warn">{statusMark(o.status)}</span>
                 </div>
                 <div className="mt-1 text-[11px] text-faint">
                   {shortId(o.id, 20)}

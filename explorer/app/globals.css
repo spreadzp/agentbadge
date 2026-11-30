@@ -46,6 +46,13 @@ body {
   background: var(--bg);
 }
 
+/* Keyboard-visible focus — accent meaning stays intact (focus is
+   chrome, not data), link color reads on the dark ledger ground. */
+:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
 .ledger-bg {
   background-image:
     linear-gradient(var(--line-soft) 1px, transparent 1px),

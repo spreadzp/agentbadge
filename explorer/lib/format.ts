@@ -20,3 +20,23 @@ export function updatedAgo(generatedAtIso: string, nowMs: number): string {
 export function shortId(id: string, head = 10): string {
   return id.length <= head + 3 ? id : `${id.slice(0, head)}…`;
 }
+
+/** Color-independent status mark (D-266-29): a status is a WORD plus
+ *  a glyph — never color alone, locale/contrast independent. Unknown
+ *  statuses keep a neutral mark rather than guessing a meaning. */
+const STATUS_MARK: Record<string, string> = {
+  verified: "✓",
+  completed: "✓",
+  accepted: "✓",
+  settled: "✓",
+  pending: "…",
+  in_progress: "→",
+  disputed: "!",
+  rejected: "✗",
+  failed: "✗",
+  withdrawn: "—",
+};
+
+export function statusMark(status: string): string {
+  return `${STATUS_MARK[status.toLowerCase()] ?? "·"} ${status}`;
+}

@@ -7,6 +7,12 @@ import Link from "next/link";
 export function SiteChrome({ children }: { children: React.ReactNode }) {
   return (
     <>
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-2 focus:z-50 focus:rounded focus:border focus:border-link focus:bg-bg focus:px-3 focus:py-2 focus:font-mono focus:text-[12px] focus:text-link"
+      >
+        skip to content
+      </a>
       <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur-sm">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
           <Link
@@ -26,7 +32,11 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
+      <main
+        id="main"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6"
+      >
         {children}
       </main>
       <footer className="border-t border-line py-5">

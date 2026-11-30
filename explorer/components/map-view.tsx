@@ -13,6 +13,7 @@ import { z } from "zod";
 import { useSnapshotPoll } from "./poll";
 import { ViewContextProvider, useViewContext } from "./view-context";
 import { SnapshotStamp } from "./snapshot-stamp";
+import { TrustBanner } from "./trust-banner";
 import { ProcessCard } from "./process-card";
 import { EmptyStateScreen, ErrorStateScreen } from "./state-screen";
 import { SceneCanvas, type SceneEntityRef } from "./scene-canvas";
@@ -153,11 +154,15 @@ function SceneRegion({
                 : {})}
               selected={selected}
               onSelect={setSelected}
+              describedBy="scene-entity-list"
             />
           </div>
 
           {selected ? (
-            <div className="mt-3 flex items-center justify-between rounded-lg border border-line bg-bg px-3 py-2">
+            <div
+              aria-live="polite"
+              className="mt-3 flex items-center justify-between rounded-lg border border-line bg-bg px-3 py-2"
+            >
               <div className="font-mono text-[11px] text-dim">
                 {selected.kind}{" "}
                 <span className="text-ink">{selected.label}</span> ·{" "}
@@ -188,8 +193,9 @@ function SceneRegion({
             </div>
           ) : null}
 
-          {/* Accessible alternative (G44) — same scene model, list form */}
-          <details className="mt-3">
+          {/* Accessible alternative (G44/D-266-29) — same scene model,
+              list form; keyboard+AT reach every entity canvas shows. */}
+          <details className="mt-3" id="scene-entity-list">
             <summary className="cursor-pointer font-mono text-[11px] text-faint hover:text-dim">
               {filtered!.nodes.length} nodes · {filtered!.edges.length}{" "}
               edges · {filtered!.assets.length} assets — accessible
@@ -295,6 +301,9 @@ export function MapViewClient({
 
   return (
     <ViewContextProvider context={context}>
+      {/* Mandatory trust chrome — shell element, outside package
+          content; the package cannot alter or suppress it (G52). */}
+      <TrustBanner axes={context} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-dim">
@@ -361,6 +370,7 @@ export function MountedPackageView({
   const scene = useSceneModel(mount, context, []);
   return (
     <ViewContextProvider context={context}>
+      <TrustBanner axes={context} />
       <div className="mb-4">
         <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-dim">
           registered package
