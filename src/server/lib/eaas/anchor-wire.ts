@@ -21,8 +21,9 @@ export function wireAnchoring(deps: {
   opsAddress: `0x${string}`;
   send: SendAnchorFn;
   expectedEvaluator: `0x${string}`;
-  /** N-38: verdict artifact.chainId must match the signing chain. */
-  chainId?: number;
+  /** N-38/N-46: REQUIRED — verdict artifact.chainId must match the
+   *  signing chain; omitting it silently disables the gate. */
+  chainId: number;
   retries: number;
   read: Parameters<typeof createFindAnchor>[0]["read"];
 }) {
@@ -35,7 +36,7 @@ export function wireAnchoring(deps: {
     retries: deps.retries,
     backoffMs: 5_000,
     expectedEvaluator: deps.expectedEvaluator,
-    ...(deps.chainId !== undefined ? { expectedChainId: deps.chainId } : {}),
+    expectedChainId: deps.chainId,
     findAnchor: createFindAnchor({
       read: deps.read,
       memo: deps.memo,

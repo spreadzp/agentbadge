@@ -1,10 +1,5 @@
-/**
- * 237-10 N-1..N-7: the eaas anchor-attempt engine — split from
- * anchor.ts (300-line limit). Owns in-flight coalescing (F-2),
- * generation-guarded timers (F-19), chain heal (F-4 — every attempt,
- * senderMatch-required), the N-7 integrity gate (row hash + verdict
- * signature), and the send-only retryable split. `failed` is terminal.
- */
+/** 237-10 N-1..N-7: the eaas anchor-attempt engine (split from
+ *  anchor.ts). `failed` is terminal; only the send reschedules. */
 import type { Hex } from "viem";
 import { encodeFunctionData } from "viem";
 import { MEMO_ABI } from "@agentbadge/circle-payments";
@@ -29,6 +24,13 @@ function anchorTxData(
   });
   return { to: deps.memo, data };
 }
+
+
+/** N-41: lookup deadline — a hang counts as a lookup error. */
+const LOOKUP_TIMEOUT_MS = 30_000;
+const withDeadline = <T>(p: Promise<T>, ms: number): Promise<T> =>
+  Promise.race([p, new Promise<never>((_, rej) =>
+    setTimeout(() => rej(new Error("findAnchor timed out")), ms))]);
 
 export interface EaasAttemptEngine {
   attempt(verdictId: Hex, stored: StoredVerdict): Promise<void>;
@@ -101,7 +103,9 @@ export function createEaasAttemptEngine(
       inflight.delete(verdictId);
       armTimer(verdictId, stored, deps.backoffMs * 2 ** (attempts - 1));
     } else {
-      chainGen.delete(verdictId); // N-16: terminal — prune the map
+      // N-16/N-43: terminal — prune both maps.
+      chainGen.delete(verdictId);
+      lookupFails.delete(verdictId);
     }
   };
 
@@ -133,7 +137,7 @@ export function createEaasAttemptEngine(
         senderMatch?: boolean;
       } | null;
       try {
-        hit = await deps.findAnchor(rec.memoId);
+        hit = await withDeadline(deps.findAnchor(rec.memoId), LOOKUP_TIMEOUT_MS);
       } catch (e) {
         // N-4/N-21: a down RPC must not blind-send, but a read outage
         // shouldn't burn send attempts either — separate budget.
@@ -188,8 +192,15 @@ export function createEaasAttemptEngine(
     // attest or a verdict whose signature doesn't recover. Deterministic
     // → terminal "failed" (retrying can't fix content).
     const issues: string[] = [];
-    const actualHash = artifactHashOf(stored.artifact);
-    if (rec.artifactHash !== actualHash) {
+    // N-43: an unhashable artifact fails the GATE — a thrown attempt
+    // would leave the row pending with no timer.
+    let actualHash: Hex | undefined;
+    try {
+      actualHash = artifactHashOf(stored.artifact);
+    } catch {
+      issues.push("artifact not hashable");
+    }
+    if (actualHash !== undefined && rec.artifactHash !== actualHash) {
       issues.push(
         `anchor row hash ${rec.artifactHash} ≠ artifact ${actualHash}`,
       );

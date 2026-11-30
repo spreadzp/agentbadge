@@ -130,23 +130,13 @@ export function createAnchorer(deps: AnchorerDeps): VerdictAnchorer {
       // N-34: atomic insert-if-absent under the store lock — a racing
       // enqueue must not reset an in-flight or failed row.
       const memoId = verdictMemoId(verdictId);
-      const fresh = deps.store.putIfAbsent
-        ? deps.store.putIfAbsent({
-            verdictId,
-            memoId,
-            artifactHash: artifactHashOf(stored.artifact),
-            status: "pending",
-            attempts: 0,
-          })
-        : !deps.store.get(verdictId) &&
-          (deps.store.put({
-            verdictId,
-            memoId,
-            artifactHash: artifactHashOf(stored.artifact),
-            status: "pending",
-            attempts: 0,
-          }),
-          true);
+      const fresh = deps.store.putIfAbsent({
+        verdictId,
+        memoId,
+        artifactHash: artifactHashOf(stored.artifact),
+        status: "pending",
+        attempts: 0,
+      });
       if (fresh) engine.armTimer(verdictId, stored, 0);
     },
     resumePending() {

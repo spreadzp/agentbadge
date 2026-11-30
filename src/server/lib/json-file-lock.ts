@@ -18,6 +18,9 @@
  * inside it, so two waiters can't rename-swap each other's live
  * locks. Release unlinks only when the file still carries OUR token —
  * a stalled holder can't delete a successor.
+ * N-42 (documented best-effort): beyond STALE_MS a live-but-stalled
+ * holder's lock can be broken; keep holds far under 30s. The residual
+ * stat→unlink race needs a crashed breaker + two waiters — accepted.
  */
 import {
   closeSync,
@@ -115,10 +118,12 @@ export function withFileLock<T>(path: string, fn: () => T): T {
       writeFileSync(fd, token);
       return fn();
     } catch (e2) {
-      // If our token never landed (ENOSPC etc.), the empty lock would
-      // linger until STALE_MS — unlink unconditionally: we own this fd.
+      // N-40: clean ONLY an empty lock — our write never landed. Any
+      // other content is a successor's live lock (stale-broken while
+      // we were suspended); unlinking it would contradict the token
+      // rule and reopen the W1/W2 mutual-exclusion hole.
       try {
-        if (readFileSync(lockPath, "utf8") !== token) unlinkSync(lockPath);
+        if (readFileSync(lockPath, "utf8") === "") unlinkSync(lockPath);
       } catch {
         /* already gone */
       }

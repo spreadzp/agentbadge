@@ -374,4 +374,51 @@ describe("237-10 round-4 hardening", () => {
     ).toThrow(/malformed/);
     expect(store.list()).toHaveLength(0); // nothing persisted
   });
+  it("N-39: same-block mirror logs — higher log_index wins", async () => {
+    const { encodeAbiParameters } = await import("viem");
+    const enc = (memo: Hex) =>
+      encodeAbiParameters(
+        [{ type: "bytes32" }, { type: "bytes" }, { type: "uint256" }],
+        [`0x${"00".repeat(32)}`, memo, 0n],
+      );
+    const OLD_WRONG = `0x${"aa".repeat(32)}` as Hex;
+    const NEW_RIGHT = `0x${"bb".repeat(32)}` as Hex;
+    // Same block 90, mirror DESC index order: newest (index 2) first.
+    const findAnchor = createFindAnchor({
+      read: {
+        getLogs: async () => [],
+        getBlock: async () => ({ timestamp: 0n }),
+        getBlockNumber: async () => 100n,
+      } as never,
+      memo: MEMO,
+      expectedSender: SELF,
+      mirrorLogs: async () => [
+        { transactionHash: TX, blockNumber: 90n, index: 2, sender: SELF, data: enc(NEW_RIGHT) },
+        { transactionHash: TX, blockNumber: 90n, index: 1, sender: SELF, data: enc(OLD_WRONG) },
+        { transactionHash: TX, blockNumber: 90n, index: 0, sender: SELF, data: enc(OLD_WRONG) },
+      ],
+    });
+    const hit = await findAnchor(TX);
+    expect(hit?.memoData).toBe(NEW_RIGHT); // index 2 wins within the block
+  });
+
+  it("N-40: a failed fn can't unlink a successor's live lock", () => {
+    const dir = mkdtempSync(join(tmpdir(), "n40-"));
+    try {
+      const f = join(dir, "store.json");
+      // Inside fn, a successor's token lands on the lock path (stale-
+      // broken while we were suspended). fn throws → the catch must
+      // NOT unlink their lock.
+      expect(() =>
+        withFileLock(f, () => {
+          writeFileSync(`${f}.lock`, "successor-token");
+          throw new Error("boom");
+        }),
+      ).toThrow("boom");
+      const { existsSync } = await import("node:fs");
+      expect(existsSync(`${f}.lock`)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

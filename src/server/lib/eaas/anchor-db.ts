@@ -54,6 +54,14 @@ export function createDbAnchorStore(
       map.set(r.verdictId, r);
       persist(r);
     },
+    // N-46: in-process atomic — the cache map is the SoT; a present
+    // row is never reset by a racing enqueue.
+    putIfAbsent(r) {
+      if (map.has(r.verdictId)) return false;
+      map.set(r.verdictId, r);
+      persist(r);
+      return true;
+    },
     patch(id, patch) {
       const cur = map.get(id);
       if (!cur) return;

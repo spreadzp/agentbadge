@@ -137,10 +137,13 @@ function assertRowShape(r: CommitmentAnchorRecord): void {
     typeof r !== "object" ||
     Array.isArray(r) ||
     !["pending", "anchored", "failed_final"].includes(r.status) ||
-    typeof r.attempts !== "number" ||
+    !Number.isInteger(r.attempts) || // N-47: NaN bricks later reads
+    r.attempts < 0 ||
     typeof r.memoId !== "string" ||
     typeof r.artifactHash !== "string" ||
-    (r.txHash !== undefined && typeof r.txHash !== "string")
+    (r.txHash !== undefined && typeof r.txHash !== "string") ||
+    (r.blockNumber !== undefined && typeof r.blockNumber !== "string") ||
+    (r.lastError !== undefined && typeof r.lastError !== "string")
     // anchored-without-proof is checked by assertAnchorable with its
     // specific error — keep the order: shape first, invariant second.
   ) {

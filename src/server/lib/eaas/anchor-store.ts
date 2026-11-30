@@ -42,10 +42,10 @@ export interface AnchorRecord {
 export interface AnchorStore {
   get(verdictId: Hex): AnchorRecord | undefined;
   put(r: AnchorRecord): void;
-  /** N-34: atomic insert-if-absent under the lock. Returns false when
-   *  the row already exists — enqueue must never reset an in-flight
-   *  or failed row via get→put. */
-  putIfAbsent?(r: AnchorRecord): boolean;
+  /** N-34/N-46: atomic insert-if-absent under the lock — REQUIRED:
+   *  an optional method silently falls back to non-atomic get→put.
+   *  Returns false when the row already exists. */
+  putIfAbsent(r: AnchorRecord): boolean;
   /** merge patch — the only mutable update path. */
   patch(verdictId: Hex, patch: Partial<AnchorRecord>): void;
   list(): AnchorRecord[];
@@ -104,10 +104,14 @@ function assertRowShape(r: AnchorRecord): void {
     Array.isArray(r) ||
     typeof r.verdictId !== "string" ||
     !["pending", "anchored", "failed"].includes(r.status) ||
-    typeof r.attempts !== "number" ||
     typeof r.memoId !== "string" ||
     typeof r.artifactHash !== "string" ||
-    (r.txHash !== undefined && typeof r.txHash !== "string")
+    (r.txHash !== undefined && typeof r.txHash !== "string") ||
+    (r.blockNumber !== undefined && typeof r.blockNumber !== "string") ||
+    (r.lastError !== undefined && typeof r.lastError !== "string") ||
+    !Number.isInteger(r.attempts) ||
+    r.attempts < 0
+    // N-47: NaN/Infinity serialize to null and brick every later read.
     // anchored-without-proof stays with assertAnchorable's error.
   ) {
     throw new Error(`anchor store: malformed row ${r?.verdictId ?? "?"}`);

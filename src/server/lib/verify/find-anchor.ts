@@ -69,6 +69,8 @@ export function createFindAnchor(deps: {
     readonly {
       transactionHash: Hex;
       blockNumber: bigint;
+      /** N-39: mirror log_index — same-block ordering. */
+      index?: number;
       sender?: string;
       /** Raw non-indexed event data — decoded for memoData. */
       data: Hex;
@@ -94,7 +96,7 @@ export function createFindAnchor(deps: {
    *  N-18); pages halve further on a range-cap error. */
   window?: bigint;
 }): FindAnchorFn {
-  const window0 = deps.window ?? 1_000n;
+  const window0 = deps.window !== undefined && deps.window > 0n ? deps.window : 1_000n; // N-44
   const getAllLogs = async (memoId: Hex) => {
     const base = {
       address: deps.memo,
@@ -119,15 +121,24 @@ export function createFindAnchor(deps: {
         : hits;
       const usable = expected !== undefined ? ours : hits;
       if (usable.length > 0) {
-        // N-27: mirror returns DESC — normalize to ascending so the
-        // latest-wins selector behaves identically on both paths.
+        // N-27/N-39: mirror returns DESC — reverse to chronological,
+        // then stable-sort (blockNumber, logIndex) so same-block ties
+        // keep the reversed order and .at(-1) is truly the latest.
         return usable
           .map((h) => ({
             transactionHash: h.transactionHash,
             blockNumber: h.blockNumber,
+            logIndex: h.index ?? 0,
             args: { sender: h.sender, memo: decodeMemoData(h.data) },
           }))
-          .sort((a, b) => (a.blockNumber < b.blockNumber ? -1 : 1));
+          .reverse()
+          .sort((a, b) =>
+            a.blockNumber < b.blockNumber
+              ? -1
+              : a.blockNumber > b.blockNumber
+                ? 1
+                : a.logIndex - b.logIndex,
+          );
       }
     }
     const head = deps.toBlock ?? (await deps.read.getBlockNumber());
@@ -236,14 +247,17 @@ export function createMirrorLogs(mirrorUrl: string) {
     const t1 = a.sender
       ? `&topic1=0x${a.sender.slice(2).toLowerCase().padStart(64, "0")}`
       : "";
+    // N-41: a stalled mirror must not hang findAnchor forever.
     const res = await fetch(
       `${mirrorUrl}/api/v1/contracts/${a.contract}/results/logs?topic0=${topic0}&topic3=${a.memoId}${t1}&order=desc&limit=25`,
+      { signal: AbortSignal.timeout(5_000) },
     );
     if (!res.ok) throw new Error(`mirror node ${res.status}`);
     const body = (await res.json()) as {
       logs?: {
         transaction_hash: Hex;
         block_number: number;
+        index?: number;
         topics?: Hex[];
         data: Hex;
       }[];
@@ -251,6 +265,7 @@ export function createMirrorLogs(mirrorUrl: string) {
     return (body.logs ?? []).map((l) => ({
       transactionHash: l.transaction_hash,
       blockNumber: BigInt(l.block_number),
+      index: l.index ?? 0, // N-39: same-block ordering
       sender: l.topics?.[1] ? `0x${l.topics[1].slice(-40)}` : undefined,
       data: l.data,
     }));

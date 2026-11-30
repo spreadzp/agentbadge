@@ -1,9 +1,5 @@
-/**
- * 237-10: the anchor-attempt engine (split from anchor-outbox.ts,
- * 300-line limit). Owns in-flight coalescing, timer generation
- * guards, heal paths, the pre-send integrity gate, consumer notify.
- * The send is the ONLY step whose failure reschedules.
- */
+/** 237-10: the anchor-attempt engine (split from anchor-outbox.ts).
+ *  The send is the ONLY step whose failure reschedules. */
 import type { Hex } from "viem";
 import { logger } from "@agentbadge/passport/logger";
 import { anchorCommitment } from "./anchor";
@@ -29,6 +25,12 @@ export interface AttemptEngine {
   /** Await outstanding consumer notifications (script drain — N-26). */
   drainNotify(): Promise<void>;
 }
+
+/** N-41: lookup deadline — a hang counts as a lookup error. */
+const LOOKUP_TIMEOUT_MS = 30_000;
+const withDeadline = <T>(p: Promise<T>, ms: number): Promise<T> =>
+  Promise.race([p, new Promise<never>((_, rej) =>
+    setTimeout(() => rej(new Error("findAnchor timed out")), ms))]);
 
 export function createAttemptEngine(
   deps: CommitmentAnchorerDeps,
@@ -69,10 +71,8 @@ export function createAttemptEngine(
     );
   };
 
-  /** F-10/F-11: consumer notification — fired (never awaited) for the
-   *  send-confirm AND the heal path. N-26: the row re-read rides the
-   *  same chain — a store throw lands in the warn path, not the
-   *  attempt's after-the-fact rejection. */
+  /** F-10/F-11/N-26: consumer notify — fired (never awaited); a
+   *  store throw lands in the warn path, not the attempt. */
   const notify = (commitmentId: string) => {
     lastNotify = Promise.resolve()
       .then(() => deps.store.get(commitmentId))
@@ -140,7 +140,7 @@ export function createAttemptEngine(
     const rec = deps.store.get(commitmentId);
     if (!rec || rec.status === "anchored") return;
 
-    // C-2 heal: row carries a confirmed tx — finish it, never resend.
+    // C-2 heal: row carries a confirmed tx — finish it.
     if (rec.txHash && rec.blockNumber) {
       deps.store.patch(commitmentId, {
         status: "anchored",
@@ -153,8 +153,7 @@ export function createAttemptEngine(
 
     // F-4 (N-1): EVERY attempt consults the chain first — a confirmed-
     // but-unrecorded anchor heals instead of a duplicate memo. N-2:
-    // heal ONLY on senderMatch===true — a squatter emits the same
-    // memoId+memoData; healing to their tx locks it via F-5.
+    // heal ONLY on senderMatch===true (squatter-proof).
     if (deps.findAnchor) {
       let hit: {
         txHash: Hex;
@@ -163,11 +162,10 @@ export function createAttemptEngine(
         senderMatch?: boolean;
       } | null;
       try {
-        hit = await deps.findAnchor(rec.memoId);
+        hit = await withDeadline(deps.findAnchor(rec.memoId), LOOKUP_TIMEOUT_MS);
       } catch (e) {
-        // N-4/N-21: a down RPC must not blind-send, and a read outage
-        // must not burn send attempts — separate budget; LOOKUP_MAX
-        // consecutive misses still go terminal.
+        // N-4/N-21: no blind-send on a down RPC; read outages use a
+        // separate budget (LOOKUP_MAX misses still go terminal).
         const n = (lookupFails.get(commitmentId) ?? 0) + 1;
         lookupFails.set(commitmentId, n);
         if (n >= LOOKUP_MAX) {
@@ -216,7 +214,9 @@ export function createAttemptEngine(
       expectedSigner: deps.expectedSigner,
       chainId: deps.chainId,
     });
-    if (rec.artifactHash !== artifact.artifactHash.value) {
+    // N-43: artifactHash may not exist post schema-fail — no throw.
+    if (artifact.artifactHash?.value !== undefined &&
+      rec.artifactHash !== artifact.artifactHash.value) {
       integrity.push(
         `anchor row hash ${rec.artifactHash} ≠ artifact ${artifact.artifactHash.value}`,
       );
@@ -270,8 +270,7 @@ export function createAttemptEngine(
     // N-16/N-35: terminal — prune both maps
     chainGen.delete(commitmentId); lookupFails.delete(commitmentId);
 
-    // 3. consumer notification — fired, never awaited (F-11: a hung
-    //    consumer can't stall this flight or a later retry()).
+    // 3. consumer notify — fired, never awaited (F-11).
     notify(commitmentId);
   };
 
