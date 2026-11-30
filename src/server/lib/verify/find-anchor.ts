@@ -250,7 +250,7 @@ export function createMirrorLogs(mirrorUrl: string) {
     sinceSec?: number;
     untilSec?: number;
   }) => {
-    const until = a.untilSec ?? Math.floor(Date.now() / 1000);
+    const until = a.untilSec ?? Math.floor(Date.now() / 1000) + 60; // N-56d clock skew
     const since = a.sinceSec ?? until - 7 * 86_400 + 60;
     // N-32: topic1 = sender (left-padded to 32 bytes) — the ungated
     // Memo contract can't flood our anchor out of the window.
