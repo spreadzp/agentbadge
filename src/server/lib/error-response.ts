@@ -12,7 +12,10 @@ interface ErrorBody {
 }
 
 export interface RefundNotice {
-  status: "pending" | "sent" | "failed";
+  /** 282-4: needs_enrichment can surface when the refusal resolved an
+   *  existing recon row by key — the client sees the same state the
+   *  pull endpoint reports. */
+  status: "needs_enrichment" | "pending" | "sent" | "failed";
   /** Refund transaction hash when an auto-refund was broadcast. */
   tx?: string;
 }

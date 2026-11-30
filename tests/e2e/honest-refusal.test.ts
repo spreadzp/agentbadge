@@ -108,7 +108,7 @@ function seamApp(
   app.post("/work", async (c) => {
     const h: PaymentHandle | null = await seam(c);
     if (!h) return c.json({ error: "payment required" }, 402);
-    return h.refuse(code, "refusal matrix test");
+    return await h.refuse(code, "refusal matrix test");
   });
   return app;
 }
@@ -162,7 +162,7 @@ describe("honest-refusal e2e matrix", () => {
     expect(body.charged).toBe(false);
     expect(body.refund).toBeDefined();
     expect(calls.settle).toBe(0);
-    expect(log.list()).toHaveLength(1);
+    expect(await log.list()).toHaveLength(1);
   });
 });
 

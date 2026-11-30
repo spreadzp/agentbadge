@@ -25,6 +25,7 @@ import { wireAiFeedback } from "../lib/ai/feedback-intake";
 import { startArchiveWorkers } from "./archive-workers";
 import { startDbHealthWatchdog } from "../services/db-health-watchdog";
 import { startReceiptPullSweeper } from "../services/receipt-pull-sweeper";
+import { startRefundEnrichmentWorker } from "../services/refund-enrichment-worker";
 import { getDatabase } from "../lib/database";
 import { getConfig } from "../../config/env";
 import { captureError } from "../lib/sentry";
@@ -138,6 +139,13 @@ export function startBackgroundJobs(): void {
   // terminal retention C2) and seen-pull sigs. Self-gates on
   // RECEIPT_PULL_SWEEPER_ENABLED (default on).
   startReceiptPullSweeper();
+
+  // 282-4: refund enrichment — needs_enrichment recon rows gain
+  // paymentTx/amount from chain evidence (AuthorizationUsed /
+  // self-settle tx) and flip to the pending ops queue. Never sends
+  // money (C12). Self-gates on REFUND_ENRICHMENT_ENABLED (default on)
+  // + DATABASE_ENABLED.
+  startRefundEnrichmentWorker();
 
   // DB health watchdog — probes db.health() every 30s and sends a TG
   // alert on the down-transition (pg-vm OOM early-warning) + recovery.

@@ -59,11 +59,13 @@ export interface PaymentHandle {
   nonce?: string;
   /** settle + return the result; throws SeamStateError after refuse(). */
   commit(): Promise<SettleSeamResult>;
-  /** 4xx refusal response; never settles. Throws SeamStateError after commit(). */
+  /** 4xx refusal response; never settles. Throws SeamStateError after commit().
+   *  Async since 282-4 — the refund record lands (keyed) before the
+   *  response is formed. */
   refuse(
     code: "policy_refusal" | "insufficient_subject" | "execution_failed" | "data_unavailable",
     msg: string,
-  ): Response;
+  ): Promise<Response>;
   /** Present when the payment tx is already on-chain (arc self-settle). */
   selfSettled?: { tx: string };
 }
@@ -122,7 +124,7 @@ export function createSettleSeamTwoPhase(
         return r;
       },
 
-      refuse(code, msg) {
+      async refuse(code, msg) {
         if (phase !== "verified") throw new SeamStateError(phase, "refuse");
         phase = "refused";
         if (verifiedId && opts.verifiedPayments) {
@@ -130,11 +132,16 @@ export function createSettleSeamTwoPhase(
         }
         let refund;
         if (handle.selfSettled && opts.refunds) {
-          const rec = opts.refunds.recordRefund({
+          // 282-4: keyed by (network,payer,nonce) — the pull endpoint's
+          // refused-branch lookup resolves the SAME record, never a
+          // second one (C11/C17).
+          const rec = await opts.refunds.recordRefund({
             payer: handle.payer,
             amountAtomic: v.requirements.amount,
             paymentTx: handle.selfSettled.tx,
             reason: msg,
+            network: v.requirements.network,
+            nonce: v.nonce,
           });
           // Fire-and-forget: response reports the record's status; a
           // successful send flips the log entry to "sent" asynchronously.

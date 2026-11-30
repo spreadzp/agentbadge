@@ -106,7 +106,7 @@ function appWith(
     if (!h) return c.json({ error: "payment required" }, 402);
     opts.capture?.(h);
     if (opts.mode === "refuse") {
-      return h.refuse("policy_refusal", "not submittable");
+      return await h.refuse("policy_refusal", "not submittable");
     }
     const r = await h.commit();
     opts.onResult?.(r);
