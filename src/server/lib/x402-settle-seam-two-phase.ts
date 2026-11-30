@@ -18,6 +18,7 @@
 import type { Context } from "hono";
 import type { PaymentRequirements } from "@agentbadge/circle-payments";
 import type {
+  UsageRecordStore,
   VerifiedPaymentInsert,
   VerifiedPaymentStore,
 } from "@agentbadge/database";
@@ -42,6 +43,10 @@ export interface TwoPhaseSeamOptions extends SettleSeamOptions {
   /** 282-2: verified_payments window — when present, the pending row is
    *  written before the handle is exposed (C1, fail-closed). */
   verifiedPayments?: VerifiedPaymentStore;
+  /** 282-3: a committed payment writes the UsageRecord the pull
+   *  endpoint answers `delivered` from — without it a settled EaaS
+   *  payment would fall to the credited/refund branch. */
+  usageRecords?: UsageRecordStore;
 }
 
 /**
@@ -120,6 +125,26 @@ export function createSettleSeamTwoPhase(
         phase = "committed";
         if (verifiedId && opts.verifiedPayments) {
           flipVerified(opts.verifiedPayments, verifiedId, "committed");
+        }
+        if (opts.usageRecords) {
+          // The pull endpoint's delivered verdict reads this row —
+          // keyed (network,payer,nonce), dup → null is fine (C11).
+          await opts.usageRecords
+            .append({
+              id: `ur_${crypto.randomUUID()}`,
+              paymentId: r.tx ?? v.nonce ?? `vp_${verifiedId}`,
+              resource: opts.resourceUrl ?? c.req.url,
+              requestId: `rp_${v.nonce ?? r.tx ?? verifiedId}`,
+              amount: r.amountAtomic,
+              currency: v.requirements.asset ?? "USDC",
+              network: r.sourceChain ?? v.requirements.network,
+              payerAddress: r.payer.toLowerCase(),
+              nonce: v.nonce ?? r.tx ?? null,
+              txHash: r.tx ?? null,
+              createdAtMs: Date.now(),
+              payload: {},
+            })
+            .catch(() => null);
         }
         return r;
       },

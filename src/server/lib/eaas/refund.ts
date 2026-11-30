@@ -104,6 +104,9 @@ export function createEaasRefundStack(opts: EaasRefundStackOpts) {
     // 282-2: verified window for the pull endpoint (C1) — the DB layer
     // in-memory fallback covers DATABASE_ENABLED=false (dev/tests).
     verifiedPayments: getDatabase().receiptPull.verifiedPayments,
+    // 282-3: commit() writes the UsageRecord so the pull answers
+    // `delivered` for settled EaaS evals (not `credited`).
+    usageRecords: getDatabase().payments.usageRecords,
   });
   return { refunds, seam };
 }

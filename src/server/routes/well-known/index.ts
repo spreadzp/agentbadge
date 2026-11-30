@@ -15,6 +15,7 @@ import { gecClientRoutes, gecCallbackRoutes } from "./gec-client";
 import { machineDescriptorRoutes } from "./machine-descriptor";
 import { agentInteractionDescriptorRoutes } from "./agent-interaction-descriptor";
 import { wellKnownAliasRoutes } from "./aliases";
+import { x402ReceiptRoutes } from "./x402-receipt-live";
 
 // buildAgentCard moved to lib/agent-discovery (SLICE-178-2) —
 // re-exported for the old import path; new signature takes DiscoverySources
@@ -43,3 +44,4 @@ wellKnownRoutes.route("/", gecCallbackRoutes); // EPIC-205: /api/gec/callback OA
 wellKnownRoutes.route("/", machineDescriptorRoutes); // EPIC-206: /.well-known/agentbadge-machine.json
 wellKnownRoutes.route("/", agentInteractionDescriptorRoutes); // EPIC-233: /.well-known/agent-interaction.json
 wellKnownRoutes.route("/", wellKnownAliasRoutes); // SLICE-234-33: probe-variant aliases
+wellKnownRoutes.route("/", x402ReceiptRoutes); // SLICE-282-3: x402receipt1 pull
