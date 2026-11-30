@@ -174,7 +174,10 @@ export function createCirclePaymentsRuntime(
       ...(cfg.arc
         ? {
           arcSelfSettle: registerArcSelfSettleScheme(server, {
-            rpcUrl: cfg.arcRpcUrl, sellerAddress: cfg.sellerAddress,
+            // F1: chain + RPC resolved env-side to match the advertised chain
+            chain: getChain(cfg.arcChainId),
+            rpcUrl: cfg.arcSelfSettleRpcUrl ?? cfg.arcRpcUrl,
+            sellerAddress: cfg.sellerAddress,
           }),
         }
         : {}),
@@ -206,18 +209,12 @@ export function createCirclePaymentsRuntime(
   };
   const router = routerFor(cfg.sellerAddress);
 
-  const identityExtension = cfg.identity
-    ? createIdentityExtension({ lookup })
-    : undefined;
+  const identityExtension =
+    cfg.identity ? createIdentityExtension({ lookup }) : undefined;
 
   // 129-16/18/20: ops lookups — extracted to circle-payments-ops.ts
-  // (status, balance, payment history; gateway GET queries + failure ledger).
   const { statusLookup, balanceLookup, paymentHistory } =
-    buildCircleOpsLookups({
-      cfg,
-      failureStore,
-      arcSelfSettle: handles.arcSelfSettle,
-    });
+    buildCircleOpsLookups({ cfg, failureStore, arcSelfSettle: handles.arcSelfSettle });
 
   return {
     router,

@@ -40,7 +40,7 @@ function evmTreasury(envName: string, errors: string[]): string | undefined {
 export function loadPayments(errors: string[]): PaymentsConfig {
   const networks: PaymentsConfig["usdcNetworks"] = {};
 
-  const arcChainId = process.env.EVM_CHAIN_ID ?? "1874";
+  const arcChainId = process.env.EVM_CHAIN_ID ?? "5042";
   const arcTreasury = evmTreasury("ARC_USDC_TREASURY", errors);
   const arcToken = process.env.EVM_USDC_ADDRESS ?? "";
   if (arcToken && !ADDR_RE.test(arcToken)) {
