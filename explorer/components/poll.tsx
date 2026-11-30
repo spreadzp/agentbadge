@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { z } from "zod";
-import { pollOnce } from "@/lib/api";
+import { isStaleSnapshot, pollOnce } from "@/lib/api";
 import type { ExplorerEnvelope, SnapshotMeta } from "@/lib/contract";
 
 export const POLL_FG_MS = 15_000;
@@ -42,22 +42,34 @@ export function useSnapshotPoll<T>(
     lastChangeAtMs: Date.now(),
   });
   const etagRef = useRef(initial.etag);
-  const versionRef = useRef(initial.snapshot.snapshotVersion);
 
   const tick = useCallback(async () => {
     try {
       const res = await pollOnce(path, inner, etagRef.current);
-      if (res === "unchanged") return;
+      // 304 = upstream confirmed healthy — a previous error state
+      // clears (268-08 audit M-7: recovered feed must not look dead).
+      if (res === "unchanged") {
+        setState((s) => (s.error ? { ...s, error: null } : s));
+        return;
+      }
       etagRef.current = res.etag;
-      const changed = res.snapshot.snapshotVersion !== versionRef.current;
-      versionRef.current = res.snapshot.snapshotVersion;
-      setState((s) => ({
-        data: res.data,
-        snapshot: res.snapshot,
-        etag: res.etag,
-        error: null,
-        lastChangeAtMs: changed ? Date.now() : s.lastChangeAtMs,
-      }));
+      setState((s) => {
+        if (isStaleSnapshot(s.snapshot, res.snapshot)) {
+          return {
+            ...s,
+            error:
+              "stale snapshot ignored — an older upstream response was not applied",
+          };
+        }
+        const changed = res.snapshot.snapshotVersion !== s.snapshot.snapshotVersion;
+        return {
+          data: res.data,
+          snapshot: res.snapshot,
+          etag: res.etag,
+          error: null,
+          lastChangeAtMs: changed ? Date.now() : s.lastChangeAtMs,
+        };
+      });
     } catch (err) {
       setState((s) => ({
         ...s,

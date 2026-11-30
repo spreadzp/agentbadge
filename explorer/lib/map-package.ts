@@ -26,16 +26,21 @@ import {
  *  paths under /maps-assets/, never an arbitrary URL (G63). The
  *  extension allowlist is enforced by package-limits deep-check. */
 export const ASSET_REF = /^\/maps-assets\/[\w./-]{1,120}$/;
+/** Asset extension whitelist — .svg intentionally absent (268-08):
+ *  SVG can embed external references; nothing loads assets in v1,
+ *  so the allowlist stays raster-only rather than trusting a format
+ *  the renderer has not vetted. */
 export const ALLOWED_ASSET_EXTENSIONS = [
   ".png",
   ".webp",
-  ".svg",
   ".avif",
   ".jpg",
   ".jpeg",
 ] as const;
 
-const colorToken = z.string().regex(/^#[0-9a-fA-F]{3,8}$/);
+/** Exactly #rrggbb — the renderer parses 6-digit hex; 3/8-digit
+ *  forms would silently produce wrong colors (268-08 audit). */
+const colorToken = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const themeId = z.enum(["evidence-ledger"]);
 const labelTemplate = z.string().min(1).max(128);
 const styleKey = z.string().min(1).max(64);
@@ -97,20 +102,39 @@ export type MapCoordinateSpace = z.infer<typeof MapCoordinateSpaceSchema>;
 
 export const SCENE_CAMERA_PRESETS = ["ISO_2_5D", "FLAT_2D"] as const;
 
-export const SceneCameraSchema = z.strictObject({
-  preset: z.enum(SCENE_CAMERA_PRESETS),
-  pan: z
-    .strictObject({
-      minX: z.number(),
-      maxX: z.number(),
-      minY: z.number(),
-      maxY: z.number(),
-    })
-    .optional(),
-  zoom: z
-    .strictObject({ min: z.number().positive(), max: z.number().positive() })
-    .optional(),
-});
+export const SceneCameraSchema = z
+  .strictObject({
+    preset: z.enum(SCENE_CAMERA_PRESETS),
+    pan: z
+      .strictObject({
+        minX: z.number(),
+        maxX: z.number(),
+        minY: z.number(),
+        maxY: z.number(),
+      })
+      .optional(),
+    zoom: z
+      .strictObject({ min: z.number().positive(), max: z.number().positive() })
+      .optional(),
+  })
+  .superRefine((c, ctx) => {
+    // Bounds must be ordered — an inverted box would clamp the camera
+    // into an unreachable/undefined state (268-08 audit).
+    if (c.pan && (c.pan.minX > c.pan.maxX || c.pan.minY > c.pan.maxY)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["pan"],
+        message: "camera pan bounds must satisfy min <= max",
+      });
+    }
+    if (c.zoom && c.zoom.min > c.zoom.max) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["zoom"],
+        message: "camera zoom bounds must satisfy min <= max",
+      });
+    }
+  });
 export type SceneCamera = z.infer<typeof SceneCameraSchema>;
 
 /** Coordinate range cap (G63): schematic coords are canvas units,
@@ -202,12 +226,34 @@ export type HonestyPolicy = z.infer<typeof HonestyPolicySchema>;
 
 // ─── the package ───────────────────────────────────────────────────
 
-export const MapPackageSchema = z.strictObject({
-  manifest: MapManifestSchema,
-  coordinateSpace: MapCoordinateSpaceSchema,
-  scene: MapSceneSchema,
-  bindings: MapBindingsSchema,
-  presentation: MapPresentationSchema,
-  honestyPolicy: HonestyPolicySchema,
-});
+export const MapPackageSchema = z
+  .strictObject({
+    manifest: MapManifestSchema,
+    coordinateSpace: MapCoordinateSpaceSchema,
+    scene: MapSceneSchema,
+    bindings: MapBindingsSchema,
+    presentation: MapPresentationSchema,
+    honestyPolicy: HonestyPolicySchema,
+  })
+  .superRefine((p, ctx) => {
+    // Marking bound to the adapter, not only self-declared (268-08
+    // H-1): the fixture adapter emits authored test entities, so a
+    // package binding it MUST carry the full REFERENCE trio — the
+    // marking can no longer be omitted while keeping the adapter.
+    if (
+      p.bindings.adapterId === "builtin:fixture" &&
+      (p.manifest.mapType !== "REFERENCE" ||
+        p.manifest.visibility !== "INTERNAL" ||
+        p.manifest.dataOrigin !== "FIXTURE")
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["bindings", "adapterId"],
+        message:
+          "builtin:fixture requires mapType:REFERENCE + " +
+          "visibility:INTERNAL + dataOrigin:FIXTURE — fixture output " +
+          "can never wear an unmarked surface",
+      });
+    }
+  });
 export type MapPackage = z.infer<typeof MapPackageSchema>;

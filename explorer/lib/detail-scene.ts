@@ -11,9 +11,17 @@
  * Steps have no curated coordinates in v1 data — the layout is a
  * deterministic row authored by THIS transform (presentation
  * ordering of a declared sequence, not invented world positions).
+ *
+ * 268-08 audit: entity ids are INDEX-derived (`step:N`), not
+ * `step:${stepId}` — a 160-char stepId would overflow the scene
+ * entity-id cap; the join key stays deterministic and the real
+ * stepId survives in label/sourceRef. Source refs are cloned
+ * (shared unfrozen objects must not leak into the model) and the
+ * finished model is re-validated through SceneModelSchema — the
+ * same boundary adapters are held to.
  */
 import type { ExplorerProcessDetail } from "./contract";
-import type { SceneModel } from "./scene-model";
+import { SceneModelSchema, type SceneModel } from "./scene-model";
 import type { ScenePosition } from "./map-package";
 
 export interface DetailScene {
@@ -28,43 +36,58 @@ export interface DetailScene {
 
 const STEP_SPACING = 190;
 const ROW_WIGGLE = 34; // slight vertical alternation, iso-friendly
+/** Derived sourceRef ids share the stepId (the discriminating part);
+ *  the shared prefix is truncated if needed to fit the 256-char
+ *  SourceRef id cap — stepIds are unique so derived ids stay unique. */
+function derivedStepRefId(baseId: string, stepId: string): string {
+  const budget = 256 - stepId.length - 1;
+  return `${baseId.slice(0, Math.max(0, budget))}#${stepId}`;
+}
 
 export function detailToScene(
   detail: Pick<ExplorerProcessDetail, "steps" | "sourceRef" | "processId">,
 ): DetailScene {
   const steps = [...detail.steps].sort((a, b) => a.index - b.index);
-  const nodeIdFor = (stepId: string) => `step:${stepId}`;
+  const nodeIds = new Map<string, string>(
+    steps.map((s, i) => [s.stepId, `step:${i}`]),
+  );
+  const nodeIdFor = (stepId: string) => nodeIds.get(stepId) ?? `step:?`;
 
-  const model: SceneModel = {
-    nodes: steps.map((s) => ({
-      nodeId: nodeIdFor(s.stepId),
+  const model: SceneModel = SceneModelSchema.parse({
+    nodes: steps.map((s, i) => ({
+      nodeId: `step:${i}`,
       nodeType: "step",
       label: s.label ?? s.stepId,
-      sourceRef: s.sourceRef ?? {
-        type: detail.sourceRef.type,
-        id: `${detail.sourceRef.id}#${s.stepId}`,
-      },
-      bindingKey: s.stepId,
+      sourceRef: s.sourceRef
+        ? { ...s.sourceRef }
+        : {
+            type: detail.sourceRef.type,
+            id: derivedStepRefId(detail.sourceRef.id, s.stepId),
+          },
+      bindingKey: `step:${i}`,
     })),
     edges: steps.slice(1).map((s, i) => {
       const prev = steps[i]!;
       return {
-        edgeId: `seq:${prev.stepId}>${s.stepId}`,
+        edgeId: `seq:${i}`,
         from: nodeIdFor(prev.stepId),
         to: nodeIdFor(s.stepId),
         kind: "sequence",
         sourceRef: {
           type: detail.sourceRef.type,
-          id: `${detail.sourceRef.id}#${prev.stepId}>${s.stepId}`,
+          id: derivedStepRefId(
+            detail.sourceRef.id,
+            `${prev.stepId}>${s.stepId}`,
+          ),
         },
       };
     }),
     assets: [],
-  };
+  });
 
   const mid = (steps.length - 1) / 2;
   const positions: ScenePosition[] = steps.map((s, i) => ({
-    slotId: s.stepId,
+    slotId: `step:${i}`,
     x: (i - mid) * STEP_SPACING,
     y: i % 2 === 0 ? -ROW_WIGGLE : ROW_WIGGLE,
     label: s.label ?? s.stepId,

@@ -1,0 +1,32 @@
+{
+  "processes": [
+    {
+      "processId": "dogfood-1794151620383",
+      "sourceRef": {
+        "type": "shipment",
+        "id": "dogfood-1794151620383"
+      },
+      "reality": "PHYSICAL",
+      "environment": "TESTNET",
+      "operatingMode": "LIVE",
+      "domain": "SUPPLY_CHAIN",
+      "status": "completed",
+      "trust": {
+        "reality": "PHYSICAL",
+        "environment": "TESTNET",
+        "operatingMode": "LIVE",
+        "sourceRef": {
+          "type": "shipment",
+          "id": "dogfood-1794151620383"
+        },
+        "provenanceStatus": "ASSERTED",
+        "verificationStatus": "ADVISORY_ONLY"
+      }
+    }
+  ],
+  "snapshot": {
+    "snapshotVersion": "registry:fd3589fa4e5b8e5f",
+    "generatedAt": "2026-11-30T14:29:01.259Z",
+    "consistency": "CONSISTENT"
+  }
+}

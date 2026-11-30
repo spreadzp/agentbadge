@@ -9,6 +9,7 @@
  * (G44) — same model, no canvas needed.
  */
 import { useMemo, useState } from "react";
+import { viewContextFor } from "@/lib/view-context";
 import { z } from "zod";
 import { useSnapshotPoll } from "./poll";
 import { ViewContextProvider, useViewContext } from "./view-context";
@@ -20,9 +21,10 @@ import { SceneCanvas, type SceneEntityRef } from "./scene-canvas";
 import type { MountResult } from "@/lib/mount";
 import { resolveAdapter } from "@/lib/adapter-registry";
 import { runAdapter, type AdapterRun } from "@/lib/adapter";
-import { filterModel, layoutNodes } from "@/lib/iso";
+import { layoutNodes, matchScene } from "@/lib/iso";
 import type { ExplorerProcess } from "@/lib/contract";
 import { SCENE_NODE_TYPES, type SceneNodeType } from "@/lib/scene-model";
+import { bannerAxesFor } from "@/lib/trust-chrome";
 import {
   ExplorerProcessSchema,
   type ExplorerEnvelope,
@@ -58,14 +60,17 @@ function SceneRegion({
   const [query, setQuery] = useState("");
 
   const model = scene?.ok ? scene.model : undefined;
-  const filtered = useMemo(
+  // Filters DIM, never remove (268-08 M-2): the canvas and the
+  // accessible list always carry the full canonical model; only the
+  // dim channel marks non-matches.
+  const match = useMemo(
     () =>
-      model ? filterModel(model, { nodeTypes: typeFilter, query }) : undefined,
+      model ? matchScene(model, { nodeTypes: typeFilter, query }) : undefined,
     [model, typeFilter, query],
   );
   const layout = useMemo(
-    () => (filtered ? layoutNodes(filtered.nodes, mount.scene?.positions) : new Map()),
-    [filtered, mount.scene],
+    () => (model ? layoutNodes(model.nodes, mount.scene?.positions) : new Map()),
+    [model, mount.scene],
   );
 
   const presentTypes = useMemo(
@@ -146,8 +151,9 @@ function SceneRegion({
 
           <div className="mt-3">
             <SceneCanvas
-              model={filtered!}
+              model={model!}
               layout={layout}
+              activeIds={match?.filtering ? match.activeIds : undefined}
               {...(mount.scene ? { scene: mount.scene } : {})}
               {...(mount.presentation
                 ? { presentation: mount.presentation }
@@ -193,62 +199,88 @@ function SceneRegion({
             </div>
           ) : null}
 
-          {/* Accessible alternative (G44/D-266-29) — same scene model,
-              list form; keyboard+AT reach every entity canvas shows. */}
-          <details className="mt-3" id="scene-entity-list">
-            <summary className="cursor-pointer font-mono text-[11px] text-faint hover:text-dim">
-              {filtered!.nodes.length} nodes · {filtered!.edges.length}{" "}
-              edges · {filtered!.assets.length} assets — accessible
-              entity list
-            </summary>
+          {/* Accessible alternative (G44/D-266-29) — always-visible
+              list form of the SAME model; filters dim, never remove
+              (268-08 M-2), so the text view stays canonically complete. */}
+          <div className="mt-3" id="scene-entity-list">
+            <div className="font-mono text-[11px] text-faint">
+              {match?.filtering
+                ? `matching ${match.nodeIds.size} of ${model!.nodes.length} nodes · ` +
+                  `${match.edgeIds.size} of ${model!.edges.length} edges · ` +
+                  `${match.assetIds.size} of ${model!.assets.length} assets`
+                : `${model!.nodes.length} nodes · ${model!.edges.length} edges · ${model!.assets.length} assets`}
+              {" — "}accessible entity list (filters dim, never hide)
+            </div>
             <ul className="mt-2 space-y-1 font-mono text-[11px] text-dim">
-              {filtered!.nodes.map((n) => (
-                <li key={n.nodeId}>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSelected({
-                        kind: "node",
-                        id: n.nodeId,
-                        label: n.label,
-                        sourceRef: n.sourceRef,
-                      })
-                    }
-                    className="hover:text-ink"
-                  >
-                    {n.nodeType} · {n.label} ·{" "}
-                    {n.sourceRef.type}:{n.sourceRef.id}
-                  </button>
-                </li>
-              ))}
-              {filtered!.edges.map((e) => (
-                <li key={e.edgeId} className="text-faint">
+              {model!.nodes.map((n) => {
+                const lit = !match?.filtering || match.nodeIds.has(n.nodeId);
+                return (
+                  <li key={n.nodeId} className={lit ? "" : "opacity-40"}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelected({
+                          kind: "node",
+                          id: n.nodeId,
+                          label: n.label,
+                          sourceRef: n.sourceRef,
+                        })
+                      }
+                      className="hover:text-ink"
+                    >
+                      {n.nodeType} · {n.label} ·{" "}
+                      {n.sourceRef.type}:{n.sourceRef.id}
+                    </button>
+                  </li>
+                );
+              })}
+              {model!.edges.map((e) => (
+                <li
+                  key={e.edgeId}
+                  className={
+                    match?.filtering && !match.edgeIds.has(e.edgeId)
+                      ? "text-faint opacity-40"
+                      : "text-faint"
+                  }
+                >
                   edge · {e.kind} · {e.from} → {e.to}
                 </li>
               ))}
-              {filtered!.assets.map((a) => (
-                <li key={a.assetId} className="text-faint">
+              {model!.assets.map((a) => (
+                <li
+                  key={a.assetId}
+                  className={
+                    match?.filtering && !match.assetIds.has(a.assetId)
+                      ? "text-faint opacity-40"
+                      : "text-faint"
+                  }
+                >
                   asset · {a.kind} · {a.label} ·{" "}
                   {a.sourceRef.type}:{a.sourceRef.id}
                 </li>
               ))}
-              {filtered!.nodes.length === 0 &&
-              filtered!.edges.length === 0 &&
-              filtered!.assets.length === 0 ? (
+              {model!.nodes.length === 0 &&
+              model!.edges.length === 0 &&
+              model!.assets.length === 0 ? (
                 <li className="text-faint">
                   scene model is empty — the adapter returned no
                   entities for this snapshot
                 </li>
+              ) : match?.filtering && match.activeIds.size === 0 ? (
+                <li className="text-faint">
+                  no entities match the current filters — the canonical
+                  model above is unaffected
+                </li>
               ) : null}
             </ul>
-          </details>
+          </div>
         </>
       )}
 
       <div className="mt-3 font-mono text-[11px] text-faint">
         mounted via {mount.via} · adapter {mount.adapterId} · view{" "}
-        {ctx.viewMode} · reality {ctx.reality} · env {ctx.environment} ·
-        mode {ctx.operatingMode}
+        {ctx.viewMode} — trust axes shown in the banner above, not
+        repeated here (268-08: defaults were invented facts)
       </div>
     </section>
   );
@@ -279,12 +311,10 @@ function useSceneModel(
 export function MapViewClient({
   world,
   mount,
-  context,
   initial,
 }: {
   world: WorldView;
   mount: Mounted;
-  context: ViewContext;
   initial: ExplorerEnvelope<ProcessesData>;
 }) {
   const state = useSnapshotPoll(
@@ -293,17 +323,51 @@ export function MapViewClient({
     initial,
   );
 
+  // Context + banner axes recompute from LIVE data on every poll —
+  // the banner can never freeze a LIVE line over flipped cards, and
+  // it shows UNKNOWN/MIXED rather than invented defaults (268-08 H-3).
+  const context = useMemo(
+    () =>
+      viewContextFor({
+        viewMode: world.mode,
+        map: mount.manifest,
+        sample: state.data.processes[0],
+      }),
+    [world.mode, mount.manifest, state.data.processes],
+  );
+  const axes = useMemo(
+    () =>
+      bannerAxesFor(state.data.processes, {
+        viewMode: world.mode,
+        // Manifest marking flows through to the banner on EVERY mount
+        // path — the FIXTURE strip cannot be dropped on a published
+        // map (268-08 H-1).
+        ...(mount.manifest.dataOrigin
+          ? { dataOrigin: mount.manifest.dataOrigin }
+          : {}),
+      }),
+    [state.data.processes, world.mode, mount.manifest.dataOrigin],
+  );
+
   const scene = useSceneModel(mount, context, state.data.processes);
 
   const semantic = state.data.state;
+  // An "empty" semantic marker over a non-empty card list is
+  // contradictory upstream data — the canonical cards win and the
+  // contradiction is surfaced, never silently shown as empty
+  // (268-08 audit M-7).
+  const contradictory =
+    (semantic === "EMPTY_WORLD" || semantic === "NO_PUBLIC_PROCESSES") &&
+    state.data.processes.length > 0;
   const isEmpty =
-    semantic === "EMPTY_WORLD" || semantic === "NO_PUBLIC_PROCESSES";
+    !contradictory &&
+    (semantic === "EMPTY_WORLD" || semantic === "NO_PUBLIC_PROCESSES");
 
   return (
     <ViewContextProvider context={context}>
       {/* Mandatory trust chrome — shell element, outside package
           content; the package cannot alter or suppress it (G52). */}
-      <TrustBanner axes={context} />
+      <TrustBanner axes={axes} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-dim">
@@ -329,6 +393,13 @@ export function MapViewClient({
 
       <section aria-label="Published processes" className="mt-6">
         <ProcessList />
+        {contradictory ? (
+          <p className="mt-3 font-mono text-[11px] text-warn">
+            upstream marker says {semantic} but returned{" "}
+            {state.data.processes.length} process(es) — showing the
+            canonical cards; the contradiction is surfaced, not hidden.
+          </p>
+        ) : null}
         {isEmpty ? (
           <div className="mt-3">
             <EmptyStateScreen
@@ -336,7 +407,10 @@ export function MapViewClient({
             />
           </div>
         ) : state.data.processes.length === 0 && !state.error ? (
-          <p className="mt-3 font-mono text-[12px] text-faint">loading…</p>
+          <p className="mt-3 font-mono text-[12px] text-faint">
+            no processes in this snapshot and no state marker — the
+            source returned an empty result set
+          </p>
         ) : (
           <ul className="mt-3 grid gap-3 sm:grid-cols-2">
             {state.data.processes.map((p) => (
@@ -373,13 +447,17 @@ export function MountedPackageView({
       {/* Fixture data always carries the reference strip — the banner
           itself renders "REFERENCE / TEST DATA" when dataOrigin is
           FIXTURE (268-07, mandatory marking). */}
+      {/* No published objects → axes are honestly UNKNOWN; the
+          FIXTURE mark (adapter-derived) plus the REFERENCE strip do
+          the marking — never invented LIVE/PHYSICAL chips on a test
+          surface (268-08 H-1/H-3). */}
       <TrustBanner
-        axes={{
-          ...context,
+        axes={bannerAxesFor([], {
+          viewMode: context.viewMode,
           ...(mount.manifest.dataOrigin
             ? { dataOrigin: mount.manifest.dataOrigin }
             : {}),
-        }}
+        })}
       />
       <div className="mb-4">
         <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-dim">

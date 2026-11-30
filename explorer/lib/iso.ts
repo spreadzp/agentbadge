@@ -190,6 +190,12 @@ export interface SceneFilter {
   query: string;
 }
 
+/** Match haystacks per entity kind — edges have no `label`, so their
+ *  kind/endpoints are what a query can hit (268-08 audit: the old
+ *  shared predicate built " undefined "-text for edges). */
+const hay = (parts: (string | undefined)[]) =>
+  parts.filter(Boolean).join(" ").toLowerCase();
+
 /** Returns a SUBSET of the model — the input is never mutated; this
  *  filters what is drawn, never what exists (D-266-18 spectator
  *  filters). Edges/assets whose anchors were filtered out are
@@ -198,30 +204,69 @@ export function filterModel(
   model: SceneModel,
   filter: SceneFilter,
 ): SceneModel {
-  const q = filter.query.trim().toLowerCase();
-  const keep = (s: { nodeId?: string; assetId?: string; label: string; bindingKey?: string }) => {
-    const id = s.nodeId ?? s.assetId ?? "";
-    const hay = `${id} ${s.label} ${s.bindingKey ?? ""}`.toLowerCase();
-    return q === "" || hay.includes(q);
+  const m = matchScene(model, filter);
+  return {
+    nodes: model.nodes.filter((n) => m.nodeIds.has(n.nodeId)),
+    edges: model.edges.filter((e) => m.edgeIds.has(e.edgeId)),
+    assets: model.assets.filter((a) => m.assetIds.has(a.assetId)),
   };
+}
+
+export interface SceneMatch {
+  nodeIds: ReadonlySet<string>;
+  edgeIds: ReadonlySet<string>;
+  assetIds: ReadonlySet<string>;
+  /** Union of all lit entity ids — feed to the canvas `activeIds`
+   *  dim channel so non-matching entities DIM, never disappear
+   *  (268-08 M-2: filters must not rewrite the canonical scene). */
+  activeIds: ReadonlySet<string>;
+  /** True when the filter actually excludes something. */
+  filtering: boolean;
+}
+
+/** Which entities MATCH a display filter — the scene keeps every
+ *  entity, non-matches only dim. Orphans dim with their anchors. */
+export function matchScene(
+  model: SceneModel,
+  filter: SceneFilter,
+): SceneMatch {
+  const q = filter.query.trim().toLowerCase();
+  const filtering = filter.nodeTypes.size > 0 || q !== "";
   const nodeIds = new Set(
     model.nodes
       .filter(
         (n) =>
           (filter.nodeTypes.size === 0 || filter.nodeTypes.has(n.nodeType)) &&
-          keep(n),
+          (q === "" ||
+            hay([n.nodeId, n.label, n.bindingKey]).includes(q)),
       )
       .map((n) => n.nodeId),
   );
+  const edgeIds = new Set(
+    model.edges
+      .filter(
+        (e) =>
+          nodeIds.has(e.from) &&
+          nodeIds.has(e.to) &&
+          (q === "" || hay([e.edgeId, e.kind, e.from, e.to]).includes(q)),
+      )
+      .map((e) => e.edgeId),
+  );
+  const assetIds = new Set(
+    model.assets
+      .filter(
+        (a) =>
+          (q === "" || hay([a.assetId, a.label, a.kind]).includes(q)) &&
+          (a.hostNodeId === undefined || nodeIds.has(a.hostNodeId)),
+      )
+      .map((a) => a.assetId),
+  );
   return {
-    nodes: model.nodes.filter((n) => nodeIds.has(n.nodeId)),
-    edges: model.edges.filter(
-      (e) => nodeIds.has(e.from) && nodeIds.has(e.to) && keep(e as never),
-    ),
-    assets: model.assets.filter(
-      (a) =>
-        keep(a) && (a.hostNodeId === undefined || nodeIds.has(a.hostNodeId)),
-    ),
+    nodeIds,
+    edgeIds,
+    assetIds,
+    activeIds: new Set([...nodeIds, ...edgeIds, ...assetIds]),
+    filtering,
   };
 }
 

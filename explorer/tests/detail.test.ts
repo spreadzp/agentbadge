@@ -111,15 +111,17 @@ describe("detailToScene — steps→nodes by declared index, sourceRef on all", 
     });
     const s = detailToScene(d);
     expect(SceneModelSchema.safeParse(s.model).success).toBe(true);
-    expect(s.model.nodes.map((n) => n.bindingKey)).toEqual([
+    // 268-08: entity ids are index-derived (bounded), ordered by the
+    // step's declared index; the real stepId survives in label/sourceRef.
+    expect(s.model.nodes.map((n) => n.label)).toEqual([
       "hop:0",
       "hop:1",
       "hop:2",
     ]);
     // sequence edges link consecutive declared indices
     expect(s.model.edges.map((e) => `${e.from}>${e.to}`)).toEqual([
-      "step:hop:0>step:hop:1",
-      "step:hop:1>step:hop:2",
+      "step:0>step:1",
+      "step:1>step:2",
     ]);
   });
 
@@ -146,7 +148,7 @@ describe("detailToScene — steps→nodes by declared index, sourceRef on all", 
     const a = detailToScene(detail());
     const b = detailToScene(detail());
     expect(a.positions).toEqual(b.positions);
-    expect(a.nodeIdFor("hop:0")).toBe("step:hop:0");
+    expect(a.nodeIdFor("hop:0")).toBe("step:0");
   });
 });
 

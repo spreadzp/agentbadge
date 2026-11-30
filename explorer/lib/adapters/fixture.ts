@@ -88,6 +88,10 @@ export const fixtureAdapter: MapAdapter = {
    *  regardless of projection content (that is the point of a
    *  fixture). */
   projectionType: "shipment",
+  /** Code-bound marking (268-08 H-1): every mount through this
+   *  adapter is FIXTURE data — the banner derives the mark from the
+   *  adapter, so no manifest can silently drop it. */
+  dataOrigin: "FIXTURE",
   transform: (): SceneModel => ({
     nodes: FIXTURE_MODEL.nodes.map((n) => ({ ...n })),
     edges: FIXTURE_MODEL.edges.map((e) => ({ ...e })),

@@ -26,10 +26,15 @@ import type {
 
 /** v1 source→reality presentation mapping (map-level default only —
  *  the object's own trust fields remain authoritative). */
-const SOURCE_REALITY: Record<string, ExplorerReality> = {
-  shipment: "PHYSICAL",
-  "process-demo-task": "DIGITAL",
-};
+/** Null-prototype — servedSourceTypes entries are upstream strings
+ *  and must not resolve Object.prototype members (268-08 audit M-4). */
+const SOURCE_REALITY: Record<string, ExplorerReality> = Object.assign(
+  Object.create(null),
+  {
+    shipment: "PHYSICAL",
+    "process-demo-task": "DIGITAL",
+  },
+);
 
 /** The only map field the derivation needs — accepts the API
  *  descriptor and the normalized mount manifest alike (268-02). */

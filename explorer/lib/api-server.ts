@@ -7,7 +7,7 @@
  */
 import "server-only";
 import { z } from "zod";
-import { API_BASE, ExplorerApiError, parseEnvelope } from "./api";
+import { ExplorerApiError, parseEnvelope } from "./api";
 import {
   ExplorerMapDescriptorSchema,
   ExplorerProcessDetailSchema,
@@ -16,10 +16,28 @@ import {
   WorldViewSchema,
 } from "./contract";
 
+/** Upstream API origin — server-side only (this module never reaches
+ *  the client bundle). Resolved lazily at request time: in production
+ *  an unset var is an honest upstream failure, not a silent localhost
+ *  fallback (268-08 audit nit). Dev default is the local Hono server;
+ *  prod deploys set NEXT_PUBLIC_EXPLORER_API=https://agentbadge.xyz. */
+export function apiBase(): string {
+  const base = process.env.NEXT_PUBLIC_EXPLORER_API;
+  if (base) return base;
+  if (process.env.NODE_ENV === "production") {
+    throw new ExplorerApiError(
+      503,
+      "SOURCE_UNAVAILABLE",
+      "NEXT_PUBLIC_EXPLORER_API is not configured — upstream origin unknown",
+    );
+  }
+  return "http://localhost:4021";
+}
+
 /** Fetch upstream; error envelopes become ExplorerApiError with the
  *  contract code (NOT_FOUND / PROCESS_HIDDEN / DATA_UNAVAILABLE…). */
 async function ssrGet<T>(path: string, inner: z.ZodType<T>) {
-  const res = await fetch(`${API_BASE}${path}`, { cache: "no-store" });
+  const res = await fetch(`${apiBase()}${path}`, { cache: "no-store" });
   return parseEnvelope(res, inner);
 }
 

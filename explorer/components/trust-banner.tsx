@@ -28,13 +28,16 @@ export function TrustBanner({
 }) {
   const line = trustLine(axes);
   return (
+    // Sticky under the site header — the mandatory trust chrome can
+    // never be scrolled away on long pages (268-08 audit M-3); solid
+    // background keeps it readable over scrolled content.
     <div
       role="note"
       aria-label="Trust markers"
-      className={`mb-4 rounded-lg border px-4 py-2.5 ${
+      className={`sticky top-14 z-10 mb-4 rounded-lg border px-4 py-2.5 ${
         line.recorded
-          ? "border-warn/50 bg-warn-soft"
-          : "border-line bg-panel/60"
+          ? "border-warn/50 bg-panel"
+          : "border-line bg-panel"
       }`}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">

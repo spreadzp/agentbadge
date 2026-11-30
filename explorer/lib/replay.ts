@@ -38,13 +38,16 @@ export const clampCursor = (
 ): number => Math.min(Math.max(0, Math.trunc(c)), maxCursor(t));
 
 /** Deterministic state at cursor position — same (timeline, cursor)
- *  always yields the same view. */
+ *  always yields the same view. Entries are ordered by their DECLARED
+ *  ordinal (268-08 audit: an unsorted upstream array must not make
+ *  the "confirmed prefix" cover the wrong events). */
 export function replayState(
   detail: Pick<ExplorerProcessDetail, "timeline">,
   cursor: number,
 ): ReplayState {
-  const c = clampCursor(cursor, detail.timeline);
-  const covered = detail.timeline.slice(0, c + 1);
+  const ordered = [...detail.timeline].sort((a, b) => a.ordinal - b.ordinal);
+  const c = clampCursor(cursor, ordered);
+  const covered = ordered.slice(0, c + 1);
   const active = new Set<string>();
   for (const e of covered) if (e.stepRef) active.add(e.stepRef);
   return {

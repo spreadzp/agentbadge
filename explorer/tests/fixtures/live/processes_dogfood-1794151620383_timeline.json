@@ -1,0 +1,84 @@
+{
+  "timeline": [
+    {
+      "ordinal": 1,
+      "kind": "work_offer",
+      "ts": "2026-11-08T15:27:41.249Z"
+    },
+    {
+      "ordinal": 3,
+      "kind": "work_accept",
+      "ts": "2026-11-08T15:27:46.160Z"
+    },
+    {
+      "ordinal": 4,
+      "kind": "handoff",
+      "ts": "2026-11-08T15:27:47.984Z",
+      "stepRef": "hop:0"
+    },
+    {
+      "ordinal": 5,
+      "kind": "pay",
+      "ts": "2026-11-08T15:27:57.574Z",
+      "stepRef": "hop:0"
+    },
+    {
+      "ordinal": 6,
+      "kind": "verify",
+      "ts": "2026-11-08T15:28:00.535Z",
+      "stepRef": "hop:0"
+    },
+    {
+      "ordinal": 7,
+      "kind": "work_accept",
+      "ts": "2026-11-08T15:28:03.466Z"
+    },
+    {
+      "ordinal": 8,
+      "kind": "handoff",
+      "ts": "2026-11-08T15:28:05.307Z",
+      "stepRef": "hop:1"
+    },
+    {
+      "ordinal": 9,
+      "kind": "pay",
+      "ts": "2026-11-08T15:28:14.700Z",
+      "stepRef": "hop:1"
+    },
+    {
+      "ordinal": 10,
+      "kind": "verify",
+      "ts": "2026-11-08T15:28:17.675Z",
+      "stepRef": "hop:1"
+    },
+    {
+      "ordinal": 11,
+      "kind": "work_accept",
+      "ts": "2026-11-08T15:28:20.653Z"
+    },
+    {
+      "ordinal": 12,
+      "kind": "handoff",
+      "ts": "2026-11-08T15:28:22.520Z",
+      "stepRef": "hop:2"
+    },
+    {
+      "ordinal": 13,
+      "kind": "pay",
+      "ts": "2026-11-08T15:28:31.957Z",
+      "stepRef": "hop:2"
+    },
+    {
+      "ordinal": 14,
+      "kind": "verify",
+      "ts": "2026-11-08T15:28:34.939Z",
+      "stepRef": "hop:2"
+    }
+  ],
+  "snapshot": {
+    "snapshotVersion": "ledger:35",
+    "generatedAt": "2026-11-30T14:29:02.463Z",
+    "consistency": "CONSISTENT",
+    "appliedThroughSeq": "35"
+  }
+}

@@ -10,7 +10,7 @@
  * (G59 — registry controlled by code+config), API-descriptor mount
  * as fallback for platform-served maps that aren't packaged yet.
  */
-import { isRegisteredAdapter } from "./adapter-registry";
+import { isRegisteredAdapter, resolveAdapter } from "./adapter-registry";
 import { getRegisteredPackage } from "../registry/maps";
 import type { ExplorerMapDescriptor } from "./contract";
 import { MapPackageSchema, type MapPackage } from "./map-package";
@@ -19,7 +19,7 @@ import {
   MountError,
   type MountResult,
 } from "./mount-types";
-import { checkPackageLimits } from "./package-limits";
+import { checkPackageLimits, serializedByteLength } from "./package-limits";
 
 /**
  * Run the package mount pipeline on an authored object. Throws
@@ -30,7 +30,7 @@ export function mountPackage(pkg: unknown): MountResult {
   // 1. limits first (G63) — a hostile/sloppy package is refused
   //    before schema/compat ever see it.
   try {
-    checkPackageLimits(pkg, JSON.stringify(pkg).length);
+    checkPackageLimits(pkg, serializedByteLength(pkg));
   } catch (err) {
     if (err instanceof MountError) {
       return { ok: false, reason: err.reason, message: err.message };
@@ -66,7 +66,8 @@ export function mountPackage(pkg: unknown): MountResult {
   // 4. adapter-resolve — the declared adapterId must resolve in the
   //    trusted code registry (268-03); anything else is refused,
   //    never executed (G48).
-  if (!isRegisteredAdapter(pack.bindings.adapterId)) {
+  const adapter = resolveAdapter(pack.bindings.adapterId);
+  if (!adapter || !isRegisteredAdapter(pack.bindings.adapterId)) {
     return {
       ok: false,
       reason: "UNKNOWN_ADAPTER",
@@ -75,6 +76,10 @@ export function mountPackage(pkg: unknown): MountResult {
         "adapter registry — package code is never executed (G48)",
     };
   }
+  // Marking is adapter-derived first (code truth), manifest second —
+  // the schema already forces agreement for fixture adapters, so the
+  // two never disagree on a mount (268-08 H-1).
+  const dataOrigin = adapter.dataOrigin ?? pack.manifest.dataOrigin;
 
   return {
     ok: true,
@@ -103,9 +108,7 @@ export function mountPackage(pkg: unknown): MountResult {
       ...(pack.manifest.visibility
         ? { visibility: pack.manifest.visibility }
         : {}),
-      ...(pack.manifest.dataOrigin
-        ? { dataOrigin: pack.manifest.dataOrigin }
-        : {}),
+      ...(dataOrigin ? { dataOrigin } : {}),
     },
     adapterId: pack.bindings.adapterId,
     compat,

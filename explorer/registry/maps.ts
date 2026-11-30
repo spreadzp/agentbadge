@@ -14,17 +14,20 @@
 import type { MapPackage } from "../lib/map-package";
 import { referenceMapPackage } from "../maps/reference-map/package";
 
-/** mapId → authored package object. The allowlist IS this map. */
-const MAP_PACKAGES: Record<string, MapPackage> = {
-  "reference-map": referenceMapPackage,
-};
+/** mapId → authored package object. The allowlist IS this map —
+ *  null-prototype so "constructor"/"__proto__" mapIds (user URL)
+ *  never resolve to Object.prototype members (268-08 audit M-4). */
+const MAP_PACKAGES: Record<string, MapPackage> = Object.assign(
+  Object.create(null),
+  { "reference-map": referenceMapPackage },
+);
 
-/** Registry lookup — a mapId absent here is NOT_REGISTERED (the
- *  mount path refuses before any validation runs, G59). */
+/** Registry lookup — a mapId absent here falls through to the API-
+ *  descriptor mount path (registry-first, descriptor fallback). */
 export function getRegisteredPackage(mapId: string): MapPackage | undefined {
-  const pkg = MAP_PACKAGES[mapId];
-  if (pkg === undefined) return undefined;
-  return pkg;
+  return Object.hasOwn(MAP_PACKAGES, mapId)
+    ? MAP_PACKAGES[mapId]
+    : undefined;
 }
 
 export function listRegisteredMaps(): string[] {

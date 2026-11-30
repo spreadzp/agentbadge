@@ -9,10 +9,14 @@ import type { SnapshotMeta } from "@/lib/contract";
 export function WorldIndex({
   worlds,
   mapsByWorld,
+  failedWorlds,
   snapshot,
 }: {
   worlds: WorldView[];
   mapsByWorld: Map<string, ExplorerMapDescriptor[]>;
+  /** worlds whose map-list fetch failed — shown as an honest error,
+   *  never as an empty world (268-08 audit M-7) */
+  failedWorlds?: ReadonlySet<string>;
   snapshot: SnapshotMeta;
 }) {
   return (
@@ -39,6 +43,15 @@ export function WorldIndex({
             </div>
             {w.description ? (
               <p className="mt-1 text-sm text-dim">{w.description}</p>
+            ) : null}
+            {failedWorlds?.has(w.worldViewId) ? (
+              <p
+                role="alert"
+                className="mt-4 rounded-lg border border-bad/40 bg-bad-soft px-4 py-3 font-mono text-[12px] text-bad"
+              >
+                map list unavailable — world fetch failed; the world is
+                not shown as empty
+              </p>
             ) : null}
             <ul className="mt-4 grid gap-2 sm:grid-cols-2">
               {(mapsByWorld.get(w.worldViewId) ?? []).map((m) => (

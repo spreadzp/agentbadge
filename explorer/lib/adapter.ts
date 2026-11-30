@@ -4,10 +4,14 @@
  * An adapter is a small pure transformer: canonical projection in →
  * presentation model out. It is NOT a second backend (r5 11.1) and
  * NOT backend-side transform (rejected r4 — the platform must not
- * own visual logic). Constraints enforced by shape, not promises:
+ * own visual logic). Contract-checked, NOT sandboxed (268-08 M-1):
  *
- * - sync pure signature → no fetch, no platform events, no timers;
- * - input is deep-frozen by runAdapter → mutation throws loudly;
+ * - sync pure signature → adapters are in-repo trusted code; a rogue
+ *   adapter could still touch globals — purity is by review+lint,
+ *   not by runtime isolation;
+ * - input AND ctx are deep-frozen clones handed to transform → a
+ *   mutation throws loudly AND cannot leak back to the shell's own
+ *   context object (the one the trust banner reads);
  * - output is re-validated through SceneModelSchema → a rogue adapter
  *   returning domain/trust fields fails as TRANSFORM_FAILED, its
  *   output never reaches the scene;
@@ -48,13 +52,20 @@ export interface MapAdapter {
   readonly adapterId: string;
   /** Canonical projection type this adapter serves. */
   readonly projectionType: ExplorerSourceType;
+  /** Adapter-declared data origin (268-08 H-1): FIXTURE output is a
+   *  property of the CODE, not a self-declared manifest field — a
+   *  package cannot unmark fixture data by omitting the trio. */
+  readonly dataOrigin?: "LIVE" | "FIXTURE";
   transform(projection: DomainProjection, ctx: ViewContext): SceneModel;
 }
 
+/** Deep-freeze in place: always descends — a shallow-frozen parent
+ *  must NOT hide unfrozen children (268-08 M-1). Cycles are safe by
+ *  construction (inputs are parsed JSON). */
 const deepFreeze = (v: unknown): void => {
-  if (v !== null && typeof v === "object" && !Object.isFrozen(v)) {
-    Object.freeze(v);
+  if (v !== null && typeof v === "object") {
     for (const child of Object.values(v)) deepFreeze(child);
+    if (!Object.isFrozen(v)) Object.freeze(v);
   }
 };
 
@@ -74,8 +85,14 @@ export function runAdapter(
   ctx: ViewContext,
 ): AdapterRun {
   try {
-    deepFreeze(projection);
-    const raw = adapter.transform(projection, ctx);
+    // The adapter receives FROZEN CLONES — its writes (if any) throw
+    // in strict mode and can never mutate the shell's projection or
+    // the live trust context (268-08 M-1: proven forgeable before).
+    const frozenProjection = structuredClone(projection);
+    deepFreeze(frozenProjection);
+    const frozenCtx = structuredClone(ctx);
+    deepFreeze(frozenCtx);
+    const raw = adapter.transform(frozenProjection, frozenCtx);
     const parsed = SceneModelSchema.safeParse(raw);
     if (!parsed.success) {
       return {

@@ -116,7 +116,16 @@ export const ExplorerEvidenceRefSchema = z.object({
   issuerIsParty: z.boolean().optional(),
   issuerIsCounterparty: z.boolean().optional(),
   synthetic: z.boolean().optional(),
-  verifyUrl: z.string().max(1024).optional(),
+  /** https only at the contract level — a non-https verifyUrl is
+   *  contract drift and surfaces as such, not a withheld link
+   *  (268-08 audit; the render sink stays https-gated too). */
+  verifyUrl: z
+    .string()
+    .max(1024)
+    .refine((u) => u.startsWith("https://"), {
+      message: "verifyUrl must be an https URL",
+    })
+    .optional(),
 });
 export type ExplorerEvidenceRef = z.infer<typeof ExplorerEvidenceRefSchema>;
 
@@ -177,16 +186,32 @@ export const ExplorerStepSchema = z.object({
 });
 export type ExplorerStep = z.infer<typeof ExplorerStepSchema>;
 
-export const ExplorerProcessSchema = z.object({
-  processId: z.string().min(1).max(256),
-  sourceRef: SourceRefSchema,
-  reality: ExplorerRealitySchema,
-  environment: ExplorerEnvironmentSchema,
-  operatingMode: ExplorerOperatingModeSchema,
-  domain: ExplorerDomainSchema.optional(),
-  status: z.string().min(1).max(64),
-  trust: TrustMetadataSchema,
-});
+export const ExplorerProcessSchema = z
+  .object({
+    processId: z.string().min(1).max(256),
+    sourceRef: SourceRefSchema,
+    reality: ExplorerRealitySchema,
+    environment: ExplorerEnvironmentSchema,
+    operatingMode: ExplorerOperatingModeSchema,
+    domain: ExplorerDomainSchema.optional(),
+    status: z.string().min(1).max(64),
+    trust: TrustMetadataSchema,
+  })
+  .superRefine((p, ctx) => {
+    // Two copies of the same trust axes must AGREE (268-08 audit
+    // M-8): a payload whose top-level and trust.* axes disagree is
+    // contract drift, surfaced as a parse failure — never rendered
+    // as "banner says SIMULATION, header says LIVE".
+    for (const axis of ["reality", "environment", "operatingMode"] as const) {
+      if (p[axis] !== p.trust[axis]) {
+        ctx.addIssue({
+          code: "custom",
+          path: [axis],
+          message: `top-level ${axis} disagrees with trust.${axis} — contradictory trust axes`,
+        });
+      }
+    }
+  });
 export type ExplorerProcess = z.infer<typeof ExplorerProcessSchema>;
 
 export const ExplorerProcessDetailSchema = ExplorerProcessSchema.extend({
@@ -196,6 +221,32 @@ export const ExplorerProcessDetailSchema = ExplorerProcessSchema.extend({
   evidence: z.array(ExplorerEvidenceRefSchema).max(128).optional(),
   advisoryFlags: z.array(z.string().min(1).max(64)).max(32).optional(),
   limits: z.array(z.string().min(1).max(256)).min(1),
+}).superRefine((p, ctx) => {
+  // Identity fields must be unique — duplicate stepIds collide as
+  // React keys and node ids; duplicate ordinals collide as timeline
+  // keys (268-08 audit). Drift surfaces at parse, not at render.
+  const stepIds = new Set<string>();
+  for (const [i, s] of p.steps.entries()) {
+    if (stepIds.has(s.stepId)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["steps", i, "stepId"],
+        message: `duplicate stepId "${s.stepId}"`,
+      });
+    }
+    stepIds.add(s.stepId);
+  }
+  const ordinals = new Set<number>();
+  for (const [i, t] of p.timeline.entries()) {
+    if (ordinals.has(t.ordinal)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["timeline", i, "ordinal"],
+        message: `duplicate timeline ordinal ${t.ordinal}`,
+      });
+    }
+    ordinals.add(t.ordinal);
+  }
 });
 export type ExplorerProcessDetail = z.infer<
   typeof ExplorerProcessDetailSchema

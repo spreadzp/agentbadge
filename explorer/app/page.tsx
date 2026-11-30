@@ -20,18 +20,22 @@ async function WorldsInner() {
     );
   }
   const mapsByWorld = new Map<string, ExplorerMapDescriptor[]>();
+  const failedWorlds = new Set<string>();
   for (const w of env.data.worlds) {
     try {
       const detail = await ssrWorld(w.worldViewId);
       mapsByWorld.set(w.worldViewId, detail.data.maps);
     } catch {
-      mapsByWorld.set(w.worldViewId, []);
+      // 268-08 audit M-7: a failed per-world fetch is NOT an empty
+      // world — surface it as an honest fetch failure on the card.
+      failedWorlds.add(w.worldViewId);
     }
   }
   return (
     <WorldIndex
       worlds={env.data.worlds}
       mapsByWorld={mapsByWorld}
+      failedWorlds={failedWorlds}
       snapshot={env.snapshot}
     />
   );

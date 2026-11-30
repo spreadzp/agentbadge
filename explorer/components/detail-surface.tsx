@@ -28,11 +28,12 @@ import {
   REPLAY_SPEEDS,
   type ReplaySpeed,
 } from "@/lib/replay";
-import { shortId, statusMark } from "@/lib/format";
+import { hrefHost, safeHref, shortId, statusMark } from "@/lib/format";
 import type {
   ExplorerEvidenceRef,
   ExplorerProcessDetail,
   ExplorerStep,
+  ExplorerViewMode,
   SnapshotMeta,
 } from "@/lib/contract";
 
@@ -76,14 +77,22 @@ function EvidenceCard({ ev }: { ev: ExplorerEvidenceRef }) {
         {ev.issuerIsCounterparty ? <span>issuer=counterparty</span> : null}
       </div>
       {ev.verifyUrl ? (
-        <a
-          href={ev.verifyUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-1 inline-block text-[10px] text-link hover:underline"
-        >
-          verification link ↗
-        </a>
+        safeHref(ev.verifyUrl) ? (
+          <a
+            href={safeHref(ev.verifyUrl)}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-1 inline-block text-[10px] text-link hover:underline"
+          >
+            verify: {hrefHost(safeHref(ev.verifyUrl)!)} ↗
+          </a>
+        ) : (
+          // Unsafe scheme (javascript:/data:/garbage) — shown as text,
+          // never clickable (268-08 F-1).
+          <span className="mt-1 inline-block text-[10px] text-faint">
+            verification link withheld — unsafe scheme
+          </span>
+        )
       ) : null}
     </li>
   );
@@ -158,11 +167,21 @@ function StepCard({ step }: { step: ExplorerStep }) {
 export function DetailSurface({
   process,
   snapshot,
+  viewMode,
 }: {
   process: ExplorerProcessDetail;
   snapshot: SnapshotMeta;
+  /** Resolved owning-world mode (268-08 H-2) — undefined means the
+   *  mode is unspecified and the banner must not imply LIVE. */
+  viewMode?: ExplorerViewMode;
 }) {
-  const timeline = process.timeline;
+  // One ordering for list + replay: declared ordinal (268-08 — the
+  // covered prefix and the list must agree even if upstream sends
+  // entries out of order).
+  const timeline = useMemo(
+    () => [...process.timeline].sort((a, b) => a.ordinal - b.ordinal),
+    [process.timeline],
+  );
   const max = maxCursor(timeline);
   const [cursor, setCursor] = useState(max);
   const [playing, setPlaying] = useState(false);
@@ -211,6 +230,7 @@ export function DetailSurface({
           reality: process.trust.reality,
           environment: process.trust.environment,
           operatingMode: process.trust.operatingMode,
+          ...(viewMode ? { viewMode } : {}),
         }}
         trust={process.trust}
       />
@@ -313,6 +333,27 @@ export function DetailSurface({
                 describedBy="canonical-timeline"
               />
             </div>
+            {selected ? (
+              <div
+                aria-live="polite"
+                className={`mt-2 flex items-center justify-between rounded border border-line bg-bg px-3 py-1.5 ${MONO} text-[11px] text-dim`}
+              >
+                <span>
+                  selected {selected.kind}{" "}
+                  <span className="text-ink">{selected.label}</span> ·{" "}
+                  <span className="text-faint">
+                    {selected.sourceRef.type}:{selected.sourceRef.id}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelected(null)}
+                  className="text-[10px] text-faint hover:text-ink"
+                >
+                  deselect
+                </button>
+              </div>
+            ) : null}
             <p className={`mt-2 ${MONO} text-[10px] text-faint`}>
               state at this position is deterministic — steps lit are
               exactly the steps with covered events; dimmed ≠ absent,

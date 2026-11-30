@@ -66,7 +66,12 @@ const TEXT = 0xa8b5ac;
 const SELECT = 0xffffff;
 const FALLBACK_DIM = 0.45;
 
-const hex = (s: string): number => parseInt(s.replace("#", ""), 16);
+/** #rrggbb → Pixi color int. The schema restricts color tokens to
+ *  exactly 6 digits (268-02); anything else falls back to the
+ *  neutral edge tone rather than silently parsing "#rgb"/"#rrggbbaa"
+ *  into a wrong color (268-08 audit nit). */
+const hex = (s: string): number =>
+  /^#[0-9a-fA-F]{6}$/.test(s) ? parseInt(s.slice(1), 16) : EDGE_DEFAULT;
 
 interface Tween {
   kind: "move" | "fade";
@@ -466,6 +471,10 @@ export default function SceneCanvasImpl({
           ? 1
           : 0.25
         : 1;
+    }
+    for (const [id, v] of assetViewsRef.current) {
+      // eslint-disable-next-line react-hooks/immutability
+      v.alpha = activeIds ? (activeIds.has(id) ? 1 : 0.28) : 1;
     }
   }, [activeIds, model]);
 

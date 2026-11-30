@@ -5,6 +5,10 @@
  * payload. Client-side polling goes through the same-origin proxy
  * (/api/explorer/* → upstream) so browser revalidation never depends
  * on upstream CORS; ETag/If-None-Match keeps unchanged polls at 304.
+ *
+ * The upstream origin (API_BASE) lives ONLY in lib/api-server.ts —
+ * a client-bundle module must never inline the upstream host
+ * (268-08 audit nit: NEXT_PUBLIC_* literals leak into the bundle).
  */
 import {
   ExplorerErrorSchema,
@@ -13,13 +17,7 @@ import {
   type ExplorerError,
   type SnapshotMeta,
 } from "./contract";
-import { z } from "zod";
-
-/** Upstream API origin — server-side fetches and the proxy use it.
- *  Dev default is the local Hono server; prod deploys set
- *  NEXT_PUBLIC_EXPLORER_API=https://agentbadge.xyz. */
-export const API_BASE =
-  process.env.NEXT_PUBLIC_EXPLORER_API ?? "http://localhost:4021";
+import { z, ZodError } from "zod";
 
 /** Browser-side base — same-origin proxy, never the upstream host. */
 export const CLIENT_BASE = "/api/explorer";
@@ -36,12 +34,25 @@ export class ExplorerApiError extends Error {
 }
 
 /** Parse `{...payload, snapshot}`; throws ExplorerApiError carrying the
- *  contract error code on error envelopes (PROCESS_HIDDEN et al.). */
+ *  contract error code on error envelopes (PROCESS_HIDDEN et al.).
+ *  268-08 audit M-7: a body that is not JSON, or a payload that fails
+ *  the wire schema, is CONTRACT_DRIFT — surfaced as its own honest
+ *  error, not mislabeled "API unreachable" and never dumped with
+ *  upstream schema paths. */
 export async function parseEnvelope<T>(
   res: Response,
   inner: z.ZodType<T>,
 ): Promise<ExplorerEnvelope<T>> {
-  const json = (await res.json()) as Record<string, unknown>;
+  let json: Record<string, unknown>;
+  try {
+    json = (await res.json()) as Record<string, unknown>;
+  } catch {
+    throw new ExplorerApiError(
+      res.status,
+      "CONTRACT_DRIFT",
+      "upstream returned a non-JSON body — the explorer.v1 contract was not honored",
+    );
+  }
   if (!res.ok) {
     const err = ExplorerErrorSchema.safeParse(json);
     if (err.success) {
@@ -57,13 +68,25 @@ export async function parseEnvelope<T>(
       `request failed (${res.status})`,
     );
   }
-  const snapshot = SnapshotMetaSchema.parse(json.snapshot);
-  delete json.snapshot;
-  return {
-    data: inner.parse(json),
-    snapshot,
-    etag: res.headers.get("etag"),
-  };
+  try {
+    const snapshot = SnapshotMetaSchema.parse(json.snapshot);
+    const payload = { ...json };
+    delete payload.snapshot; // clone-level delete — `json` itself stays intact
+    return {
+      data: inner.parse(payload),
+      snapshot,
+      etag: res.headers.get("etag"),
+    };
+  } catch (err) {
+    if (err instanceof ZodError) {
+      throw new ExplorerApiError(
+        res.status,
+        "CONTRACT_DRIFT",
+        "upstream payload failed explorer.v1 contract validation — the view is withheld rather than rendered wrong",
+      );
+    }
+    throw err;
+  }
 }
 
 /** Browser-side poll against the same-origin proxy — ETag-aware;
@@ -78,6 +101,25 @@ export async function pollOnce<T>(
   });
   if (res.status === 304) return "unchanged";
   return parseEnvelope(res, inner);
+}
+
+/** Monotonicity guard (268-08 audit M-7): a snapshot that is OLDER
+ *  than the confirmed one (stale replica, CDN replay) must not
+ *  replace newer data — `generatedAt` is the honest watermark;
+ *  `appliedThroughSeq` breaks ties when clocks agree. */
+export function isStaleSnapshot(
+  current: SnapshotMeta,
+  incoming: SnapshotMeta,
+): boolean {
+  const cur = Date.parse(current.generatedAt);
+  const inc = Date.parse(incoming.generatedAt);
+  if (Number.isFinite(cur) && Number.isFinite(inc) && inc < cur) {
+    return true;
+  }
+  if (current.appliedThroughSeq && incoming.appliedThroughSeq) {
+    return BigInt(incoming.appliedThroughSeq) < BigInt(current.appliedThroughSeq);
+  }
+  return false;
 }
 
 export type { SnapshotMeta };

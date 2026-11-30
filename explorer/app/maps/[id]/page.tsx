@@ -76,9 +76,16 @@ async function MapInner({ params }: { params: Promise<{ id: string }> }) {
   try {
     initial = await ssrMapProcesses(id);
   } catch (err) {
+    // CONTRACT_DRIFT keeps a generic message — raw schema paths are
+    // upstream internals, not public detail (268-08 audit M-7).
     loadErr = {
       code: err instanceof ExplorerApiError ? err.code : "UNAVAILABLE",
-      detail: err instanceof Error ? err.message : undefined,
+      detail:
+        err instanceof ExplorerApiError && err.code === "CONTRACT_DRIFT"
+          ? undefined
+          : err instanceof Error
+            ? err.message
+            : undefined,
     };
   }
   if (!initial) {
@@ -90,20 +97,7 @@ async function MapInner({ params }: { params: Promise<{ id: string }> }) {
     );
   }
 
-  const context = viewContextFor({
-    viewMode: world.mode,
-    map: mount.manifest,
-    sample: initial.data.processes[0],
-  });
-
-  return (
-    <MapViewClient
-      world={world}
-      mount={mount}
-      context={context}
-      initial={initial}
-    />
-  );
+  return <MapViewClient world={world} mount={mount} initial={initial} />;
 }
 
 export default function MapPage({

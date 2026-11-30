@@ -11,7 +11,7 @@
  * `mountMap(mapId)` (mount-package.ts) is the unified entry: package
  * registry first, API descriptor as fallback — never a white screen.
  */
-import { isRegisteredAdapter } from "./adapter-registry";
+import { isRegisteredAdapter, resolveAdapter } from "./adapter-registry";
 import {
   EXPLORER_SCHEMA_VERSION,
   ExplorerMapDescriptorSchema,
@@ -154,6 +154,12 @@ export async function mountViaApiDescriptor(
         contentInterpretation: map.contentInterpretation,
       },
       servedSourceTypes: [...map.servedSourceTypes],
+      // Adapter-declared data origin wins if the resolved adapter
+      // marks itself (e.g. a composite containing fixture — 268-08
+      // H-1); API descriptors carry no marking of their own.
+      ...(resolveAdapter(adapterId)?.dataOrigin
+        ? { dataOrigin: resolveAdapter(adapterId)!.dataOrigin! }
+        : {}),
     },
     adapterId,
     compat,

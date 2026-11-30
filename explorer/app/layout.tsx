@@ -14,9 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AgentBadge Explorer — verified processes, honestly drawn",
+  title: "AgentBadge Explorer — canonical processes, honestly drawn",
   description:
-    "Public read-only explorer: real verified processes mounted as maps — live snapshots, canonical timelines, honest trust labels.",
+    "Public read-only explorer over published canonical processes — snapshots, timelines, per-object trust labels; nothing is aggregated into a global verdict.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

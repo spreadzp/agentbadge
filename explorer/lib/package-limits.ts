@@ -8,7 +8,7 @@
  * These run BEFORE schema/compat in the mount pipeline — a hostile
  * or sloppy package is refused before it reaches a mount.
  */
-import { ALLOWED_ASSET_EXTENSIONS } from "./map-package";
+import { ALLOWED_ASSET_EXTENSIONS, ASSET_REF } from "./map-package";
 import { MountError } from "./mount";
 
 export const PACKAGE_MAX_BYTES = 64 * 1024;
@@ -18,8 +18,10 @@ export const PACKAGE_MAX_TEXT_FIELD = 512;
 
 /** Any string value that is (or embeds) a URL — arbitrary URLs are
  *  banned from packages wholesale (G63). Asset refs are paths under
- *  /maps-assets/ and never match this. */
-const URLISH = /(?:https?:|javascript:|data:|file:|wss?:)\S*|:\/\/\S+/i;
+ *  /maps-assets/ and never match this (268-08 audit M-5: vbscript,
+ *  blob and leading protocol-relative forms added). */
+const URLISH =
+  /(?:https?:|javascript:|vbscript:|data:|blob:|file:|wss?:)\S*|:\/\/\S+|^\/\//i;
 
 export type PackageLimitCode =
   | "PACKAGE_OVERSIZE"
@@ -45,12 +47,36 @@ function* walkStrings(
     }
   } else if (node !== null && typeof node === "object") {
     for (const [k, v] of Object.entries(node)) {
+      // Keys are strings too — a URL smuggled into a style/label key
+      // is scanned exactly like a value (268-08 audit M-5).
+      yield* walkStrings(k, [...path, "<key>"]);
       yield* walkStrings(v, [...path, k]);
     }
   }
 }
 
 const join = (p: string[]) => p.join(".");
+
+/** Asset-ref hygiene: strict path shape (ASSET_REF already forbids
+ *  spaces, %, ?, #, backslash and colons), no traversal segments,
+ *  and a whitelisted extension (268-08 M-5 — the prefix alone is
+ *  never enough). */
+function checkAssetRef(value: string): boolean {
+  if (!ASSET_REF.test(value)) return false;
+  const rest = value.slice("/maps-assets/".length);
+  if (rest.split("/").some((seg) => seg === ".." || seg === "")) {
+    return false;
+  }
+  return ALLOWED_ASSET_EXTENSIONS.some((ext) =>
+    value.toLowerCase().endsWith(ext),
+  );
+}
+
+/** Serialized byte length — the 64KB cap is bytes, not UTF-16 code
+ *  units (multibyte text counts ~3x heavier, 268-08 audit M-5). */
+export function serializedByteLength(pkg: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(pkg)).length;
+}
 
 /**
  * Validate a parsed-but-untrusted package object against runtime
@@ -99,26 +125,23 @@ export function checkPackageLimits(pkg: unknown, serializedBytes: number) {
       });
       continue; // a huge string need not also be URL-scanned
     }
-    if (URLISH.test(value)) {
-      // Allowlist paths under /maps-assets/ are the only tolerated
-      // asset reference — a URL anywhere else is an arbitrary URL.
-      if (!value.startsWith("/maps-assets/")) {
-        issues.push({
-          code: "URL_NOT_ALLOWED",
-          detail: `${join(path)} carries a URL`,
-        });
-      }
+    // A /maps-assets/ ref is exempt from the URL check ONLY when it
+    // is exactly a valid asset ref — a string that merely starts with
+    // the prefix but carries junk (spaces, schemes) still counts as
+    // a URL (268-08 audit M-5).
+    const assetRefOk =
+      value.startsWith("/maps-assets/") && checkAssetRef(value);
+    if (URLISH.test(value) && !assetRefOk) {
+      issues.push({
+        code: "URL_NOT_ALLOWED",
+        detail: `${join(path)} carries a URL`,
+      });
     }
-    if (value.startsWith("/maps-assets/")) {
-      const ok = ALLOWED_ASSET_EXTENSIONS.some((ext) =>
-        value.toLowerCase().endsWith(ext),
-      );
-      if (!ok) {
-        issues.push({
-          code: "UNKNOWN_ASSET_TYPE",
-          detail: `${join(path)} extension not in asset whitelist`,
-        });
-      }
+    if (value.startsWith("/maps-assets/") && !assetRefOk) {
+      issues.push({
+        code: "UNKNOWN_ASSET_TYPE",
+        detail: `${join(path)} asset ref fails path hygiene or extension whitelist`,
+      });
     }
   }
 

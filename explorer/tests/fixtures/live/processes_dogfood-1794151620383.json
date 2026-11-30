@@ -1,0 +1,311 @@
+{
+  "process": {
+    "processId": "dogfood-1794151620383",
+    "sourceRef": {
+      "type": "shipment",
+      "id": "dogfood-1794151620383"
+    },
+    "reality": "PHYSICAL",
+    "environment": "TESTNET",
+    "operatingMode": "LIVE",
+    "domain": "SUPPLY_CHAIN",
+    "status": "completed",
+    "trust": {
+      "reality": "PHYSICAL",
+      "environment": "TESTNET",
+      "operatingMode": "LIVE",
+      "sourceRef": {
+        "type": "shipment",
+        "id": "dogfood-1794151620383"
+      },
+      "provenanceStatus": "ASSERTED",
+      "verificationStatus": "ADVISORY_ONLY"
+    },
+    "timeline": [
+      {
+        "ordinal": 1,
+        "kind": "work_offer",
+        "ts": "2026-11-08T15:27:41.249Z"
+      },
+      {
+        "ordinal": 3,
+        "kind": "work_accept",
+        "ts": "2026-11-08T15:27:46.160Z"
+      },
+      {
+        "ordinal": 4,
+        "kind": "handoff",
+        "ts": "2026-11-08T15:27:47.984Z",
+        "stepRef": "hop:0"
+      },
+      {
+        "ordinal": 5,
+        "kind": "pay",
+        "ts": "2026-11-08T15:27:57.574Z",
+        "stepRef": "hop:0"
+      },
+      {
+        "ordinal": 6,
+        "kind": "verify",
+        "ts": "2026-11-08T15:28:00.535Z",
+        "stepRef": "hop:0"
+      },
+      {
+        "ordinal": 7,
+        "kind": "work_accept",
+        "ts": "2026-11-08T15:28:03.466Z"
+      },
+      {
+        "ordinal": 8,
+        "kind": "handoff",
+        "ts": "2026-11-08T15:28:05.307Z",
+        "stepRef": "hop:1"
+      },
+      {
+        "ordinal": 9,
+        "kind": "pay",
+        "ts": "2026-11-08T15:28:14.700Z",
+        "stepRef": "hop:1"
+      },
+      {
+        "ordinal": 10,
+        "kind": "verify",
+        "ts": "2026-11-08T15:28:17.675Z",
+        "stepRef": "hop:1"
+      },
+      {
+        "ordinal": 11,
+        "kind": "work_accept",
+        "ts": "2026-11-08T15:28:20.653Z"
+      },
+      {
+        "ordinal": 12,
+        "kind": "handoff",
+        "ts": "2026-11-08T15:28:22.520Z",
+        "stepRef": "hop:2"
+      },
+      {
+        "ordinal": 13,
+        "kind": "pay",
+        "ts": "2026-11-08T15:28:31.957Z",
+        "stepRef": "hop:2"
+      },
+      {
+        "ordinal": 14,
+        "kind": "verify",
+        "ts": "2026-11-08T15:28:34.939Z",
+        "stepRef": "hop:2"
+      }
+    ],
+    "steps": [
+      {
+        "stepId": "hop:0",
+        "index": 0,
+        "kind": "hop",
+        "status": "verified",
+        "sourceRef": {
+          "type": "shipment",
+          "id": "dogfood-1794151620383"
+        },
+        "participants": [
+          {
+            "slot": "receiver",
+            "address": "0xb21fa9D9CE930FAf52545318169569007c027005"
+          },
+          {
+            "slot": "custodian",
+            "address": "0xb21fa9d9ce930faf52545318169569007c027005",
+            "type": "agent",
+            "label": "Plant intake"
+          }
+        ],
+        "evidence": [
+          {
+            "type": "gps",
+            "hash": "0x0000000000000000000000000000000000000000000000000000000000000001",
+            "issuer": {
+              "type": "agent"
+            },
+            "issuerIsParty": true,
+            "issuerIsCounterparty": true
+          },
+          {
+            "type": "temperature",
+            "hash": "0x0000000000000000000000000000000000000000000000000000000000000002",
+            "issuer": {
+              "type": "device",
+              "label": "reefer logger T-9"
+            },
+            "issuerIsParty": false,
+            "issuerIsCounterparty": false
+          },
+          {
+            "type": "signature",
+            "hash": "0x0000000000000000000000000000000000000000000000000000000000000003",
+            "issuer": {
+              "type": "agent"
+            },
+            "issuerIsParty": true,
+            "issuerIsCounterparty": true
+          }
+        ],
+        "provenance": {
+          "rolesAssertedBy": "0xcdd23d104AA4C10DE65F4DD0571eDfeC0458699d",
+          "evidenceAssertedBy": "0xcdd23d104AA4C10DE65F4DD0571eDfeC0458699d"
+        },
+        "advisoryFlags": [
+          "tempViolation",
+          "gpsAnomaly",
+          "counterpartyIssued"
+        ]
+      },
+      {
+        "stepId": "hop:1",
+        "index": 1,
+        "kind": "hop",
+        "status": "verified",
+        "sourceRef": {
+          "type": "shipment",
+          "id": "dogfood-1794151620383"
+        },
+        "participants": [
+          {
+            "slot": "receiver",
+            "address": "0x67d43A4065Dd69165061062B3128EDA50f1F7C96"
+          },
+          {
+            "slot": "custodian",
+            "address": "0x67d43a4065dd69165061062b3128eda50f1f7c96",
+            "type": "device",
+            "label": "ColdVan unit"
+          }
+        ],
+        "evidence": [
+          {
+            "type": "temperature",
+            "hash": "0x0000000000000000000000000000000000000000000000000000000000000004",
+            "issuer": {
+              "type": "device"
+            },
+            "issuerIsParty": true,
+            "issuerIsCounterparty": true
+          },
+          {
+            "type": "signature",
+            "hash": "0x0000000000000000000000000000000000000000000000000000000000000005",
+            "issuer": {
+              "type": "device",
+              "label": "dropoff signature"
+            },
+            "issuerIsParty": true,
+            "issuerIsCounterparty": true
+          }
+        ],
+        "provenance": {
+          "rolesAssertedBy": "0xb21fa9D9CE930FAf52545318169569007c027005",
+          "evidenceAssertedBy": "0xb21fa9D9CE930FAf52545318169569007c027005"
+        },
+        "advisoryFlags": [
+          "tempViolation",
+          "counterpartyIssued"
+        ]
+      },
+      {
+        "stepId": "hop:2",
+        "index": 2,
+        "kind": "hop",
+        "status": "verified",
+        "sourceRef": {
+          "type": "shipment",
+          "id": "dogfood-1794151620383"
+        },
+        "participants": [
+          {
+            "slot": "receiver",
+            "address": "0x8B9FC021430c4fAD90389DcbdE4B1140012Cd98D"
+          },
+          {
+            "slot": "custodian",
+            "address": "0x8b9fc021430c4fad90389dcbde4b1140012cd98d",
+            "type": "org",
+            "label": "Restaurant"
+          }
+        ],
+        "evidence": [
+          {
+            "type": "signature",
+            "hash": "0x0000000000000000000000000000000000000000000000000000000000000006",
+            "issuer": {
+              "type": "org",
+              "label": "receiver-accept"
+            },
+            "issuerIsParty": true,
+            "issuerIsCounterparty": true
+          }
+        ],
+        "provenance": {
+          "rolesAssertedBy": "0x67d43A4065Dd69165061062B3128EDA50f1F7C96",
+          "evidenceAssertedBy": "0x67d43A4065Dd69165061062B3128EDA50f1F7C96"
+        },
+        "advisoryFlags": [
+          "counterpartyIssued"
+        ]
+      }
+    ],
+    "economics": {
+      "obligations": [
+        {
+          "id": "hop:0",
+          "amount": "0.01",
+          "currency": "USDC",
+          "status": "verified",
+          "txRefs": {
+            "settle": "0xf15f6e1e11237427a62cc050c7cd4ec517a25d497d804b1a0d437f4e0d070a05"
+          }
+        },
+        {
+          "id": "hop:1",
+          "amount": "0.01",
+          "currency": "USDC",
+          "status": "verified",
+          "txRefs": {
+            "settle": "0x35f507f1d8654fa7269a8e6d95495bbc9a1b5e1fb0539c485de5f7c52c97b542"
+          }
+        },
+        {
+          "id": "hop:2",
+          "amount": "0.01",
+          "currency": "USDC",
+          "status": "verified",
+          "txRefs": {
+            "settle": "0x7798a4e627633c897ad256319d0d1158b2ecbcc5a5e2de02fdbd7b886db1df39"
+          }
+        }
+      ],
+      "outstanding": "0",
+      "metrics": {
+        "completedPct": 100,
+        "currentCustodian": "0x8B9FC021430c4fAD90389DcbdE4B1140012Cd98D"
+      }
+    },
+    "advisoryFlags": [
+      "tempViolation",
+      "gpsAnomaly",
+      "counterpartyIssued"
+    ],
+    "limits": [
+      "linear hops only",
+      "manual settlement per hop",
+      "evidence is advisory — not verified",
+      "caps: ≤256 hops / ≤4096 events",
+      "status lifted from canonical slots — writer trust at ledger layer",
+      "pay/txHash are ledger-asserted — not independently chain-verified"
+    ]
+  },
+  "snapshot": {
+    "snapshotVersion": "ledger:35",
+    "generatedAt": "2026-11-30T14:29:01.953Z",
+    "consistency": "CONSISTENT",
+    "appliedThroughSeq": "35"
+  }
+}

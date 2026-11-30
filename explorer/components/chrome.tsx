@@ -42,12 +42,12 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
       <footer className="border-t border-line py-5">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-4 font-mono text-[11px] text-faint sm:px-6">
           <span>
-            read-only public explorer — every claim traceable to a
-            canonical source
+            read-only public explorer — per-object trust labels, never
+            aggregated
           </span>
           <span>
-            api <span className="text-dim">/api/explorer/*</span> · arc
-            testnet
+            api <span className="text-dim">/api/explorer/*</span> ·
+            network declared per object
           </span>
         </div>
       </footer>

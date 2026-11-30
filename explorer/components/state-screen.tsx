@@ -57,6 +57,11 @@ const ERROR_SPECS: Record<string, StateSpec> = {
     title: "Rate limited",
     body: "Too many requests — the public API caps anonymous polling.",
   },
+  CONTRACT_DRIFT: {
+    tone: "error",
+    title: "Contract drift",
+    body: "The upstream response did not match the explorer.v1 contract — the view is withheld rather than rendered wrong.",
+  },
   UNAVAILABLE: {
     tone: "error",
     title: "Unavailable",
@@ -69,11 +74,6 @@ const MOUNT_SPECS: Record<MountErrorCode, StateSpec> = {
     tone: "error",
     title: "Unknown map",
     body: "No such map is registered on the platform.",
-  },
-  MAP_NOT_REGISTERED: {
-    tone: "error",
-    title: "Map not registered",
-    body: "No package is registered for this map id — the v1 registry is a code-controlled allowlist.",
   },
   INVALID_DESCRIPTOR: {
     tone: "error",
@@ -181,7 +181,13 @@ export function EmptyStateScreen({
   state: ExplorerEmptyState;
   detail?: string;
 }) {
-  return <Screen spec={EMPTY_SPECS[state]} code={state} detail={detail} />;
+  // Upstream `state` strings are unchecked — an unknown value must
+  // fall back to a neutral spec, never to an Object.prototype member
+  // (268-08 audit M-4).
+  const spec = Object.hasOwn(EMPTY_SPECS, state)
+    ? EMPTY_SPECS[state]
+    : EMPTY_SPECS.EMPTY_WORLD;
+  return <Screen spec={spec} code={state} detail={detail} />;
 }
 
 export function ErrorStateScreen({
@@ -191,7 +197,9 @@ export function ErrorStateScreen({
   code: string;
   detail?: string;
 }) {
-  const spec = ERROR_SPECS[code] ?? ERROR_SPECS.UNAVAILABLE!;
+  const spec = Object.hasOwn(ERROR_SPECS, code)
+    ? ERROR_SPECS[code]!
+    : ERROR_SPECS.UNAVAILABLE!;
   return <Screen spec={spec} code={code} detail={detail} />;
 }
 
