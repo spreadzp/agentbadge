@@ -6,8 +6,10 @@
  *   HOLD    → DEFERRED re-check (provider holdMs or 60s default)
  *   DISPUTED→ DEFERRED re-check (provider holdMs or 300s default)
  *   REJECT  → FAILED GATE_REJECTED
- * Absent provider → FAILED GATE_PROVIDER_UNCONFIGURED — fail-closed,
- * a gate that can't evaluate never passes silently.
+ * Absent provider → DEFERRED GATE_PROVIDER_UNCONFIGURED (245-9 audit
+ * M-9): fail-closed is "never releases", not "fails the instance" —
+ * the step waits for a provider to be wired instead of halting every
+ * process that reaches it.
  */
 import type { ExecutorPort, GatePort, InstancePort } from "../ports";
 import type { RuntimeWorkflowDefinition } from "../types";
@@ -17,6 +19,12 @@ export const GATE_PROVIDER_UNCONFIGURED = "GATE_PROVIDER_UNCONFIGURED";
 export const GATE_REJECTED = "GATE_REJECTED";
 export const GATE_HOLD_MS = 60_000;
 export const GATE_DISPUTED_MS = 300_000;
+/** Provider-suggested hold is clamped — a NaN/absurd holdMs can't
+ *  throw RangeError in toISOString or park the step forever (M-9). */
+const GATE_HOLD_CAP_MS = 3_600_000;
+
+const holdMs = (v: number | undefined, fallback: number): number =>
+  Number.isFinite(v) && v! > 0 ? Math.min(v!, GATE_HOLD_CAP_MS) : fallback;
 
 type GateDeps = {
   gatePort?: GatePort;
@@ -33,9 +41,9 @@ export const gateExecutor: ExecutorPort = {
     const deps = ctx.deps as GateDeps;
     if (!deps.gatePort) {
       return {
-        status: "FAILED",
-        reasonCode: GATE_PROVIDER_UNCONFIGURED,
-        message: "no GatePort configured — provider not configured",
+        status: "DEFERRED",
+        scheduledAt: new Date(ctx.now() + GATE_HOLD_MS).toISOString(),
+        note: `${GATE_PROVIDER_UNCONFIGURED}: waiting for a GatePort`,
       };
     }
     const instance = await deps.instances?.get(command.processInstanceId);
@@ -50,13 +58,13 @@ export const gateExecutor: ExecutorPort = {
       case "HOLD":
         return {
           status: "DEFERRED",
-          scheduledAt: new Date(ctx.now() + (v.holdMs ?? GATE_HOLD_MS)).toISOString(),
+          scheduledAt: new Date(ctx.now() + holdMs(v.holdMs, GATE_HOLD_MS)).toISOString(),
           note: `system.gate HOLD: ${v.reason ?? "re-check"}`,
         };
       case "DISPUTED":
         return {
           status: "DEFERRED",
-          scheduledAt: new Date(ctx.now() + (v.holdMs ?? GATE_DISPUTED_MS)).toISOString(),
+          scheduledAt: new Date(ctx.now() + holdMs(v.holdMs, GATE_DISPUTED_MS)).toISOString(),
           note: `system.gate DISPUTED: ${v.reason ?? "re-check"}`,
         };
       case "REJECT":

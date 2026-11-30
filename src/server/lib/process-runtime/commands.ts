@@ -47,16 +47,52 @@ export type ExecutionCommandKind =
 const UUID_RE =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 /** Deterministic system id — `sys:` prefix plus safe tokens. */
-const SYS_COMMAND_ID_RE = /^sys:[\w:.-]{1,250}$/;
+const SYS_COMMAND_ID_RE = /^sys:[\w:.%\-]{1,250}$/;
 const PROCESS_INSTANCE_ID_RE = /^[\w:.-]{1,128}$/;
+export { PROCESS_INSTANCE_ID_RE };
 
-/** D-245-Q8 canonical form for runtime-issued commands. */
+/** Reserved namespaces — never accepted from the public entry (245-9
+ *  audit H-4): `sys:` is runtime-issued, `init:` is startProcess's. */
+const RESERVED_ID_RE = /^(sys|init):/;
+
+/**
+ * D-245-Q8 canonical form for runtime-issued commands. Segments are
+ * percent-encoded so `:` inside a pid (`proc:<uuid>`) can't make the
+ * id ambiguous to decode (245-9 nit) — `sys:Kind:pidEnc:stepEnc:occ`.
+ */
 export const systemCommandId = (
   kind: SystemCommandKind,
   processInstanceId: string,
   stepId: string,
   occurrence: string | number,
-): string => `sys:${kind}:${processInstanceId}:${stepId}:${occurrence}`;
+): string =>
+  `sys:${kind}:${enc(processInstanceId)}:${enc(stepId)}:${enc(String(occurrence))}`;
+
+const enc = (s: string): string => encodeURIComponent(s);
+
+/** Decode a sys: id into its fields — null when malformed. */
+export const parseSysCommandId = (
+  id: string,
+): { kind: string; processInstanceId: string; stepId: string; occurrence: string } | null => {
+  if (!id.startsWith("sys:")) return null;
+  const parts = id.slice(4).split(":");
+  if (parts.length !== 4) return null;
+  try {
+    const [kind, pid, stepId, occurrence] = parts.map((p) =>
+      decodeURIComponent(p),
+    );
+    if (!kind || !pid || !stepId || !occurrence) return null;
+    return { kind, processInstanceId: pid, stepId, occurrence };
+  } catch {
+    return null;
+  }
+};
+
+/** Lifecycle marker: CancelProcess targets the instance, not a step. */
+export const PROCESS_CANCEL_STEP_ID = "$cancel";
+
+export const isReservedCommandId = (id: string): boolean =>
+  RESERVED_ID_RE.test(id);
 
 // ---------- schema ----------
 
@@ -75,13 +111,42 @@ export const ExecutionCommandSchema = z
         message: "commandId must be a uuid or a deterministic sys: id",
       }),
     processInstanceId: z.string().regex(PROCESS_INSTANCE_ID_RE),
-    stepId: z.string().min(1).max(64).regex(STEP_ID_RE),
+    stepId: z.string().min(1).max(64),
     kind: z.enum(EXECUTION_COMMAND_KINDS),
     payload: z.record(z.string(), z.unknown()).default({}),
     actorRef: ActorRefSchema,
     issuedAt: z.iso.datetime({ offset: true }),
   })
-  .strict();
+  .strict()
+  .superRefine((v, ctx) => {
+    // stepId shape: only CancelProcess may address the lifecycle
+    // marker; every other command targets a real workflow stepId.
+    if (v.kind === "CancelProcess") {
+      if (v.stepId !== PROCESS_CANCEL_STEP_ID) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["stepId"],
+          message: `CancelProcess targets ${PROCESS_CANCEL_STEP_ID}`,
+        });
+      }
+    } else if (!STEP_ID_RE.test(v.stepId)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["stepId"],
+        message: "stepId must be kebab-case (workflow step identifier)",
+      });
+    }
+    // Domain commands never ride a reserved id — a sys:-shaped id on
+    // a caller kind is squatting on the runtime's namespace (245-9
+    // audit H-4).
+    if (!isSystemKind(v.kind) && isReservedCommandId(v.commandId)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["commandId"],
+        message: "domain commands cannot use a reserved sys:/init: id",
+      });
+    }
+  });
 export type ExecutionCommand = z.infer<typeof ExecutionCommandSchema>;
 
 // ---------- bounded parse ----------
@@ -145,11 +210,22 @@ export const parseExecutionCommand = (
       .join("; ");
     return reject(COMMAND_REJECTION.INVALID_SCHEMA, bound(msg));
   }
-  if (isSystemKind(kind) && !SYS_COMMAND_ID_RE.test(parsed.data.commandId)) {
-    return reject(
-      COMMAND_REJECTION.SYS_ID_MISMATCH,
-      `system kind "${kind}" requires a deterministic sys: commandId`,
-    );
+  if (isSystemKind(kind)) {
+    // A system commandId is not just sys:-shaped — it must BE the
+    // deterministic id of (kind, instance, step): a self-declared
+    // sys: id pointing elsewhere is a forgery (245-9 audit C-1/H-4).
+    const sys = parseSysCommandId(parsed.data.commandId);
+    if (
+      !sys ||
+      sys.kind !== kind ||
+      sys.processInstanceId !== parsed.data.processInstanceId ||
+      sys.stepId !== parsed.data.stepId
+    ) {
+      return reject(
+        COMMAND_REJECTION.SYS_ID_MISMATCH,
+        `system kind "${kind}" requires the deterministic sys: commandId`,
+      );
+    }
   }
   return { ok: true, command: parsed.data };
 };

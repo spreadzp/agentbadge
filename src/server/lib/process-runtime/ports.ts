@@ -7,7 +7,7 @@
  */
 import type { ExecutionCommand } from "./commands";
 import type { ProcessInstance } from "./instance";
-import type { ActorRef, EvidenceRef, ProcessStep } from "./types";
+import type { ActorRef, EvidenceRef, RuntimeProcessStep } from "./types";
 
 // ---------- shared context + outcome ----------
 
@@ -26,7 +26,7 @@ export interface ExecutorContext {
    * (e.g. the SC adapter serving offer..verify) can route on
    * `step.stepType`. Optional only for seams that predate it.
    */
-  step?: ProcessStep;
+  step?: RuntimeProcessStep;
 }
 
 /**
@@ -38,6 +38,13 @@ export interface ExecutorContext {
 export type ExecutionOutcome =
   | { status: "DONE"; result?: Record<string, unknown> }
   | { status: "FAILED"; reasonCode: string; message: string }
+  /**
+   * REJECTED (245-9 audit H-3): the executor REFUSED the command —
+   * boundary/validation errors that never ran domain code. Journal
+   * leg is CANCELLED (like a deny), never FAILED: a malformed command
+   * must not mark the step or the instance failed.
+   */
+  | { status: "REJECTED"; reasonCode: string; message: string }
   | { status: "DEFERRED"; scheduledAt: string; note?: string };
 
 // ---------- executor ----------
@@ -138,6 +145,7 @@ export type JournalEntryStatus =
  */
 export interface JournalEntryView {
   commandId: string;
+  processInstanceId: string;
   stepId: string;
   kind: string;
   status: JournalEntryStatus;
@@ -168,6 +176,12 @@ export interface JournalInsertArgs {
  * structural typing (BoardStoreBackend precedent, D-245-Q3).
  */
 export interface JournalPort {
+  /**
+   * Durability marker (245-9 audit M-10): true → restart loses dedup
+   * state; dispatch refuses money stepTypes on a volatile journal
+   * unless deps.allowVolatileJournal is set (tests/dev).
+   */
+  readonly volatile?: boolean;
   insert(
     args: JournalInsertArgs,
   ): Promise<{ entry: JournalEntryView; duplicate: boolean }>;
@@ -176,6 +190,11 @@ export interface JournalPort {
     commandId: string,
     lease: { owner: string; untilMs: number },
   ): Promise<JournalEntryView | null>;
+  /**
+   * RUNNING → terminal. `fence` pins the write to the lease our claim
+   * landed (245-9 audit C-2): null → ownership lost mid-run, the
+   * caller must NOT report a landed transition.
+   */
   complete(
     commandId: string,
     outcome: {
@@ -183,6 +202,7 @@ export interface JournalPort {
       result?: unknown;
       lastError?: string;
     },
+    fence?: { owner: string; untilMs: number },
   ): Promise<JournalEntryView | null>;
   reschedule(
     commandId: string,
@@ -191,6 +211,7 @@ export interface JournalPort {
       lastError?: string;
       incrementAttempt?: boolean;
     },
+    fence?: { owner: string; untilMs: number },
   ): Promise<JournalEntryView | null>;
   listByInstance(
     processInstanceId: string,

@@ -96,6 +96,7 @@ function mkDeps(
     instances: { get: async (id) => instances.get(id) ?? null },
     resolveWorkflow: () => WF,
     resolveExecutor: () => executor,
+    allowUnconstrainedActor: true, // 245-9 C-1 opt-out: no auth here
     now: () => T,
     ...over,
   };
@@ -309,7 +310,16 @@ describe("sweeper resilience + timer (245-5)", () => {
     const cmd = mkCmd();
     await insertPending(journal, cmd, T - 1);
 
+    // 245-9 audit M-11: start is fail-closed — enabled must be
+    // explicitly true, an absent flag is a no-op like disabled.
     startProcessSweeper({ ...deps, intervalMs: 50, setIntervalImpl: setIv });
+    expect(setIv).toHaveBeenCalledTimes(0);
+    startProcessSweeper({
+      ...deps,
+      enabled: true,
+      intervalMs: 50,
+      setIntervalImpl: setIv,
+    });
     expect(setIv).toHaveBeenCalledTimes(1);
     expect(unref).toHaveBeenCalledTimes(1); // lesson N-7/225
 

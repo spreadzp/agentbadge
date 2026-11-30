@@ -156,6 +156,18 @@ export const ProcessStepSchema = z
   .strict();
 export type ProcessStep = z.infer<typeof ProcessStepSchema>;
 
+/**
+ * RuntimeProcessStep — kernel-local extension of the contract step
+ * (245-9 audit M-3/H-1): `config` pins step parameters at definition
+ * time (hop scope, wait deadline, notify channel) so they are NOT
+ * caller-controlled payload. Runtime-only: the contract document
+ * schema does not carry it, and toWorkflowDefinition() strips it.
+ */
+export const RuntimeProcessStepSchema = ProcessStepSchema.extend({
+  config: z.record(z.string(), z.unknown()).optional(),
+});
+export type RuntimeProcessStep = z.infer<typeof RuntimeProcessStepSchema>;
+
 // ---------- runtime-local workflow definition + seam ----------
 
 export const RUNTIME_WORKFLOW_DEFINITION_SCHEMA_ID = "workflow-definition/1";
@@ -170,7 +182,7 @@ export const RuntimeWorkflowDefinitionSchema = z
     workflowId: z.string().min(1).max(128).regex(WORKFLOW_ID_RE),
     version: z.string().min(5).max(64).regex(SEMVER_RE),
     domain: z.string().min(1).max(64).regex(DOMAIN_RE),
-    steps: z.array(ProcessStepSchema).min(1).max(256),
+    steps: z.array(RuntimeProcessStepSchema).min(1).max(256),
   })
   .strict();
 export type RuntimeWorkflowDefinition = z.infer<
@@ -208,9 +220,12 @@ export type ToWorkflowDefinitionResult =
 export const toWorkflowDefinition = (
   def: RuntimeWorkflowDefinition,
 ): ToWorkflowDefinitionResult => {
+  // `config` is runtime-local metadata — the contract document does
+  // not carry it; strip before stamping (245-9).
   const parsed = WorkflowDefinitionDocumentSchema.safeParse({
     schema: RUNTIME_WORKFLOW_DEFINITION_SCHEMA_ID,
     ...def,
+    steps: def.steps.map(({ config: _c, ...s }) => s),
   });
   if (!parsed.success) {
     const msg = parsed.error.issues

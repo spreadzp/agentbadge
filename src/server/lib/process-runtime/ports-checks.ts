@@ -7,7 +7,7 @@
 import type { ExecutionCommand } from "./commands";
 import type { ProcessInstance } from "./instance";
 import type { ExecutionOutcome, ExecutorContext } from "./ports";
-import type { ActorRef, ProcessStep } from "./types";
+import type { ActorRef, RuntimeProcessStep } from "./types";
 
 // ---------- check-layer seams (D-245-Q9) ----------
 
@@ -43,7 +43,7 @@ export interface PolicyPort {
     command: ExecutionCommand,
     ctx: ExecutorContext & {
       instance?: ProcessInstance;
-      step?: ProcessStep;
+      step?: RuntimeProcessStep;
     },
   ): Promise<PolicyDecision>;
 }
@@ -81,7 +81,7 @@ export interface GatePort {
     req: {
       command: ExecutionCommand;
       instance?: ProcessInstance;
-      step?: ProcessStep;
+      step?: RuntimeProcessStep;
     },
     ctx: ExecutorContext,
   ): Promise<GateVerdict>;
@@ -96,5 +96,5 @@ export interface GatePort {
  */
 export type ExpectedActorLookup = (
   command: ExecutionCommand,
-  ctx: { step?: ProcessStep; instance?: ProcessInstance },
+  ctx: { step?: RuntimeProcessStep; instance?: ProcessInstance },
 ) => ActorRef | undefined;

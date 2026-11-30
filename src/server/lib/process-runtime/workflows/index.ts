@@ -4,9 +4,5 @@
  * definitions — idempotent (identical content re-registers cleanly).
  */
 export * from "./registry";
+// supply-chain.v1 self-registers the canonical 1-hop def at import.
 export * from "./supply-chain.v1";
-
-import { registerDefinition } from "./registry";
-import { SUPPLY_CHAIN_V1 } from "./supply-chain.v1";
-
-registerDefinition(SUPPLY_CHAIN_V1);

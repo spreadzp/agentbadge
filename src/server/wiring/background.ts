@@ -20,7 +20,7 @@ import { startVenueBillingSweeper } from "../lib/venue/billing";
 import { startBoardOutboxDispatcher } from "../lib/board/dispatch";
 import { startProcessSweeper } from "../lib/process-runtime/sweeper";
 import { journalInstancePort } from "../lib/process-runtime/instance";
-import { getDefinition } from "../lib/process-runtime/workflows";
+import { getDefinition, ensureSupplyChainWorkflow } from "../lib/process-runtime/workflows";
 import { resolveExecutor, registerExecutor } from "../lib/process-runtime/executors";
 import type { JournalPort } from "../lib/process-runtime/ports";
 import "../lib/process-runtime/steps"; // 245-6: registers system.* executors
@@ -102,15 +102,29 @@ export function startBackgroundJobs(): void {
     // (chain impl) lands with the e2e slice; settle fails bounded
     // SC_EXECUTOR_UNCONFIGURED until then, never silently.
     registerExecutor(supplyChainExecutorAdapter);
+    // 245-9 audit H-1: supply-chain@1.0.0-h<N> resolves on demand —
+    // the per-hop factory def registers itself deterministically.
+    const resolveWorkflow = (workflowId: string, version: string) => {
+      const found = getDefinition(workflowId, version);
+      if (found) return found;
+      const m = /^1\.0\.0-h(\d+)$/.exec(version);
+      return workflowId === "supply-chain" && m
+        ? ensureSupplyChainWorkflow(Number(m[1]))
+        : undefined;
+    };
     const sweeperDeps = {
       journal,
-      instances: journalInstancePort(journal, getDefinition),
-      resolveWorkflow: getDefinition,
+      instances: journalInstancePort(journal, resolveWorkflow),
+      resolveWorkflow,
       // 245-6: system.* resolve to built-ins; domain adapters (245-7)
       // register alongside — unresolved stepTypes deny fail-closed.
       resolveExecutor,
       leaseOwner: "sweeper",
       intervalMs: processRuntime.sweepIntervalMs,
+      executorTimeoutMs: processRuntime.executorTimeoutMs,
+      // 245-9 audit M-11: sweeper start is fail-closed — enabled must
+      // be an explicit true, never just "the deps got built".
+      enabled: true,
       // ShipmentDeps: ledger now, chain executor when wired — domain
       // deps ride the open deps record (adapters narrow at boundary).
       shipment: { ledger: getDatabase().econLedger },

@@ -10,7 +10,11 @@ import type {
   ProcessInstance,
   RuntimeWorkflowDefinition,
 } from "../../src/server/lib/process-runtime/index.js";
-import { dispatch, type DispatchDeps } from "../../src/server/lib/process-runtime/dispatch.js";
+import {
+  dispatch,
+  dispatchSystem,
+  type DispatchDeps,
+} from "../../src/server/lib/process-runtime/dispatch.js";
 import { withProcessLock } from "../../src/server/lib/process-runtime/locks.js";
 
 const AGENT_A: ActorRef = {
@@ -102,6 +106,9 @@ function mkDeps(over: Partial<DispatchDeps> & { executor?: FakeExecutor } = {}) 
     instances: { get: async (id) => instances.get(id) ?? null },
     resolveWorkflow: () => WF,
     resolveExecutor: () => executor,
+    // 245-9 audit C-1: actor-lookup is fail-closed by default; tests
+    // that don't exercise ownership opt out explicitly.
+    allowUnconstrainedActor: true,
     now: () => Date.now(),
     ...over,
   };
@@ -241,14 +248,28 @@ describe("dispatch (245-3)", () => {
     expect(executor.calls).toHaveLength(1);
   });
 
-  it("system kind requires SYSTEM actorRef — domain actor → DENIED", async () => {
+  it("system kind via the EXTERNAL entry → DENIED SYSTEM_KIND_EXTERNAL (245-9 C-1)", async () => {
     const { deps, instances } = mkDeps();
     instances.set("proc-1", mkInstance());
+    // Even a correctly-formed sys: id can't ride the caller path —
+    // system commands only exist through dispatchSystem.
     const cmd = mkCmd({
       kind: "WakeStep",
+      actorRef: SYSTEM,
       commandId: "sys:WakeStep:proc-1:a:1",
     });
     const r = await dispatch(cmd, deps);
+    expect(r.status).toBe("DENIED");
+    expect(r.reasonCode).toBe("SYSTEM_KIND_EXTERNAL");
+  });
+
+  it("dispatchSystem: system kind + domain actor → DENIED ACTOR_TYPE_MISMATCH", async () => {
+    const { deps, instances } = mkDeps();
+    instances.set("proc-1", mkInstance());
+    const r = await dispatchSystem(
+      mkCmd({ kind: "WakeStep", commandId: "sys:WakeStep:proc-1:a:1" }),
+      deps,
+    );
     expect(r.status).toBe("DENIED");
     expect(r.reasonCode).toBe("ACTOR_TYPE_MISMATCH");
   });

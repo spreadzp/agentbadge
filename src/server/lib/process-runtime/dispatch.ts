@@ -2,19 +2,28 @@
  * SLICE-245-3 (EPIC-245, D-245-Q2/Q4/Q8): sync dispatch for
  * executable-now commands.
  *
- *   journal.insert (commandId UNIQUE — dedup gate)
- *     → withProcessLock(instanceId)   (D-245-Q4 serialization)
- *     → journal.claim (fenced lease)
- *     → runSystemChecks               (D-245-Q9 ordered series)
- *     → executor (ExecutorPort by stepType)
- *     → journal.complete/reschedule   (every attempt journalled)
+ *   parseExecutionCommand (bounded reject — 245-9: nothing untrusted
+ *     reaches the journal)
+ *     → journal.insert (commandId UNIQUE — dedup gate)
+ *     → replay-compare on duplicate (audit M-2: same id, different
+ *       command → REPLAY_MISMATCH, never a forged replay)
+ *     → executeClaimed (dispatch-exec.ts): lock → fenced claim →
+ *       checks → executor → fenced complete/reschedule
  *
+ * Trust boundary (audit C-1): the PUBLIC entry `dispatch()` refuses
+ * system kinds — system commands are runtime-internal and enter via
+ * `dispatchSystem()`, which verifies the deterministic sys: id.
  * commandId is the financial-safety anchor: a repeat dispatch
  * resolves the RECORDED result, never re-executes (D-245-Q8).
  */
-import type { ExecutionCommand } from "./commands";
-import { CHECK_DENY, runSystemChecks } from "./checks";
-import { withProcessLock } from "./locks";
+import {
+  isSystemKind,
+  parseExecutionCommand,
+  type ExecutionCommand,
+} from "./commands";
+import { CHECK_DENY } from "./checks";
+import { executeClaimed } from "./dispatch-exec";
+import { sanitizeEcho } from "./text";
 import type {
   ConsentPort,
   DelegationPort,
@@ -37,7 +46,21 @@ export interface DispatchDeps {
   ) => RuntimeWorkflowDefinition | undefined;
   /** stepType → executor (fail-closed: unresolved → DENY). */
   resolveExecutor: (stepType: string) => ExecutorPort | undefined;
+  /**
+   * Step ownership lookup — REQUIRED for domain commands unless
+   * `allowUnconstrainedActor` is set (245-9 audit C-1: an absent
+   * lookup is fail-closed, not "unconstrained").
+   */
   expectedActor?: ExpectedActorLookup;
+  allowUnconstrainedActor?: boolean;
+  /**
+   * Money stepTypes refuse a volatile (in-memory) journal unless
+   * `allowVolatileJournal` — a restart would drop dedup state and
+   * replay would re-execute (245-9 audit M-10).
+   */
+  allowVolatileJournal?: boolean;
+  /** StepType prefixes treated as money paths for the volatile guard. */
+  moneyStepPrefixes?: readonly string[];
   delegation?: DelegationPort;
   consent?: ConsentPort;
   policy?: PolicyPort;
@@ -45,6 +68,9 @@ export interface DispatchDeps {
   leaseOwner?: string;
   /** Claim lease window — must exceed the longest executor run. */
   leaseMs?: number;
+  /** Hard executor bound — below leaseMs so a hung executor fails
+   *  while its lease is still ours (245-9 audit C-2/M-4). */
+  executorTimeoutMs?: number;
   now?: () => number;
 }
 
@@ -66,12 +92,6 @@ export interface DispatchOutcome {
   /** true → resolved from a pre-existing journal row, never re-executed. */
   replayed: boolean;
 }
-
-const DEFAULT_LEASE_MS = 30_000;
-
-const ECHO_BAD = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu;
-const bound = (s: string, n = 400): string =>
-  s.replace(ECHO_BAD, "").slice(0, n);
 
 const reasonOf = (e: JournalEntryView, fallback = "FAILED"): string => {
   const r = e.result as { reasonCode?: unknown } | null;
@@ -105,10 +125,76 @@ function replay(entry: JournalEntryView): DispatchOutcome {
   }
 }
 
-export async function dispatch(
+const canonical = (v: unknown): string => JSON.stringify(sortKeys(v));
+const sortKeys = (v: unknown): unknown => {
+  if (Array.isArray(v)) return v.map(sortKeys);
+  if (typeof v === "object" && v !== null) {
+    return Object.fromEntries(
+      Object.keys(v as Record<string, unknown>)
+        .sort()
+        .map((k) => [k, sortKeys((v as Record<string, unknown>)[k])]),
+    );
+  }
+  return v;
+};
+
+/**
+ * A duplicate insert is a replay ONLY when the incoming command is
+ * identical to the recorded one (245-9 audit M-2): same instance,
+ * step, kind — and the stored payload IS the original command, so a
+ * canonical compare catches a same-id different-args forgery.
+ */
+function commandMatchesRow(
+  entry: JournalEntryView,
   command: ExecutionCommand,
+): boolean {
+  return (
+    entry.processInstanceId === command.processInstanceId &&
+    entry.stepId === command.stepId &&
+    entry.kind === command.kind &&
+    canonical(entry.payload) === canonical(command)
+  );
+}
+
+const denied = (
+  commandId: string,
+  code: string,
+  message: string,
+): DispatchOutcome => ({
+  commandId,
+  status: "DENIED",
+  reasonCode: code,
+  message: sanitizeEcho(message),
+  replayed: false,
+});
+
+/**
+ * dispatch — the PUBLIC entry. Parses the command first: an invalid
+ * or forged shape is DENIED without touching the journal (245-9
+ * audit H-4: insert-before-validate let caller ids squat the sys:
+ * namespace). System kinds are refused here entirely — they are
+ * runtime-internal (dispatchSystem / sweeper resume).
+ */
+export async function dispatch(
+  raw: unknown,
   deps: DispatchDeps,
 ): Promise<DispatchOutcome> {
+  const parsed = parseExecutionCommand(raw);
+  const id =
+    typeof raw === "object" && raw !== null
+      ? String((raw as { commandId?: unknown }).commandId ?? "")
+      : "";
+  if (!parsed.ok) {
+    return denied(id, parsed.rejection.code, parsed.rejection.message);
+  }
+  const command = parsed.command;
+  if (isSystemKind(command.kind)) {
+    return denied(
+      id,
+      CHECK_DENY.SYSTEM_KIND_EXTERNAL,
+      `system kind ${command.kind} is runtime-internal — not accepted at dispatch()`,
+    );
+  }
   const journal = deps.journal;
 
   // ── dedup gate (D-245-Q8): UNIQUE commandId — a replay resolves
@@ -123,8 +209,46 @@ export async function dispatch(
     // (journal has no actorRef column; D-245-Q7).
     payload: command,
   });
-  if (ins.duplicate) return replay(ins.entry);
+  if (ins.duplicate) {
+    if (!commandMatchesRow(ins.entry, command)) {
+      return denied(
+        id,
+        CHECK_DENY.REPLAY_MISMATCH,
+        `commandId ${command.commandId} is bound to a different command`,
+      );
+    }
+    return replay(ins.entry);
+  }
   return executeClaimed(command, deps);
+}
+
+/**
+ * dispatchSystem — the INTERNAL entry for runtime-issued system
+ * commands (audit C-1). parseExecutionCommand already verified the
+ * deterministic sys: id matches (kind, instance, step); the SYSTEM
+ * actor requirement is enforced again in checks.
+ */
+export async function dispatchSystem(
+  command: ExecutionCommand,
+  deps: DispatchDeps,
+): Promise<DispatchOutcome> {
+  const parsed = parseExecutionCommand(command);
+  if (!parsed.ok || !isSystemKind(command.kind)) {
+    return denied(
+      command.commandId,
+      CHECK_DENY.SYSTEM_KIND_EXTERNAL,
+      "dispatchSystem accepts runtime system commands only",
+    );
+  }
+  const ins = await deps.journal.insert({
+    commandId: command.commandId,
+    processInstanceId: command.processInstanceId,
+    stepId: command.stepId,
+    kind: command.kind,
+    payload: command,
+  });
+  if (ins.duplicate) return replay(ins.entry);
+  return executeClaimed(parsed.command, deps);
 }
 
 /**
@@ -138,142 +262,4 @@ export async function resumeCommand(
   deps: DispatchDeps,
 ): Promise<DispatchOutcome> {
   return executeClaimed(command, deps);
-}
-
-/** Shared post-insert leg: lock → fenced claim → checks → executor. */
-async function executeClaimed(
-  command: ExecutionCommand,
-  deps: DispatchDeps,
-): Promise<DispatchOutcome> {
-  const now = deps.now ?? Date.now;
-  const journal = deps.journal;
-  return withProcessLock(command.processInstanceId, async () => {
-    const lease = {
-      owner: deps.leaseOwner ?? "dispatch",
-      untilMs: now() + (deps.leaseMs ?? DEFAULT_LEASE_MS),
-    };
-    const claimed = await journal.claim(command.commandId, lease);
-    if (!claimed) {
-      // A sweeper or a racing dispatch holds the row — honest state.
-      return { commandId: command.commandId, status: "IN_FLIGHT", replayed: false };
-    }
-
-    const fail = async (
-      reasonCode: string,
-      message: string,
-      status: DispatchStatus = "DENIED",
-    ): Promise<DispatchOutcome> => {
-      // A refused attempt never executed — journal CANCELLED, not
-      // FAILED: execution failures are a different, terminal leg
-      // (a DENY must not mark the instance failed).
-      await journal.complete(command.commandId, {
-        status: status === "FAILED" ? "FAILED" : "CANCELLED",
-        result: { reasonCode, message },
-        lastError: `${reasonCode}: ${message}`,
-      });
-      return {
-        commandId: command.commandId,
-        status,
-        reasonCode,
-        message: bound(message),
-        replayed: false,
-      };
-    };
-
-    // Single lookups under the lock: instance → workflow → checks.
-    const instance = await deps.instances.get(command.processInstanceId);
-    const workflow = instance
-      ? deps.resolveWorkflow(instance.workflowId, instance.version)
-      : undefined;
-
-    const check = await runSystemChecks(command, {
-      journal,
-      instance,
-      workflow,
-      expectedActor: deps.expectedActor,
-      delegation: deps.delegation,
-      consent: deps.consent,
-      policy: deps.policy,
-      deps: deps as unknown as Record<string, unknown>,
-      now,
-    });
-    if (check.allowed === false) {
-      return fail(check.reasonCode, check.message);
-    }
-    if (check.allowed === "defer") {
-      const at = now() + check.deferMs;
-      await journal.reschedule(command.commandId, {
-        scheduledAtMs: at,
-        lastError: check.reasonCode,
-      });
-      return {
-        commandId: command.commandId,
-        status: "AWAITING_APPROVAL",
-        reasonCode: check.reasonCode,
-        message: check.message,
-        scheduledAtMs: at,
-        replayed: false,
-      };
-    }
-
-    const executor = deps.resolveExecutor(check.step.stepType);
-    if (!executor) {
-      return fail(
-        CHECK_DENY.EXECUTOR_UNRESOLVED,
-        `no executor for stepType "${check.step.stepType}"`,
-      );
-    }
-
-    let outcome;
-    try {
-      outcome = await executor.execute(command, {
-        now,
-        deps: deps as unknown as Record<string, unknown>,
-        step: check.step,
-      });
-    } catch (e) {
-      const msg = bound(e instanceof Error ? e.message : String(e));
-      return fail(CHECK_DENY.EXECUTOR_ERROR, msg, "FAILED");
-    }
-
-    switch (outcome.status) {
-      case "DONE":
-        await journal.complete(command.commandId, {
-          status: "DONE",
-          result: outcome.result ?? null,
-        });
-        return {
-          commandId: command.commandId,
-          status: "DONE",
-          result: outcome.result,
-          replayed: false,
-        };
-      case "FAILED":
-        await journal.complete(command.commandId, {
-          status: "FAILED",
-          result: { reasonCode: outcome.reasonCode, message: outcome.message },
-          lastError: `${outcome.reasonCode}: ${outcome.message}`,
-        });
-        return {
-          commandId: command.commandId,
-          status: "FAILED",
-          reasonCode: outcome.reasonCode,
-          message: bound(outcome.message),
-          replayed: false,
-        };
-      case "DEFERRED": {
-        const at = Date.parse(outcome.scheduledAt);
-        await journal.reschedule(command.commandId, {
-          scheduledAtMs: Number.isNaN(at) ? null : at,
-          lastError: outcome.note,
-        });
-        return {
-          commandId: command.commandId,
-          status: "PENDING",
-          scheduledAtMs: Number.isNaN(at) ? null : at,
-          replayed: false,
-        };
-      }
-    }
-  });
 }

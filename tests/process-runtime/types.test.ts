@@ -139,8 +139,15 @@ describe("parseExecutionCommand", () => {
   });
 
   it("accepts a system command with deterministic sys: id", () => {
-    const commandId = systemCommandId("WakeStep", "proc-01", "wait-1", 2);
-    expect(commandId).toBe("sys:WakeStep:proc-01:wait-1:2");
+    const commandId = systemCommandId(
+      "WakeStep",
+      baseCommand.processInstanceId,
+      "wait-1",
+      2,
+    );
+    expect(commandId).toBe(
+      `sys:WakeStep:${baseCommand.processInstanceId}:wait-1:2`,
+    );
     const r = parseExecutionCommand({
       ...baseCommand,
       commandId,
@@ -148,6 +155,19 @@ describe("parseExecutionCommand", () => {
       stepId: "wait-1",
     });
     expect(r.ok).toBe(true);
+  });
+
+  it("rejects a forged sys: id pointing at another instance/step (245-9 C-1)", () => {
+    const forged = systemCommandId("WakeStep", "other-proc", "wait-9", 1);
+    const r = parseExecutionCommand({
+      ...baseCommand,
+      commandId: forged,
+      kind: "WakeStep",
+      stepId: "wait-1",
+    });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.rejection.code).toBe(COMMAND_REJECTION.SYS_ID_MISMATCH);
   });
 
   it("rejects a system kind without a sys: commandId", () => {

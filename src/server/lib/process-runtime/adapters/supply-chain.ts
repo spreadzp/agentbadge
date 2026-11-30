@@ -1,27 +1,22 @@
 /**
  * SLICE-245-7 (EPIC-245, D-245-Q10): SupplyChainExecutorAdapter —
  * the first domain executor. Maps ExecutionCommand payloads onto the
- * EXISTING econ-ledger supply-chain functions — no rewrite: the
- * runtime owns orchestration+journal, the money guards stay in the
- * audited domain code.
+ * EXISTING econ-ledger supply-chain functions — no rewrite:
+ *   offer→createShipment (client=caller's eip155) · accept→acceptShipment
+ *   handoff→handoffHop (counterparty=plan receiver)
+ *   settle→settleHop (amount+receiver=plan, H-6) · verify→verifyHop
  *
- *   supply-chain.offer   → createShipment   (spec in payload)
- *   supply-chain.accept  → acceptShipment   (actor = caller's 0x ref)
- *   supply-chain.handoff → handoffHop
- *   supply-chain.settle  → settleHop        (needs deps.shipment.executor)
- *   supply-chain.verify  → verifyHop
+ * Binding model (245-9 audit H-6): money fields are NEVER taken from
+ * caller payload — the adapter reads the plan (`shipmentState`) and
+ * passes plan-derived receiver/amount to the domain; payload carries
+ * only routing ids (shipmentId, hopIndex, evidence). The actor's 0x
+ * identity is the eip155:<chain>/wallet externalReference — the same
+ * extractor the auth layer compares against (audit C-1).
  *
- * ShipmentDeps ↔ ctx mapping: `ctx.deps.shipment` carries
- * { ledger, executor? } — the adapter constructs nothing itself.
- * Command actor ↔ 0x: the caller's ActorRef must carry an EVM
- * address externalReference (`value` matching 0x40-hex) — the domain
- * functions need an onchain actor; absent → SC_ACTOR_UNRESOLVED.
+ * Boundary errors → REJECTED (a denial leg, never a failure mark on
+ * the step — audit H-3); wiring absence → FAILED; domain throws →
+ * typed FAILED (ShipmentOrderError → SC_ORDER_GUARD verbatim-bounded).
  *
- * Domain throws → typed FAILED: ShipmentOrderError → SC_ORDER_GUARD
- * (the guard message is journalled verbatim-bounded); anything else →
- * SC_DOMAIN_ERROR. Idempotency is layered: journal commandId dedup
- * (245-3) + domain seqFor/guards — a lease-crashed retry re-entering
- * the domain is refused by its own guards, honest either way.
  * (adapters/ is exempt from the kernel purity scan — it may import
  * the domain + @agentbadge/database types.)
  */
@@ -33,10 +28,18 @@ import {
   settleHop,
   verifyHop,
 } from "../../econ-ledger/supply-chain/shipment";
-import { ShipmentOrderError } from "../../econ-ledger/supply-chain/state";
+import { shipmentState, ShipmentOrderError } from "../../econ-ledger/supply-chain/state";
 import type { HopSpec, ShipmentDeps } from "../../econ-ledger/supply-chain/types";
 import type { ExecutionCommand } from "../commands";
 import type { ActorRef } from "../types";
+import { isWalletRef } from "../checks-actors";
+import {
+  AcceptPayload,
+  HandoffPayload,
+  OfferPayload,
+  SettlePayload,
+  VerifyPayload,
+} from "./sc-payloads";
 import type {
   ExecutorContext,
   ExecutionOutcome,
@@ -55,70 +58,10 @@ export type ScStepType = (typeof SC_STEP_TYPES)[number];
 export const SC_INVALID_PAYLOAD = "SC_INVALID_PAYLOAD";
 export const SC_ACTOR_UNRESOLVED = "SC_ACTOR_UNRESOLVED";
 export const SC_EXECUTOR_UNCONFIGURED = "SC_EXECUTOR_UNCONFIGURED";
+export const SC_HOP_SCOPE = "SC_HOP_SCOPE";
+export const SC_PLAN_UNRESOLVED = "SC_PLAN_UNRESOLVED";
 export const SC_ORDER_GUARD = "SC_ORDER_GUARD";
 export const SC_DOMAIN_ERROR = "SC_DOMAIN_ERROR";
-
-// ---------- boundary payloads ----------
-
-const EVM = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
-const HashOpt = z.string().regex(/^0x[0-9a-fA-F]{64}$/).optional();
-
-const HopSpecIn = z.object({
-  receiver: EVM,
-  amountUsdc: z.string().min(1).max(32),
-  what: z.string().max(256).optional(),
-  where: z.string().max(256).optional(),
-  why: z.string().max(256).optional(),
-  ttlSec: z.number().int().positive().optional(),
-});
-
-const OfferPayload = z.object({
-  shipmentId: z.string().min(1).max(128),
-  client: EVM,
-  hops: z.array(HopSpecIn).min(1).max(64),
-});
-const AcceptPayload = z.object({
-  shipmentId: z.string().min(1).max(128),
-  hopIndex: z.number().int().min(0).max(63),
-  offerRef: z.string().min(1).max(512),
-});
-const HandoffPayload = z.object({
-  shipmentId: z.string().min(1).max(128),
-  hopIndex: z.number().int().min(0).max(63),
-  counterparty: EVM,
-  deliverableHash: HashOpt,
-  proofOfDelivery: z.string().max(8_192).optional(),
-  epcis: z
-    .object({
-      what: z.string().max(256).optional(),
-      where: z.string().max(256).optional(),
-      why: z.string().max(256).optional(),
-    })
-    .optional(),
-  roles: z.unknown().optional(),
-  evidenceRefs: z.unknown().optional(),
-});
-const SettlePayload = z.object({
-  shipmentId: z.string().min(1).max(128),
-  hopIndex: z.number().int().min(0).max(63),
-  amountUsdc: z.string().min(1).max(32),
-  receiver: EVM,
-  rail: z.enum(["x402", "escrow", "gateway", "direct", "other"]).optional(),
-  chainId: z.number().int().positive().optional(),
-});
-const VerifyPayload = z.object({
-  shipmentId: z.string().min(1).max(128),
-  hopIndex: z.number().int().min(0).max(63),
-  outcome: z.enum(["pass", "fail", "inconclusive"]),
-  counterparty: EVM,
-  deliverableHash: HashOpt,
-  score: z.number().min(0).max(1_000_000).optional(),
-  txHash: HashOpt,
-  policyRef: z.string().max(512).optional(),
-  criteriaDigest: HashOpt,
-  evidenceHash: HashOpt,
-  verifierVersion: z.string().max(64).optional(),
-});
 
 // ---------- helpers ----------
 
@@ -127,11 +70,20 @@ const fail = (reasonCode: string, message: string): ExecutionOutcome => ({
   reasonCode,
   message: message.slice(0, 400),
 });
+const reject = (reasonCode: string, message: string): ExecutionOutcome => ({
+  status: "REJECTED",
+  reasonCode,
+  message: message.slice(0, 400),
+});
 
-/** Caller's 0x identity — first address-shaped externalReference wins. */
-function evmAddressOf(actor: ActorRef): `0x${string}` | undefined {
+/**
+ * Caller's 0x identity — the eip155:<chain>/wallet externalReference
+ * only (245-9 audit C-1): the walletRef shape the auth layer produces,
+ * so "verified actor" and "money actor" can never diverge.
+ */
+export function evmAddressOf(actor: ActorRef): `0x${string}` | undefined {
   for (const r of actor.externalReferences) {
-    if (/^0x[0-9a-fA-F]{40}$/.test(r.value)) return r.value as `0x${string}`;
+    if (isWalletRef(r)) return r.value as `0x${string}`;
   }
   return undefined;
 }
@@ -148,7 +100,34 @@ function invalid(
     .slice(0, 3)
     .map((i) => `${i.path.join(".")}: ${i.message}`)
     .join("; ");
-  return fail(SC_INVALID_PAYLOAD, `${stepType} payload: ${msg}`);
+  return reject(SC_INVALID_PAYLOAD, `${stepType} payload: ${msg}`);
+}
+
+/** Per-hop workflows pin the hop in step.config — a command naming a
+ *  different hop is a scope violation (audit H-1). */
+function hopScopeOk(
+  ctx: ExecutorContext,
+  hopIndex: number,
+): ExecutionOutcome | null {
+  const pinned = ctx.step?.config?.hopIndex;
+  if (pinned !== undefined && pinned !== hopIndex) {
+    return reject(
+      SC_HOP_SCOPE,
+      `step "${ctx.step?.stepId}" is scoped to hop ${String(pinned)}, payload says ${hopIndex}`,
+    );
+  }
+  return null;
+}
+
+type PlanHop = { receiver?: string; planAmountUsdc?: string } | undefined;
+
+async function planHop(
+  deps: ShipmentDeps,
+  shipmentId: string,
+  hopIndex: number,
+): Promise<PlanHop> {
+  const { hops } = await shipmentState(deps.ledger, shipmentId, { light: true });
+  return hops.find((h) => h.hopIndex === hopIndex);
 }
 
 async function run(
@@ -160,13 +139,13 @@ async function run(
   if (!deps?.ledger) {
     return fail(SC_EXECUTOR_UNCONFIGURED, "deps.shipment.ledger is not configured");
   }
-  // Domain calls need an onchain actor for every leg but offer
-  // (whose client travels in the spec).
+  // Every leg needs the caller's onchain identity — offer's client IS
+  // the actor now (audit H-6: no client field travels in payload).
   const actor = evmAddressOf(command.actorRef);
-  if (stepType !== "supply-chain.offer" && !actor) {
-    return fail(
+  if (!actor) {
+    return reject(
       SC_ACTOR_UNRESOLVED,
-      "command.actorRef carries no 0x-address externalReference",
+      "command.actorRef carries no eip155 wallet externalReference",
     );
   }
   try {
@@ -177,7 +156,7 @@ async function run(
         const r = await createShipment(
           {
             shipmentId: p.data.shipmentId,
-            client: p.data.client as `0x${string}`,
+            client: actor,
             hops: p.data.hops as HopSpec[],
           },
           deps,
@@ -187,14 +166,25 @@ async function run(
       case "supply-chain.accept": {
         const p = AcceptPayload.safeParse(command.payload);
         if (!p.success) return invalid(stepType, p.error);
+        const scoped = hopScopeOk(ctx, p.data.hopIndex);
+        if (scoped) return scoped;
         await acceptShipment(
-          p.data.shipmentId, p.data.hopIndex, p.data.offerRef, actor!, deps,
+          p.data.shipmentId, p.data.hopIndex, p.data.offerRef, actor, deps,
         );
         return { status: "DONE", result: { accepted: p.data.hopIndex } };
       }
       case "supply-chain.handoff": {
         const p = HandoffPayload.safeParse(command.payload);
         if (!p.success) return invalid(stepType, p.error);
+        const scoped = hopScopeOk(ctx, p.data.hopIndex);
+        if (scoped) return scoped;
+        const hop = await planHop(deps, p.data.shipmentId, p.data.hopIndex);
+        if (!hop?.receiver) {
+          return reject(
+            SC_PLAN_UNRESOLVED,
+            `hop ${p.data.hopIndex} receiver not derivable from the plan`,
+          );
+        }
         await handoffHop(
           p.data.shipmentId,
           p.data.hopIndex,
@@ -206,8 +196,8 @@ async function run(
               ? { proofOfDelivery: p.data.proofOfDelivery }
               : {}),
           },
-          actor!,
-          p.data.counterparty as `0x${string}`,
+          actor,
+          hop.receiver as `0x${string}`,
           deps,
           p.data.epcis,
           p.data.roles,
@@ -218,35 +208,53 @@ async function run(
       case "supply-chain.settle": {
         const p = SettlePayload.safeParse(command.payload);
         if (!p.success) return invalid(stepType, p.error);
+        const scoped = hopScopeOk(ctx, p.data.hopIndex);
+        if (scoped) return scoped;
         if (!deps.executor) {
           return fail(
             SC_EXECUTOR_UNCONFIGURED,
             "deps.shipment.executor is required for supply-chain.settle",
           );
         }
+        const hop = await planHop(deps, p.data.shipmentId, p.data.hopIndex);
+        if (!hop?.receiver || !hop.planAmountUsdc) {
+          return reject(
+            SC_PLAN_UNRESOLVED,
+            `hop ${p.data.hopIndex} receiver/amount not derivable from the plan`,
+          );
+        }
         await settleHop(
           p.data.shipmentId,
           p.data.hopIndex,
-          p.data.amountUsdc,
-          actor!,
-          p.data.receiver as `0x${string}`,
+          hop.planAmountUsdc,
+          actor,
+          hop.receiver as `0x${string}`,
           deps as ShipmentDeps & {
             executor: NonNullable<ShipmentDeps["executor"]>;
           },
-          { ...(p.data.rail ? { rail: p.data.rail } : {}), ...(p.data.chainId ? { chainId: p.data.chainId } : {}) },
+          { ...(p.data.rail ? { rail: p.data.rail } : {}) },
         );
         return { status: "DONE", result: { settled: p.data.hopIndex } };
       }
       case "supply-chain.verify": {
         const p = VerifyPayload.safeParse(command.payload);
         if (!p.success) return invalid(stepType, p.error);
-        const { outcome: _o, counterparty: _c, shipmentId: _s, hopIndex: _h, ...extra } = p.data;
+        const scoped = hopScopeOk(ctx, p.data.hopIndex);
+        if (scoped) return scoped;
+        const hop = await planHop(deps, p.data.shipmentId, p.data.hopIndex);
+        if (!hop?.receiver) {
+          return reject(
+            SC_PLAN_UNRESOLVED,
+            `hop ${p.data.hopIndex} receiver not derivable from the plan`,
+          );
+        }
+        const { outcome: _o, shipmentId: _s, hopIndex: _h, ...extra } = p.data;
         await verifyHop(
           p.data.shipmentId,
           p.data.hopIndex,
           p.data.outcome,
-          actor!,
-          p.data.counterparty as `0x${string}`,
+          actor,
+          hop.receiver as `0x${string}`,
           deps,
           extra as Parameters<typeof verifyHop>[6],
         );
@@ -271,7 +279,7 @@ export const supplyChainExecutorAdapter: ExecutorPort = {
     // here is a registry wiring bug, fail closed.
     const st = ctx.step?.stepType;
     if (!(SC_STEP_TYPES as readonly string[]).includes(String(st))) {
-      return fail(
+      return reject(
         SC_INVALID_PAYLOAD,
         `stepType "${String(st)}" is not served by the supply-chain adapter`,
       );

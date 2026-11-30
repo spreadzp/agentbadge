@@ -69,6 +69,7 @@ function mkDeps() {
       instances: journalInstancePort(journal, getDefinition),
       resolveWorkflow: getDefinition,
       resolveExecutor: () => executor,
+      allowUnconstrainedActor: true, // 245-9 C-1 opt-out: no auth here
     },
   };
 }

@@ -105,6 +105,7 @@ function mkDeps(
     instances: journalInstancePort(journal, resolveWorkflow),
     resolveWorkflow,
     resolveExecutor,
+    allowUnconstrainedActor: true, // 245-9 C-1 opt-out: no auth here
     now: () => T,
     ...over,
   };
@@ -164,18 +165,43 @@ describe("system.wait (245-6)", () => {
     expect((await journal.getByCommandId(cmd.commandId))?.status).toBe("DONE");
   });
 
-  it("invalid payload → FAILED bounded (WAIT_INVALID_PAYLOAD)", async () => {
-    const { deps } = mkDeps(WAIT_WF);
+  it("no until anywhere → DENIED WAIT_INVALID_PAYLOAD (245-9: boundary refusal is a denial leg)", async () => {
+    const { deps } = mkDeps(WAIT_WF); // WAIT_WF pins no config.until → payload is the fallback
     await boot(deps, WAIT_WF);
     const bad = await dispatch(mkCmd({ stepId: "wait-1", payload: {} }), deps);
-    expect(bad.status).toBe("FAILED");
+    expect(bad.status).toBe("DENIED");
     expect(bad.reasonCode).toBe("WAIT_INVALID_PAYLOAD");
     const badTs = await dispatch(
       mkCmd({ stepId: "wait-1", payload: { until: "not-a-date" } }),
       deps,
     );
-    expect(badTs.status).toBe("FAILED");
+    expect(badTs.status).toBe("DENIED");
     expect(badTs.reasonCode).toBe("WAIT_INVALID_PAYLOAD");
+  });
+
+  it("config.until pins the wake — a hostile payload until cannot move it (245-9 M-3)", async () => {
+    const PINNED: RuntimeWorkflowDefinition = {
+      ...WAIT_WF,
+      steps: WAIT_WF.steps.map((s) =>
+        s.stepId === "wait-1"
+          ? { ...s, config: { until: new Date(1_000_000 + 60_000).toISOString() } }
+          : s,
+      ),
+    };
+    const { deps, journal } = mkDeps(PINNED);
+    await boot(deps, PINNED);
+    // Payload claims "already due" — config wins, step still defers.
+    const w = await dispatch(
+      mkCmd({ stepId: "wait-1", payload: { until: new Date(0).toISOString() } }),
+      deps,
+    );
+    expect(w.status).toBe("PENDING");
+    const row = (await journal.listByInstance("proc-1")).find(
+      (r) => r.stepId === "wait-1",
+    );
+    expect(row?.status).toBe("PENDING");
+    // config-pinned wake, not the payload's epoch.
+    expect(row?.scheduledAtMs).toBe(1_000_000 + 60_000);
   });
 });
 
@@ -280,12 +306,18 @@ describe("system.gate (245-6)", () => {
   };
   const gateCmd = () => mkCmd({ stepId: "g-1" });
 
-  it("no GatePort → fail-closed FAILED GATE_PROVIDER_UNCONFIGURED", async () => {
-    const { deps } = mkDeps(GATE_WF);
+  it("no GatePort → fail-closed DEFERRED, never releases (245-9 M-9)", async () => {
+    // Absent provider = "wait for wiring", not a FAILED mark on every
+    // process reaching the gate — the step re-checks on sweeper ticks.
+    const { deps, journal } = mkDeps(GATE_WF);
     await boot(deps, GATE_WF);
     const out = await dispatch(gateCmd(), deps);
-    expect(out.status).toBe("FAILED");
-    expect(out.reasonCode).toBe("GATE_PROVIDER_UNCONFIGURED");
+    expect(out.status).toBe("PENDING");
+    expect(out.scheduledAtMs).toBeGreaterThan(T); // re-check scheduled
+    const row = (await journal.listByInstance("proc-1")).find(
+      (r) => r.stepId === "g-1",
+    );
+    expect(row?.lastError).toContain("GATE_PROVIDER_UNCONFIGURED");
   });
 
   it("RELEASE → DONE; REJECT → FAILED GATE_REJECTED", async () => {

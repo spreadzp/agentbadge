@@ -7,6 +7,10 @@
  * (any step dependsOn this one) → DONE {timedOut:true} — that
  * continuation IS the timeout path (v1 linear DAG, D-235-25);
  * if nothing follows → terminal FAILED STEP_TIMEOUT.
+ *
+ * `deadline` resolution (245-9 audit M-3): a workflow-pinned
+ * step.config.deadline wins over caller payload — a caller cannot
+ * force the timeout path early on a pinned deadline.
  */
 import { z } from "zod";
 import type { ExecutorPort, InstancePort } from "../ports";
@@ -31,21 +35,23 @@ type TimeoutDeps = {
 export const timeoutExecutor: ExecutorPort = {
   stepTypes: [TIMEOUT_STEP_TYPE],
   async execute(command, ctx) {
-    const parsed = TimeoutPayload.safeParse(command.payload);
+    const pinned = ctx.step?.config?.deadline;
+    const raw = pinned !== undefined ? { deadline: pinned } : command.payload;
+    const parsed = TimeoutPayload.safeParse(raw);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       return {
-        status: "FAILED",
+        status: "REJECTED",
         reasonCode: TIMEOUT_INVALID_PAYLOAD,
-        message: `payload.deadline required (${issue?.path.join(".")}: ${issue?.message})`,
+        message: `deadline required (${issue?.path.join(".")}: ${issue?.message})`,
       };
     }
     const at = Date.parse(parsed.data.deadline);
     if (Number.isNaN(at)) {
       return {
-        status: "FAILED",
+        status: "REJECTED",
         reasonCode: TIMEOUT_INVALID_PAYLOAD,
-        message: `payload.deadline is not a valid timestamp`,
+        message: `deadline is not a valid timestamp`,
       };
     }
     if (ctx.now() < at) {

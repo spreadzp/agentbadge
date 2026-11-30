@@ -4,6 +4,10 @@
  * Reach the step → DEFERRED to `until` (the journal row holds the
  * wake time — survives restart, sweeper re-drives the row). At/past
  * `until` → DONE: the re-run IS the completion, no extra state.
+ *
+ * `until` resolution (245-9 audit M-3): a workflow-pinned
+ * step.config.until wins over caller payload — a caller cannot move
+ * a deadline the definition fixed.
  */
 import { z } from "zod";
 import type { ExecutionOutcome, ExecutorPort } from "../ports";
@@ -15,8 +19,8 @@ const WaitPayload = z.object({
   until: z.string().min(1).max(64),
 });
 
-const invalid = (message: string): ExecutionOutcome => ({
-  status: "FAILED",
+const reject = (message: string): ExecutionOutcome => ({
+  status: "REJECTED",
   reasonCode: WAIT_INVALID_PAYLOAD,
   message,
 });
@@ -24,14 +28,16 @@ const invalid = (message: string): ExecutionOutcome => ({
 export const waitExecutor: ExecutorPort = {
   stepTypes: [WAIT_STEP_TYPE],
   async execute(command, ctx) {
-    const parsed = WaitPayload.safeParse(command.payload);
+    const pinned = ctx.step?.config?.until;
+    const raw = pinned !== undefined ? { until: pinned } : command.payload;
+    const parsed = WaitPayload.safeParse(raw);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
-      return invalid(`payload.until required (${issue?.path.join(".")}: ${issue?.message})`);
+      return reject(`until required (${issue?.path.join(".")}: ${issue?.message})`);
     }
     const at = Date.parse(parsed.data.until);
     if (Number.isNaN(at)) {
-      return invalid(`payload.until is not a valid timestamp: "${parsed.data.until.slice(0, 64)}"`);
+      return reject(`until is not a valid timestamp: "${String(parsed.data.until).slice(0, 64)}"`);
     }
     if (ctx.now() < at) {
       return {

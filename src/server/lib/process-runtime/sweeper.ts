@@ -20,6 +20,7 @@
  */
 import { parseExecutionCommand } from "./commands";
 import { resumeCommand, type DispatchDeps, type DispatchOutcome } from "./dispatch";
+import { isProcessLocked, withProcessLock } from "./locks";
 import type { JournalEntryView } from "./ports";
 
 /** Global attempt cap for lease recovery (board MAX_ATTEMPTS precedent). */
@@ -86,18 +87,36 @@ export async function sweepOnce(deps: SweeperDeps): Promise<SweepResult> {
   for (const row of due) {
     res.due++;
     try {
+      // This process still owns the instance (a live dispatch holds
+      // the lock) — skip rather than queue behind it (audit M-4
+      // head-of-line; the row stays due for the next tick).
+      if (isProcessLocked(row.processInstanceId)) {
+        res.skipped++;
+        continue;
+      }
       const parsed = parseExecutionCommand(row.payload);
-      if (!parsed.ok) {
-        // A row that can never re-parse would re-loop forever — fail it
-        // terminally. Claim first: complete is RUNNING-only.
-        const lease = { owner: "sweeper", untilMs: now() + (deps.leaseMs ?? 30_000) };
-        if (await journal.claim(row.commandId, lease)) {
-          await journal.complete(row.commandId, {
-            status: "FAILED",
-            result: { reasonCode: "COMMAND_UNPARSABLE", message: parsed.rejection.message },
-            lastError: `COMMAND_UNPARSABLE: ${bound(parsed.rejection.message)}`,
-          });
-        }
+      // A stored row must name the command it carries — a payload
+      // whose commandId differs from the row's is corrupt (M-11).
+      if (!parsed.ok || parsed.command.commandId !== row.commandId) {
+        // A row that can never re-parse would re-loop forever — fail
+        // it terminally. Claim under the instance lock so the pass
+        // can't race a live dispatch on the same pid (M-11).
+        const reasonCode = !parsed.ok
+          ? "COMMAND_UNPARSABLE"
+          : "COMMAND_ID_MISMATCH";
+        const message = !parsed.ok
+          ? parsed.rejection.message
+          : `payload commandId ≠ row ${row.commandId}`;
+        await withProcessLock(row.processInstanceId, async () => {
+          const lease = { owner: "sweeper", untilMs: now() + (deps.leaseMs ?? 30_000) };
+          if (await journal.claim(row.commandId, lease)) {
+            await journal.complete(row.commandId, {
+              status: "FAILED",
+              result: { reasonCode, message },
+              lastError: `${reasonCode}: ${bound(message)}`,
+            }, lease);
+          }
+        });
         res.failed++;
         continue;
       }
@@ -116,6 +135,13 @@ export async function sweepOnce(deps: SweeperDeps): Promise<SweepResult> {
   const max = deps.maxAttempts ?? SWEEP_MAX_ATTEMPTS;
   for (const row of expired) {
     try {
+      // Never reschedule a row whose executor is still live in THIS
+      // process (audit C-2): the lock is held here, the row will
+      // complete or the process dies — recovery is not ours to make.
+      if (isProcessLocked(row.processInstanceId)) {
+        res.skipped++;
+        continue;
+      }
       if (row.attempt >= max) {
         await journal.complete(row.commandId, {
           status: "FAILED",
@@ -175,7 +201,9 @@ let _running = false;
 export function startProcessSweeper(
   deps: SweeperDeps & { intervalMs?: number; enabled?: boolean },
 ): void {
-  if (deps.enabled === false) return;
+  // Explicit opt-in (245-9 audit M-11): absent flag must not start
+  // the drain — wiring passes enabled: PROCESS_RUNTIME_ENABLED.
+  if (deps.enabled !== true) return;
   if (_timer) {
     (deps.log ?? console.warn)("[process-sweeper] already running");
     return;
@@ -206,6 +234,7 @@ export function stopProcessSweeper(
     clearIv(_timer);
     _timer = null;
   }
+  _running = false;
 }
 
 /** Test seam — reset module state between cases. */

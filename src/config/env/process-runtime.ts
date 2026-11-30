@@ -27,5 +27,20 @@ export function loadProcessRuntime(
     );
   }
 
-  return { enabled: true, sweepIntervalMs };
+  // 245-9 audit M-4: executor timeout — a hung adapter must not park a
+  // claim until lease expiry. Bounded eagerly like the sweep cadence.
+  const executorTimeoutMs = Number(
+    process.env.PROCESS_EXECUTOR_TIMEOUT_MS ?? 25_000,
+  );
+  if (
+    !Number.isInteger(executorTimeoutMs) ||
+    executorTimeoutMs < 100 ||
+    executorTimeoutMs > 600_000
+  ) {
+    errors.push(
+      "Invalid PROCESS_EXECUTOR_TIMEOUT_MS: expected integer ms in [100, 600000]",
+    );
+  }
+
+  return { enabled: true, sweepIntervalMs, executorTimeoutMs };
 }

@@ -16,10 +16,12 @@
  */
 import { randomUUID } from "node:crypto";
 
+import { PROCESS_CANCEL_STEP_ID, PROCESS_INSTANCE_ID_RE } from "./commands";
 import type { InstancePort, JournalEntryView, JournalPort } from "./ports";
 import type { ActorRef, RuntimeWorkflowDefinition } from "./types";
+import { canonicalJson, definitionHash } from "./workflows/registry";
 
-export type ProcessStatus = "ACTIVE" | "COMPLETED" | "FAILED";
+export type ProcessStatus = "ACTIVE" | "COMPLETED" | "FAILED" | "CANCELLED";
 
 export interface ProcessInstance {
   id: string;
@@ -42,6 +44,9 @@ const initCommandId = (pid: string): string => `init:${pid}`;
 export interface ProcessInitPayload {
   workflowId: string;
   version: string;
+  /** Content hash of the definition at start (245-9 audit M-6):
+   *  a redeploy mutating (id, version) shows as drift on read. */
+  definitionHash?: string;
   context?: Record<string, unknown>;
   initiator?: ActorRef;
 }
@@ -58,15 +63,34 @@ export interface ProcessRuntimeDeps {
 
 export const newProcessInstanceId = (): string => `proc:${randomUUID()}`;
 
-const isInitRow = (e: JournalEntryView): boolean =>
-  e.stepId === PROCESS_INIT_STEP_ID && e.kind === PROCESS_INIT_KIND;
+/**
+ * Init row identity is EXACT (245-9 audit H-4): a row is the init
+ * record only when it is OUR deterministic id in a landed terminal
+ * state — a caller-squatted $init/StartProcess row (different
+ * commandId, non-DONE, or malformed payload) never counts.
+ */
+const isInitRow = (e: JournalEntryView, pid: string): boolean =>
+  e.stepId === PROCESS_INIT_STEP_ID &&
+  e.kind === PROCESS_INIT_KIND &&
+  e.status === "DONE" &&
+  e.commandId === initCommandId(pid);
 
-/** doneSteps — real steps only; the init row can never collide. */
+/** doneSteps — real steps only; lifecycle markers never collide. */
+const LIFECYCLE_STEP_IDS = new Set([PROCESS_INIT_STEP_ID, PROCESS_CANCEL_STEP_ID]);
 const doneStepsOf = (rows: JournalEntryView[]): Set<string> =>
   new Set(
     rows
-      .filter((r) => r.status === "DONE" && r.stepId !== PROCESS_INIT_STEP_ID)
+      .filter((r) => r.status === "DONE" && !LIFECYCLE_STEP_IDS.has(r.stepId))
       .map((r) => r.stepId),
+  );
+
+/** A landed CancelProcess row is the terminal cancel marker (H-2). */
+const isCancelled = (rows: JournalEntryView[]): boolean =>
+  rows.some(
+    (r) =>
+      r.status === "DONE" &&
+      r.stepId === PROCESS_CANCEL_STEP_ID &&
+      r.kind === "CancelProcess",
   );
 
 /**
@@ -81,27 +105,36 @@ export function reconstructInstance(
   init: ProcessInitPayload,
 ): ProcessInstance {
   const done = doneStepsOf(rows);
+  const cancelled = isCancelled(rows);
   const allDone =
     def !== undefined && def.steps.every((s) => done.has(s.stepId));
   const halted =
     !allDone &&
+    !cancelled &&
     rows.some((r) => r.status === "FAILED") &&
     !rows.some((r) => r.status === "PENDING" || r.status === "RUNNING");
-  const currentSteps = def
-    ? def.steps
-        .filter(
-          (s) =>
-            !done.has(s.stepId) &&
-            s.dependsOn.every((d) => done.has(d)),
-        )
-        .map((s) => s.stepId)
-    : [];
+  const currentSteps =
+    def && !cancelled
+      ? def.steps
+          .filter(
+            (s) =>
+              !done.has(s.stepId) &&
+              s.dependsOn.every((d) => done.has(d)),
+          )
+          .map((s) => s.stepId)
+      : [];
   return {
     id: processInstanceId,
     workflowId: init.workflowId,
     version: init.version,
     currentSteps,
-    status: allDone ? "COMPLETED" : halted ? "FAILED" : "ACTIVE",
+    status: allDone
+      ? "COMPLETED"
+      : cancelled
+        ? "CANCELLED"
+        : halted
+          ? "FAILED"
+          : "ACTIVE",
     ...(init.context ? { context: init.context } : {}),
   };
 }
@@ -112,6 +145,9 @@ export interface ProcessView {
   history: JournalEntryView[];
   /** true → workflow definition could not be resolved on read. */
   definitionMissing: boolean;
+  /** true → the registered definition differs from the one the
+   *  instance pinned at start (245-9 audit M-6). */
+  definitionDrift: boolean;
 }
 
 /**
@@ -123,14 +159,22 @@ export async function getProcess(
   deps: Pick<ProcessRuntimeDeps, "journal" | "resolveWorkflow">,
 ): Promise<ProcessView | null> {
   const history = await deps.journal.listByInstance(processInstanceId);
-  const initRow = history.find(isInitRow);
+  const initRow = history.find((e) => isInitRow(e, processInstanceId));
   if (!initRow) return null;
   const init = initRow.payload as ProcessInitPayload;
+  if (typeof init.workflowId !== "string" || typeof init.version !== "string") {
+    // A squatted init-shaped row is not an init record (audit H-4).
+    return null;
+  }
   const def = deps.resolveWorkflow(init.workflowId, init.version);
   return {
     instance: reconstructInstance(processInstanceId, history, def, init),
     history,
     definitionMissing: def === undefined,
+    definitionDrift:
+      def !== undefined &&
+      typeof init.definitionHash === "string" &&
+      definitionHash(def) !== init.definitionHash,
   };
 }
 
@@ -172,9 +216,21 @@ export async function startProcess(
     };
   }
   const pid = args.processInstanceId ?? deps.genInstanceId?.() ?? newProcessInstanceId();
+  // The pid becomes a journal key — it must re-parse everywhere
+  // (commands, sweeper, ops route); reject ids outside the contract.
+  if (!PROCESS_INSTANCE_ID_RE.test(pid)) {
+    return {
+      ok: false,
+      rejection: {
+        code: "INVALID_INSTANCE_ID",
+        message: `processInstanceId "${pid.slice(0, 64)}" is not a valid id`,
+      },
+    };
+  }
   const payload: ProcessInitPayload = {
     workflowId: args.workflowId,
     version: args.version,
+    definitionHash: definitionHash(def),
     ...(args.context ? { context: args.context } : {}),
     ...(args.initiator ? { initiator: args.initiator } : {}),
   };
@@ -186,8 +242,25 @@ export async function startProcess(
     status: "DONE",
     payload,
   });
+  // A duplicate is a replay ONLY for an identical request (audit
+  // M-5): a same-pid start with different workflow/context is a
+  // conflict — the recorded init row wins and the caller is told.
+  if (ins.duplicate) {
+    const recorded = ins.entry.payload as ProcessInitPayload;
+    const same =
+      canonicalJson({ ...recorded, definitionHash: undefined }) ===
+      canonicalJson({ ...payload, definitionHash: undefined });
+    if (!same) {
+      return {
+        ok: false,
+        rejection: {
+          code: "REPLAY_MISMATCH",
+          message: `instance ${pid} exists with different start parameters`,
+        },
+      };
+    }
+  }
   const view = await getProcess(pid, deps);
-  // A duplicate insert still lands here — the recorded init row wins.
   return {
     ok: true,
     instance: view?.instance ??

@@ -7,6 +7,8 @@
  * immutability — the same (workflowId, version) with different
  * content is rejected, an identical re-register is idempotent.
  */
+import { createHash } from "node:crypto";
+
 import {
   RuntimeWorkflowDefinitionSchema,
   type RuntimeWorkflowDefinition,
@@ -45,7 +47,7 @@ const bound = (s: string, n = 200): string =>
   s.replace(ECHO_BAD, "").slice(0, n);
 
 /** Stable canonical JSON — content compare for the immutability rule. */
-const canon = (v: unknown): string =>
+export const canonicalJson = (v: unknown): string =>
   JSON.stringify(v, (_k, x) =>
     x && typeof x === "object" && !Array.isArray(x)
       ? Object.keys(x)
@@ -56,6 +58,14 @@ const canon = (v: unknown): string =>
           }, {})
       : x,
   );
+const canon = canonicalJson;
+
+/** Definition content hash — pinned into the init row so a redeploy
+ *  changing the same (id, version) is detectable per instance
+ *  (245-9 audit M-6). */
+export function definitionHash(def: RuntimeWorkflowDefinition): string {
+  return createHash("sha256").update(canon(def)).digest("hex");
+}
 
 /**
  * Register a definition. `raw` is untrusted input — a JSON import is

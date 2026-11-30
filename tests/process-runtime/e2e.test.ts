@@ -17,7 +17,7 @@ import { randomUUID } from "node:crypto";
 import type {
   ActorRef,
   ExecutionCommand,
-  ProcessStep,
+  RuntimeProcessStep,
   RuntimeWorkflowDefinition,
 } from "../../src/server/lib/process-runtime/index.js";
 import { dispatch } from "../../src/server/lib/process-runtime/dispatch.js";
@@ -46,7 +46,7 @@ const RCV = (i: number) =>
 const actorOf = (addr: `0x${string}`): ActorRef => ({
   type: "AI_AGENT",
   externalReferences: [
-    { namespace: "sc:actors", referenceType: "evm-address", value: addr },
+    { namespace: "eip155:5042002", referenceType: "wallet", value: addr },
   ],
 });
 
@@ -56,9 +56,9 @@ let T = 1_000_000;
 function scHopsWorkflow(
   id: string,
   nHops: number,
-  extra?: (steps: ProcessStep[], last: string) => void,
+  extra?: (steps: RuntimeProcessStep[], last: string) => void,
 ): RuntimeWorkflowDefinition {
-  const steps: ProcessStep[] = [
+  const steps: RuntimeProcessStep[] = [
     { stepId: "offer", stepType: "supply-chain.offer", dependsOn: [], policyRefs: [] },
   ];
   let prev = "offer";
@@ -66,7 +66,9 @@ function scHopsWorkflow(
     for (const t of ["accept", "handoff", "gate", "settle", "verify"] as const) {
       const stepId = `${t}-${i}`;
       const stepType = t === "gate" ? "system.gate" : `supply-chain.${t}`;
-      steps.push({ stepId, stepType, dependsOn: [prev], policyRefs: [] });
+      // config.hopIndex pins the hop — the adapter rejects a payload
+      // naming another hop (245-9 audit H-1).
+      steps.push({ stepId, stepType, dependsOn: [prev], policyRefs: [], config: { hopIndex: i } });
       prev = stepId;
     }
   }
@@ -105,6 +107,8 @@ function harness(wf: RuntimeWorkflowDefinition): Harness {
     resolveWorkflow,
     resolveExecutor,
     now: () => T,
+    allowUnconstrainedActor: true, // 245-9 C-1 opt-out: no auth here
+    allowVolatileJournal: true, // M-10 opt-out: test journal is in-memory
     shipment: { ledger, executor },
     gatePort: releaseGate,
   } as unknown as SweeperDeps;
@@ -134,35 +138,20 @@ function hopLegs(shipmentId: string, i: number, nHops: number) {
     },
     {
       stepId: `handoff-${i}`,
-      payload: {
-        shipmentId,
-        hopIndex: i,
-        counterparty: RCV(i),
-        proofOfDelivery: `pod-${i}`,
-      },
+      // counterparty is the plan receiver — derived, never payload (H-6).
+      payload: { shipmentId, hopIndex: i, proofOfDelivery: `pod-${i}` },
       actor: actorOf(i === 0 ? CLIENT : RCV(i - 1)),
     },
     { stepId: `gate-${i}`, payload: {}, actor: actorOf(CLIENT) },
     {
       stepId: `settle-${i}`,
-      payload: {
-        shipmentId,
-        hopIndex: i,
-        amountUsdc: "10",
-        receiver: RCV(i),
-        rail: "escrow",
-      },
+      // amount+receiver come from the plan via shipmentState.
+      payload: { shipmentId, hopIndex: i, rail: "escrow" },
       actor: actorOf(CLIENT),
     },
     {
       stepId: `verify-${i}`,
-      payload: {
-        shipmentId,
-        hopIndex: i,
-        outcome: "pass",
-        counterparty: RCV(i),
-        score: 1,
-      },
+      payload: { shipmentId, hopIndex: i, outcome: "pass", score: 1 },
       actor: actorOf(i + 1 < nHops ? RCV(i + 1) : CLIENT),
     },
   ];
@@ -183,7 +172,6 @@ describe("S-R1: 3-hop lifecycle via commands only (245-8)", () => {
     const shp = "shp-e2e-r1";
     const offer = await h.drive(pid, "offer", {
       shipmentId: shp,
-      client: CLIENT,
       hops: [0, 1, 2].map((i) => ({ receiver: RCV(i), amountUsdc: "10" })),
     });
     expect(offer.status).toBe("DONE");
@@ -221,7 +209,13 @@ describe("S-R2: durable system.wait inside a running process (245-8)", () => {
         { stepId: "offer", stepType: "supply-chain.offer", dependsOn: [], policyRefs: [] },
         { stepId: "accept-0", stepType: "supply-chain.accept", dependsOn: ["offer"], policyRefs: [] },
         { stepId: "handoff-0", stepType: "supply-chain.handoff", dependsOn: ["accept-0"], policyRefs: [] },
-        { stepId: "wait-0", stepType: "system.wait", dependsOn: ["handoff-0"], policyRefs: [] },
+        {
+          stepId: "wait-0",
+          stepType: "system.wait",
+          dependsOn: ["handoff-0"],
+          policyRefs: [],
+          config: { until: new Date(1_000_000 + 60_000).toISOString() },
+        },
         { stepId: "settle-0", stepType: "supply-chain.settle", dependsOn: ["wait-0"], policyRefs: [] },
         { stepId: "verify-0", stepType: "supply-chain.verify", dependsOn: ["settle-0"], policyRefs: [] },
       ],
@@ -235,18 +229,17 @@ describe("S-R2: durable system.wait inside a running process (245-8)", () => {
     const shp = "shp-e2e-wait";
     await h.drive(pid, "offer", {
       shipmentId: shp,
-      client: CLIENT,
       hops: [{ receiver: RCV(0), amountUsdc: "10" }],
     });
     await h.drive(pid, "accept-0", { shipmentId: shp, hopIndex: 0, offerRef: "o" }, actorOf(RCV(0)));
-    await h.drive(pid, "handoff-0", { shipmentId: shp, hopIndex: 0, counterparty: RCV(0) });
-    const w = await h.drive(pid, "wait-0", { until: new Date(T + 60_000).toISOString() });
+    await h.drive(pid, "handoff-0", { shipmentId: shp, hopIndex: 0 });
+    const w = await h.drive(pid, "wait-0", { until: new Date(T - 1).toISOString() });
     expect(w.status).toBe("PENDING");
     // Settle cannot jump the wait — kernel ordering.
     const early = await h.drive(
       pid,
       "settle-0",
-      { shipmentId: shp, hopIndex: 0, amountUsdc: "10", receiver: RCV(0) },
+      { shipmentId: shp, hopIndex: 0 },
     );
     expect(early.status).toBe("DENIED");
     T += 61_000;
@@ -255,13 +248,13 @@ describe("S-R2: durable system.wait inside a running process (245-8)", () => {
     const s = await h.drive(
       pid,
       "settle-0",
-      { shipmentId: shp, hopIndex: 0, amountUsdc: "10", receiver: RCV(0) },
+      { shipmentId: shp, hopIndex: 0 },
     );
     expect(s.status).toBe("DONE");
     const v = await h.drive(
       pid,
       "verify-0",
-      { shipmentId: shp, hopIndex: 0, outcome: "pass", counterparty: RCV(0) },
+      { shipmentId: shp, hopIndex: 0, outcome: "pass" },
     );
     expect(v.status).toBe("DONE");
     expect((await getProcess(pid, h.deps))?.instance.status).toBe("COMPLETED");
@@ -277,6 +270,7 @@ describe("S-R3: terminal timeout step → FAILED + journalled reason (245-8)", (
         stepType: "system.timeout",
         dependsOn: [last],
         policyRefs: [],
+        config: { deadline: new Date(1_000_000 + 30_000).toISOString() },
       });
     });
     const h = harness(wf);
@@ -288,10 +282,9 @@ describe("S-R3: terminal timeout step → FAILED + journalled reason (245-8)", (
     const shp = "shp-e2e-to";
     await h.drive(pid, "offer", {
       shipmentId: shp,
-      client: CLIENT,
       hops: [{ receiver: RCV(0), amountUsdc: "10" }],
     });
-    const t = await h.drive(pid, "watchdog", { deadline: new Date(T + 30_000).toISOString() });
+    const t = await h.drive(pid, "watchdog", { deadline: new Date(T - 1).toISOString() });
     expect(t.status).toBe("PENDING"); // armed
     T += 31_000;
     await sweepOnce(h.deps);
@@ -316,7 +309,6 @@ describe("S-R4: two concurrent instances — no cross-talk (245-8)", () => {
     const run = async (pid: string, shp: string) => {
       await h.drive(pid, "offer", {
         shipmentId: shp,
-        client: CLIENT,
         hops: [{ receiver: RCV(0), amountUsdc: "10" }],
       });
       for (const leg of hopLegs(shp, 0, 1)) {
@@ -348,11 +340,10 @@ describe("S-R5: crash-recovery through the sweeper (245-8)", () => {
     const shp = "shp-e2e-crash";
     await h.drive(pid, "offer", {
       shipmentId: shp,
-      client: CLIENT,
       hops: [{ receiver: RCV(0), amountUsdc: "10" }],
     });
     await h.drive(pid, "accept-0", { shipmentId: shp, hopIndex: 0, offerRef: "o" }, actorOf(RCV(0)));
-    await h.drive(pid, "handoff-0", { shipmentId: shp, hopIndex: 0, counterparty: RCV(0) });
+    await h.drive(pid, "handoff-0", { shipmentId: shp, hopIndex: 0 });
     await h.drive(pid, "gate-0", {});
     // Crash: settle-0 command journalled + claimed, then "process died".
     const settleCmd: ExecutionCommand = {
@@ -360,7 +351,7 @@ describe("S-R5: crash-recovery through the sweeper (245-8)", () => {
       processInstanceId: pid,
       stepId: "settle-0",
       kind: "CompleteStep",
-      payload: { shipmentId: shp, hopIndex: 0, amountUsdc: "10", receiver: RCV(0) },
+      payload: { shipmentId: shp, hopIndex: 0 },
       actorRef: actorOf(CLIENT),
       issuedAt: new Date(T).toISOString(),
     };
@@ -381,7 +372,7 @@ describe("S-R5: crash-recovery through the sweeper (245-8)", () => {
     const v = await h.drive(
       pid,
       "verify-0",
-      { shipmentId: shp, hopIndex: 0, outcome: "pass", counterparty: RCV(0) },
+      { shipmentId: shp, hopIndex: 0, outcome: "pass" },
     );
     expect(v.status).toBe("DONE");
     expect((await getProcess(pid, h.deps))?.instance.status).toBe("COMPLETED");
@@ -424,13 +415,11 @@ describe("negative set (245-8)", () => {
     );
     await h.drive(pid, "only", {
       shipmentId: "shp-mini",
-      client: CLIENT,
       hops: [{ receiver: RCV(0), amountUsdc: "10" }],
     });
     expect((await getProcess(pid, h.deps))?.instance.status).toBe("COMPLETED");
     const out = await h.drive(pid, "only", {
       shipmentId: "shp-mini",
-      client: CLIENT,
       hops: [{ receiver: RCV(0), amountUsdc: "10" }],
     });
     expect(out.status).toBe("DENIED");
@@ -446,13 +435,12 @@ describe("negative set (245-8)", () => {
       h.deps,
     );
     const cmd: ExecutionCommand = {
-      commandId: "dup-cmd-1",
+      commandId: randomUUID(),
       processInstanceId: pid,
       stepId: "offer",
       kind: "CompleteStep",
       payload: {
         shipmentId: "shp-dup",
-        client: CLIENT,
         hops: [{ receiver: RCV(0), amountUsdc: "10" }],
       },
       actorRef: actorOf(CLIENT),
@@ -485,7 +473,6 @@ describe("negative set (245-8)", () => {
     const h = harness(scHopsWorkflow("sc-e2e", 1));
     const out = await h.drive("proc-ghost", "offer", {
       shipmentId: "s",
-      client: CLIENT,
       hops: [{ receiver: RCV(0), amountUsdc: "10" }],
     });
     expect(out.status).toBe("DENIED");

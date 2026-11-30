@@ -41,7 +41,7 @@ const R1 = ("0x" + "bb".repeat(20)) as `0x${string}`;
 const actorOf = (addr: `0x${string}`): ActorRef => ({
   type: "AI_AGENT",
   externalReferences: [
-    { namespace: "sc:actors", referenceType: "evm-address", value: addr },
+    { namespace: "eip155:5042002", referenceType: "wallet", value: addr },
   ],
 });
 
@@ -83,6 +83,8 @@ function mkDeps(over: Record<string, unknown> = {}) {
     resolveWorkflow,
     resolveExecutor,
     now: () => T,
+    allowUnconstrainedActor: true, // 245-9 C-1 opt-out: no auth here
+    allowVolatileJournal: true, // M-10 opt-out: test journal is in-memory
     shipment: { ledger, executor },
     gatePort: releaseGate,
     ...over,
@@ -106,7 +108,7 @@ registerExecutor(supplyChainExecutorAdapter);
 
 const OFFER = {
   shipmentId: SHIPMENT,
-  client: CLIENT,
+  // client is the caller's eip155 identity — never a payload field (H-6).
   hops: [{ receiver: R1, amountUsdc: "10" }],
 };
 
@@ -137,7 +139,6 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
         payload: {
           shipmentId: SHIPMENT,
           hopIndex: 0,
-          counterparty: R1,
           proofOfDelivery: "pod-1",
         },
       }),
@@ -152,13 +153,7 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
       mkCmd({
         stepId: "settle",
         actorRef: actorOf(CLIENT),
-        payload: {
-          shipmentId: SHIPMENT,
-          hopIndex: 0,
-          amountUsdc: "10",
-          receiver: R1,
-          rail: "escrow",
-        },
+        payload: { shipmentId: SHIPMENT, hopIndex: 0, rail: "escrow" },
       }),
       deps,
     );
@@ -172,7 +167,6 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
           shipmentId: SHIPMENT,
           hopIndex: 0,
           outcome: "pass",
-          counterparty: R1,
           score: 1,
         },
       }),
@@ -216,12 +210,7 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
     const out = await supplyChainExecutorAdapter.execute(
       mkCmd({
         stepId: "settle",
-        payload: {
-          shipmentId: SHIPMENT,
-          hopIndex: 0,
-          amountUsdc: "10",
-          receiver: R1,
-        },
+        payload: { shipmentId: SHIPMENT, hopIndex: 0 },
       }),
       {
         now: () => T,
@@ -233,7 +222,7 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
     expect((out as { reasonCode?: string }).reasonCode).toBe(SC_EXECUTOR_UNCONFIGURED);
   });
 
-  it("actorRef without a 0x reference → FAILED SC_ACTOR_UNRESOLVED", async () => {
+  it("actorRef without a 0x reference → REJECTED SC_ACTOR_UNRESOLVED", async () => {
     const ledger = new InMemoryEconLedgerStore();
     const out = await supplyChainExecutorAdapter.execute(
       mkCmd({
@@ -252,18 +241,20 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
         step: { stepId: "accept", stepType: "supply-chain.accept", dependsOn: [], policyRefs: [] },
       },
     );
-    expect(out.status).toBe("FAILED");
+    expect(out.status).toBe("REJECTED");
     expect((out as { reasonCode?: string }).reasonCode).toBe(SC_ACTOR_UNRESOLVED);
   });
 
-  it("invalid payload → FAILED SC_INVALID_PAYLOAD (bounded)", async () => {
+  it("invalid payload → REJECTED SC_INVALID_PAYLOAD (bounded)", async () => {
     const { deps } = mkDeps();
     await boot(deps);
     const out = await dispatch(
       mkCmd({ stepId: "offer", payload: { shipmentId: SHIPMENT } }),
       deps,
     );
-    expect(out.status).toBe("FAILED");
+    // Executor REJECTED surfaces as a DENIED outcome — a refusal leg,
+    // journalled CANCELLED (245-9 audit H-3), never a FAILED mark.
+    expect(out.status).toBe("DENIED");
     expect(out.reasonCode).toBe(SC_INVALID_PAYLOAD);
   });
 
@@ -333,7 +324,7 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
       mkCmd({
         stepId: "handoff",
         actorRef: actorOf(CLIENT),
-        payload: { shipmentId: SHIPMENT, hopIndex: 0, counterparty: R1 },
+        payload: { shipmentId: SHIPMENT, hopIndex: 0 },
       }),
       deps,
     );
@@ -341,12 +332,7 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
     const settleCmd = mkCmd({
       stepId: "settle",
       actorRef: actorOf(CLIENT),
-      payload: {
-        shipmentId: SHIPMENT,
-        hopIndex: 0,
-        amountUsdc: "10",
-        receiver: R1,
-      },
+      payload: { shipmentId: SHIPMENT, hopIndex: 0 },
     });
     // Crash emulation: insert + claim with an already-expired lease —
     // the row is a RUNNING zombie (ledger may or may not have the pay).

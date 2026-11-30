@@ -4,6 +4,10 @@
  * Delivers {channel, message} through the injected NotifyPort.
  * Channel impls ship with their epics; an unconfigured port is a
  * bounded FAILED — notify is a declared step, never a silent no-op.
+ *
+ * `channel` resolution (245-9 audit M-3): a workflow-pinned
+ * step.config.channel wins over caller payload — the caller can't
+ * reroute a notification the definition addressed.
  */
 import { z } from "zod";
 import type { ExecutorPort, NotifyPort } from "../ports";
@@ -20,13 +24,18 @@ const NotifyPayload = z.object({
 export const notifyExecutor: ExecutorPort = {
   stepTypes: [NOTIFY_STEP_TYPE],
   async execute(command, ctx) {
-    const parsed = NotifyPayload.safeParse(command.payload);
+    const pinned = ctx.step?.config?.channel;
+    const raw =
+      pinned !== undefined
+        ? { ...(command.payload as Record<string, unknown>), channel: pinned }
+        : command.payload;
+    const parsed = NotifyPayload.safeParse(raw);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       return {
-        status: "FAILED",
+        status: "REJECTED",
         reasonCode: NOTIFY_INVALID_PAYLOAD,
-        message: `payload {channel,message} required (${issue?.path.join(".")}: ${issue?.message})`,
+        message: `{channel,message} required (${issue?.path.join(".")}: ${issue?.message})`,
       };
     }
     const port = (ctx.deps as { notifyPort?: NotifyPort }).notifyPort;

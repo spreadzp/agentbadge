@@ -1,0 +1,65 @@
+SLICE-245-9 /arc-audit GATE — remediation gate evidence
+========================================================
+Date: 2026-11-30 (branch epic-245-process-runtime)
+
+External audit (Arc Studio, session 245-audit-process-runtime):
+  verdict BLOCK — 2 Critical / 6 High / 11 Medium
+  findings: docs/EPICS/245-process-runtime-core/reviews/process-runtime-REVIEW.md
+
+Remediation scope (all findings triaged vs code; false positives noted):
+  C-1 forged identity — wallet-scoped sameActor (checks-actors.ts),
+      mandatory expectedActor (absent → ACTOR_LOOKUP_UNCONFIGURED,
+      explicit allowUnconstrainedActor opt-out), system kinds refused at
+      the external entry (SYSTEM_KIND_EXTERNAL) + deterministic sys: id
+      re-derivation (SYS_ID_MISMATCH), reserved sys:/init: ids,
+      kind↔stepType binding (KIND_STEP_MISMATCH), CancelProcess=domain.
+      Bug found by the new tests: expectedActor result wasn't awaited.
+  C-2 double-execution — complete/reschedule fenced on the claimed
+      lease (package 0.6.67: unique per-attempt owner token is the
+      fence; null → LEASE_LOST IN_FLIGHT, never a false DONE); sweeper
+      leg-2 skips pids this process still owns (isProcessLocked).
+  H-1 gate-per-hop — buildSupplyChainWorkflow(hops) emits
+      accept-i/handoff-i/gate-i/settle-i/verify-i with config.hopIndex;
+      adapter rejects payload naming another hop (SC_HOP_SCOPE);
+      supply-chain@1.0.0-h<N> resolves on demand via the factory.
+  H-2 CancelProcess executes — kernel transition, row = cancel marker,
+      instance status CANCELLED.
+  H-3 executor REJECTED outcome → denial leg (journal CANCELLED,
+      DENIED outcome) — boundary refusals never mark the step FAILED.
+  H-5 (replay-compare) — startProcess same-pid + divergent args →
+      REPLAY_MISMATCH; definitionHash stamped on the init row (M-6).
+  M-3 config-first system steps — step.config.until/.deadline/.channel
+      win over caller payload (RuntimeProcessStep runtime-only
+      extension; contract mirror untouched).
+  M-4 executor timeout — Promise.race bound (env
+      PROCESS_EXECUTOR_TIMEOUT_MS, default 25s < leaseMs) →
+      EXECUTOR_TIMEOUT FAILED, inside the live lease.
+  M-7 echo sanitization — shared text.ts: control/format strip,
+      URL+token redaction, length bound on all stored/served text.
+  M-8 check-layer throw → CHECK_ERROR requeue (attempt+1), never a
+      stranded RUNNING row.
+  M-9 gate absent provider → DEFERRED re-check (never releases);
+      holdMs clamped finite≤1h (NaN can't RangeError).
+  M-10 volatile journal (InMemory fallback) refused on money stepTypes
+      (JOURNAL_VOLATILE; allowVolatileJournal opt-out for tests).
+  M-11 sweeper enabled===true required (fail-closed); unparsable rows
+      claimed+failed under the process lock; payload commandId must
+      equal the row's (COMMAND_ID_MISMATCH).
+  locks.ts — ALS reentrancy guard (same-ALS nested lock allowed,
+      foreign reentrancy throws) + isProcessLocked.
+
+Gate results:
+  npx vitest run tests/process-runtime/ → 114/114 green
+    (10 remediation regressions: forge-wash, wallet-match, absent
+     lookup, LEASE_LOST, CancelProcess CANCELLED, EXECUTOR_TIMEOUT,
+     REPLAY_MISMATCH, CHECK_ERROR requeue, JOURNAL_VOLATILE,
+     sweeper skip-locked)
+  npx tsc --noEmit → clean
+  npx eslint (runtime+wiring+env+tests) → clean; all files ≤300 lines
+  Package @agentbadge/database@0.6.67 published + pinned
+    (fenced complete/reschedule, volatile marker; package suite
+     37/37 incl. fencing races)
+  Cross-suite: failures in unrelated suites (openapi artifact, spec
+    schemas, rate-limit headers, consistency-259…) reproduce on the
+    clean baseline with this stack stashed — pre-existing rot, not
+    from this change.

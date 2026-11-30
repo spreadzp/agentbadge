@@ -4,6 +4,7 @@
  * tests/process-runtime/types.test.ts).
  */
 export * from "./types";
+export * from "./text";
 export * from "./workflow-validation";
 export * from "./commands";
 export * from "./ports";

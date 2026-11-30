@@ -12,4 +12,6 @@ export interface ProcessRuntimeEnvConfig {
   enabled: true;
   /** PROCESS_SWEEP_INTERVAL_MS — sweeper drain cadence (245-5). */
   sweepIntervalMs: number;
+  /** PROCESS_EXECUTOR_TIMEOUT_MS — per-executor timeout (245-9 audit M-4). */
+  executorTimeoutMs: number;
 }
