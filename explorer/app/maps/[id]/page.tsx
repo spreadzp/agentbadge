@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
 import { ExplorerApiError } from "@/lib/api";
 import { ssrMap, ssrMapProcesses, ssrWorlds } from "@/lib/api-server";
 import { mountMap } from "@/lib/mount";
@@ -33,17 +32,30 @@ async function MapInner({ params }: { params: Promise<{ id: string }> }) {
   }
 
   // World context: the map's parent WorldView carries the viewMode —
-  // one mechanism for LIVE/RECORDED (D-266-23).
+  // one mechanism for LIVE/RECORDED (D-266-23). A fetch failure here
+  // is an honest error, not a 404 (the map itself mounted fine).
   let world;
   try {
     const worlds = await ssrWorlds();
     world = worlds.data.worlds.find((w) =>
       w.mapIds.includes(mount.manifest.ref.mapId),
     );
-  } catch {
-    world = undefined;
+  } catch (err) {
+    return (
+      <ErrorStateScreen
+        code={err instanceof ExplorerApiError ? err.code : "UNAVAILABLE"}
+        detail="map mounted, but the world view could not be read"
+      />
+    );
   }
-  if (!world) return notFound();
+  if (!world) {
+    return (
+      <ErrorStateScreen
+        code="NOT_FOUND"
+        detail={`no world view declares map ${mount.manifest.ref.mapId}`}
+      />
+    );
+  }
 
   let initial;
   let loadErr: { code: string; detail?: string } | null = null;
