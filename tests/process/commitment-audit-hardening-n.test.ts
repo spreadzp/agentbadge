@@ -240,8 +240,8 @@ describe("237-10 round-4 hardening", () => {
       memo: MEMO,
       expectedSender: SELF,
       mirrorLogs: async () => [
-        { transactionHash: TX, blockNumber: 90n, sender: SELF, data: enc(NEW_RIGHT) },
-        { transactionHash: TX, blockNumber: 50n, sender: SELF, data: enc(OLD_WRONG) },
+        { transactionHash: TX, blockNumber: 90n, timestamp: "90.000000002", sender: SELF, data: enc(NEW_RIGHT) },
+        { transactionHash: TX, blockNumber: 50n, timestamp: "50.000000001", sender: SELF, data: enc(OLD_WRONG) },
       ],
     });
     const hit = await findAnchor(TX);
@@ -282,7 +282,7 @@ describe("237-10 round-4 hardening", () => {
       expectedSender: SELF,
       lookbackBlocks: 100n,
       mirrorLogs: async () => [
-        { transactionHash: TX, blockNumber: 10n, sender: SQUAT, data: enc(OUR) },
+        { transactionHash: TX, blockNumber: 10n, timestamp: "10.000000000", sender: SQUAT, data: enc(OUR) },
       ],
     });
     const hit = await findAnchor(TX);
@@ -393,9 +393,9 @@ describe("237-10 round-4 hardening", () => {
       memo: MEMO,
       expectedSender: SELF,
       mirrorLogs: async () => [
-        { transactionHash: TX, blockNumber: 90n, index: 2, sender: SELF, data: enc(NEW_RIGHT) },
-        { transactionHash: TX, blockNumber: 90n, index: 1, sender: SELF, data: enc(OLD_WRONG) },
-        { transactionHash: TX, blockNumber: 90n, index: 0, sender: SELF, data: enc(OLD_WRONG) },
+        { transactionHash: TX, blockNumber: 90n, index: 2, timestamp: "90.000000003", sender: SELF, data: enc(NEW_RIGHT) },
+        { transactionHash: TX, blockNumber: 90n, index: 1, timestamp: "90.000000001", sender: SELF, data: enc(OLD_WRONG) },
+        { transactionHash: TX, blockNumber: 90n, index: 0, timestamp: "90.000000000", sender: SELF, data: enc(OLD_WRONG) },
       ],
     });
     const hit = await findAnchor(TX);
@@ -419,5 +419,86 @@ describe("237-10 round-4 hardening", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+  it("N-50: same-block cross-tx ordering uses consensus timestamp, not index", async () => {
+    const { encodeAbiParameters } = await import("viem");
+    const enc = (memo: Hex) =>
+      encodeAbiParameters(
+        [{ type: "bytes32" }, { type: "bytes" }, { type: "uint256" }],
+        [`0x${"00".repeat(32)}`, memo, 0n],
+      );
+    const OLD_WRONG = `0x${"aa".repeat(32)}` as Hex;
+    const NEW_RIGHT = `0x${"bb".repeat(32)}` as Hex;
+    // List order and index both say OLD is newest (desc + index 2 vs
+    // index 0), but the consensus TIMESTAMP says NEW is later — the
+    // sort must consult ts, not index (N-50).
+    const findAnchor = createFindAnchor({
+      read: {
+        getLogs: async () => [],
+        getBlock: async () => ({ timestamp: 0n }),
+        getBlockNumber: async () => 100n,
+      } as never,
+      memo: MEMO,
+      expectedSender: SELF,
+      mirrorLogs: async () => [
+        { transactionHash: TX, blockNumber: 90n, index: 2, timestamp: "90.000000001", sender: SELF, data: enc(OLD_WRONG) },
+        { transactionHash: TX, blockNumber: 90n, index: 0, timestamp: "90.000000009", sender: SELF, data: enc(NEW_RIGHT) },
+      ],
+    });
+    const hit = await findAnchor(TX);
+    expect(hit?.memoData).toBe(NEW_RIGHT); // later consensus ts wins
+  });
+
+  it("N-48: createMirrorLogs issues a bounded timestamp range", async () => {
+    const { createMirrorLogs } = await import(
+      "../../src/server/lib/verify/find-anchor"
+    );
+    const urls: string[] = [];
+    const orig = globalThis.fetch;
+    globalThis.fetch = (async (u: unknown) => {
+      urls.push(String(u));
+      return {
+        ok: true,
+        json: async () => ({ logs: [] }),
+      } as Response;
+    }) as typeof fetch;
+    try {
+      const ml = createMirrorLogs("https://mirror.test");
+      await ml({ contract: MEMO, memoId: TX, sender: SELF });
+    } finally {
+      globalThis.fetch = orig;
+    }
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain("timestamp=gte:");
+    expect(urls[0]).toContain("timestamp=lte:");
+    expect(urls[0]).toContain("topic1=0x"); // sender pinned
+    // ≤ 7-day window (mirror rejects wider ranges)
+    const gte = Number(/timestamp=gte:(\d+)\./.exec(urls[0])![1]);
+    const lte = Number(/timestamp=lte:(\d+)\./.exec(urls[0])![1]);
+    expect(lte - gte).toBeLessThanOrEqual(7 * 86_400);
+  });
+
+  it("N-41: withDeadline clears its timer and rejects on a hang", async () => {
+    const { withDeadline } = await import(
+      "../../src/server/lib/with-deadline"
+    );
+    await expect(
+      withDeadline(new Promise(() => {}), 5),
+    ).rejects.toThrow("findAnchor timed out");
+    // loser resolves later — the process must not carry a live timer
+    await expect(withDeadline(Promise.resolve(7), 5_000)).resolves.toBe(7);
+  });
+
+  it("N-47: NaN attempts is rejected on write", () => {
+    const store = createMemoryCommitmentAnchorStore();
+    expect(() =>
+      store.put({
+        commitmentId: "c3",
+        memoId: TX,
+        artifactHash: TX,
+        status: "pending",
+        attempts: NaN,
+      }),
+    ).toThrow(/malformed/);
   });
 });

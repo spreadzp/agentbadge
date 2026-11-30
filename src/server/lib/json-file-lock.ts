@@ -18,9 +18,10 @@
  * inside it, so two waiters can't rename-swap each other's live
  * locks. Release unlinks only when the file still carries OUR token —
  * a stalled holder can't delete a successor.
- * N-42 (documented best-effort): beyond STALE_MS a live-but-stalled
- * holder's lock can be broken; keep holds far under 30s. The residual
- * stat→unlink race needs a crashed breaker + two waiters — accepted.
+ * N-42/N-52 (documented best-effort): beyond STALE_MS a live-but-
+ * stalled holder's lock can be broken; keep holds far under 30s. The
+ * residual stat→unlink race is reachable whenever a holder releases
+ * inside a breaker's stat→unlink window — accepted; holds are short.
  */
 import {
   closeSync,
@@ -104,8 +105,9 @@ export function withFileLock<T>(path: string, fn: () => T): T {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
       if (stale(lockPath)) {
         breakLock(lockPath);
-        continue;
       }
+      // N-52: after a break attempt fall through to sleep+deadline —
+      // a crashed breaker's fresh .break must not hot-spin the loop.
       if (Date.now() > deadline) {
         throw new Error(
           `json store lock ${lockPath}: acquisition timed out (writer deadlock or stolen lock)`,
@@ -114,24 +116,21 @@ export function withFileLock<T>(path: string, fn: () => T): T {
       spinSleep(SPIN_MS);
       continue;
     }
+    let written = false;
     try {
       writeFileSync(fd, token);
+      written = true;
       return fn();
-    } catch (e2) {
-      // N-40: clean ONLY an empty lock — our write never landed. Any
-      // other content is a successor's live lock (stale-broken while
-      // we were suspended); unlinking it would contradict the token
-      // rule and reopen the W1/W2 mutual-exclusion hole.
-      try {
-        if (readFileSync(lockPath, "utf8") === "") unlinkSync(lockPath);
-      } catch {
-        /* already gone */
-      }
-      throw e2;
     } finally {
       closeSync(fd);
+      // N-40/N-52: unlink ONLY when OUR write threw (we own this fd —
+      // the file is ours regardless of contents incl. partial junk).
+      // Any other content belongs to a successor whose wx landed after
+      // a stale-break; their token must never be deleted here.
       try {
-        if (readFileSync(lockPath, "utf8") === token) unlinkSync(lockPath);
+        if (!written || readFileSync(lockPath, "utf8") === token) {
+          unlinkSync(lockPath);
+        }
       } catch {
         /* already gone — stale-broken; harmless */
       }

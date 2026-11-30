@@ -57,7 +57,7 @@ export interface AnchorStore {
 }
 
 /** "anchored" is unwriteable without the confirmation proof. */
-function assertAnchorable(r: AnchorRecord): void {
+export function assertAnchorable(r: AnchorRecord): void {
   if (r.status === "anchored" && (!r.txHash || !r.blockNumber)) {
     throw new Error(
       `anchor record ${r.verdictId}: status "anchored" requires txHash + blockNumber`,
@@ -68,7 +68,7 @@ function assertAnchorable(r: AnchorRecord): void {
 /** Monotonic anchored: no status regression AND the confirmed fields
  *  are immutable (F-5 — a second confirmed tx can't rewrite the
  *  first; identity fields pinned too). */
-function assertNoAnchoredRegression(cur: AnchorRecord, next: AnchorRecord): void {
+export function assertNoAnchoredRegression(cur: AnchorRecord, next: AnchorRecord): void {
   if (cur.status !== "anchored") return;
   if (next.status !== "anchored") {
     throw new Error(
@@ -97,7 +97,7 @@ function loadJson(file: string): AnchorRecord[] {
   return raw;
 }
 
-function assertRowShape(r: AnchorRecord): void {
+export function assertRowShape(r: AnchorRecord): void {
   if (
     r === null ||
     typeof r !== "object" ||

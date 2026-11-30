@@ -2,6 +2,7 @@
  *  The send is the ONLY step whose failure reschedules. */
 import type { Hex } from "viem";
 import { logger } from "@agentbadge/passport/logger";
+import { LOOKUP_TIMEOUT_MS, withDeadline } from "../../with-deadline";
 import { anchorCommitment } from "./anchor";
 import type { CommitmentAnchorerDeps } from "./anchor-outbox";
 import type { CommitmentAnchorRecord } from "./anchor-store";
@@ -25,12 +26,6 @@ export interface AttemptEngine {
   /** Await outstanding consumer notifications (script drain — N-26). */
   drainNotify(): Promise<void>;
 }
-
-/** N-41: lookup deadline — a hang counts as a lookup error. */
-const LOOKUP_TIMEOUT_MS = 30_000;
-const withDeadline = <T>(p: Promise<T>, ms: number): Promise<T> =>
-  Promise.race([p, new Promise<never>((_, rej) =>
-    setTimeout(() => rej(new Error("findAnchor timed out")), ms))]);
 
 export function createAttemptEngine(
   deps: CommitmentAnchorerDeps,
@@ -214,9 +209,11 @@ export function createAttemptEngine(
       expectedSigner: deps.expectedSigner,
       chainId: deps.chainId,
     });
-    // N-43: artifactHash may not exist post schema-fail — no throw.
-    if (artifact.artifactHash?.value !== undefined &&
-      rec.artifactHash !== artifact.artifactHash.value) {
+    // N-43/N-55: artifactHash may not exist post schema-fail — flag
+    // it as its own issue rather than silently skipping the compare.
+    if (artifact.artifactHash?.value === undefined) {
+      integrity.push("artifact artifactHash missing");
+    } else if (rec.artifactHash !== artifact.artifactHash.value) {
       integrity.push(
         `anchor row hash ${rec.artifactHash} ≠ artifact ${artifact.artifactHash.value}`,
       );

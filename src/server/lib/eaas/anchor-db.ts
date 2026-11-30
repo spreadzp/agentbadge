@@ -3,6 +3,7 @@
 // mirror and persists the patched row (status/attempts/txHash/…).
 
 import type { EaasAnchorRepository } from "@agentbadge/database";
+import { assertAnchorable, assertNoAnchoredRegression, assertRowShape } from "./anchor-store";
 import type { Hex } from "viem";
 
 import { DbWriteBehind } from "../db-mirror";
@@ -49,8 +50,14 @@ export function createDbAnchorStore(
   return {
     ready: () => wb.ready(),
     flush: () => wb.flush(),
-    get: (id) => map.get(id),
+    get: (id) => { const r = map.get(id); return r ? { ...r } : undefined; },
     put(r) {
+      // N-53: the DB store enforces the same invariants as the JSON
+      // and memory stores — a regression can't ride repo upserts.
+      assertRowShape(r);
+      assertAnchorable(r);
+      const cur = map.get(r.verdictId);
+      if (cur) assertNoAnchoredRegression(cur, r);
       map.set(r.verdictId, r);
       persist(r);
     },
@@ -58,18 +65,25 @@ export function createDbAnchorStore(
     // row is never reset by a racing enqueue.
     putIfAbsent(r) {
       if (map.has(r.verdictId)) return false;
+      assertRowShape(r);
+      assertAnchorable(r);
       map.set(r.verdictId, r);
       persist(r);
       return true;
     },
     patch(id, patch) {
       const cur = map.get(id);
-      if (!cur) return;
+      // N-53: missing row throws like every other store (silent no-op
+      // hid the row-lost-mid-send path).
+      if (!cur) throw new Error(`anchor record ${id}: patch on missing row`);
       const merged: AnchorRecord = { ...cur, ...patch, verdictId: id };
+      assertRowShape(merged);
+      assertAnchorable(merged);
+      assertNoAnchoredRegression(cur, merged);
       map.set(id, merged);
       persist(merged);
     },
-    list: () => [...map.values()],
+    list: () => [...map.values()].map((r) => ({ ...r })),
     getByTxHash(txHash: string) {
       const h = txHash.toLowerCase();
       for (const r of map.values()) {

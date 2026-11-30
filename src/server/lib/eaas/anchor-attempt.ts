@@ -4,6 +4,7 @@ import type { Hex } from "viem";
 import { encodeFunctionData } from "viem";
 import { MEMO_ABI } from "@agentbadge/circle-payments";
 import { logger } from "@agentbadge/passport/logger";
+import { LOOKUP_TIMEOUT_MS, withDeadline } from "../with-deadline";
 import type { AnchorerDeps } from "./anchor";
 import { artifactHashOf } from "./anchor";
 import { verifyVerdictSignature } from "./verdict";
@@ -25,12 +26,6 @@ function anchorTxData(
   return { to: deps.memo, data };
 }
 
-
-/** N-41: lookup deadline — a hang counts as a lookup error. */
-const LOOKUP_TIMEOUT_MS = 30_000;
-const withDeadline = <T>(p: Promise<T>, ms: number): Promise<T> =>
-  Promise.race([p, new Promise<never>((_, rej) =>
-    setTimeout(() => rej(new Error("findAnchor timed out")), ms))]);
 
 export interface EaasAttemptEngine {
   attempt(verdictId: Hex, stored: StoredVerdict): Promise<void>;
@@ -103,7 +98,7 @@ export function createEaasAttemptEngine(
       inflight.delete(verdictId);
       armTimer(verdictId, stored, deps.backoffMs * 2 ** (attempts - 1));
     } else {
-      // N-16/N-43: terminal — prune both maps.
+        // N-16/N-43: terminal — prune both maps.
       chainGen.delete(verdictId);
       lookupFails.delete(verdictId);
     }
@@ -192,8 +187,7 @@ export function createEaasAttemptEngine(
     // attest or a verdict whose signature doesn't recover. Deterministic
     // → terminal "failed" (retrying can't fix content).
     const issues: string[] = [];
-    // N-43: an unhashable artifact fails the GATE — a thrown attempt
-    // would leave the row pending with no timer.
+    // N-43: unhashable artifact fails the GATE, not the attempt.
     let actualHash: Hex | undefined;
     try {
       actualHash = artifactHashOf(stored.artifact);
@@ -218,8 +212,15 @@ export function createEaasAttemptEngine(
       issues.push(
         `evaluator ${stored.artifact.evaluator} ≠ expected ${deps.expectedEvaluator}`,
       );
-    } else if (!verifyVerdictSignature(stored.artifact)) {
-      issues.push("verdict signature does not recover");
+    } else {
+      // N-55: malformed signature THROWS — fail the gate.
+      try {
+        if (!verifyVerdictSignature(stored.artifact)) {
+          issues.push("verdict signature does not recover");
+        }
+      } catch {
+        issues.push("verdict signature malformed");
+      }
     }
     // N-38: bind the chain — a verdict signed for another chain by the
     // same key must not anchor here.

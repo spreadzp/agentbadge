@@ -1,14 +1,9 @@
-/**
- * Verify-side memo anchor reads — moved out of lib/eaas/anchor.ts
- * (154-4) so the anchor module stays under the file-size gate while
- * the lookup surface lives next to lib/verify/lookup.ts (180-1).
- *
- * createFindAnchor: getLogs(Memo, memoId) → tx + block + memoData +
- * block time. The event-shape decode lives here, next to the send path
- * it verifies.
- */
+/** Verify-side memo anchor reads (154-4, lives by lib/verify).
+ *  createFindAnchor: getLogs(Memo, memoId) → tx + block + memoData +
+ *  block time, decoded next to the send path it verifies. */
 
 import { decodeAbiParameters, toEventSelector, type Hex } from "viem";
+import { logger } from "@agentbadge/passport/logger";
 import { MEMO_ABI } from "@agentbadge/circle-payments";
 import type { AnchorStatus } from "../eaas/anchor";
 
@@ -57,9 +52,7 @@ export function createFindAnchor(deps: {
      *  fail-open. */
     getBlockNumber: () => Promise<bigint>;
   };
-  /** N-18 mirror-node seam: Hedera `/contracts/{c}/results/logs` serves
-   *  logs by topic without block paging — the lookup's primary path
-   *  when wired (memoId is Memo topic3). */
+  /** N-18 mirror-node seam — logs by topic, no block paging. */
   mirrorLogs?: (a: {
     contract: `0x${string}`;
     memoId: Hex;
@@ -69,19 +62,19 @@ export function createFindAnchor(deps: {
     readonly {
       transactionHash: Hex;
       blockNumber: bigint;
-      /** N-39: mirror log_index — same-block ordering. */
+      /** N-39/N-50: log_index restarts per execution — order by
+       *  (block, consensus timestamp ns string, index). */
       index?: number;
+      timestamp?: string;
       sender?: string;
       /** Raw non-indexed event data — decoded for memoData. */
       data: Hex;
     }[]
   >;
   memo: `0x${string}`;
-  /** 237-10 M-7: the Memo contract has no owner-gate — anyone may emit
-   *  Memo(sender, …, memoId, memo) for an existing memoId. When set,
-   *  logs are preferentially matched on this sender so a squatter's
-   *  earlier log can't shadow the real anchor; a squatter-only result
-   *  still surfaces (first log) so contextMatches reports it. */
+  /** 237-10 M-7/N-32: Memo is ungated — a squatter can emit the same
+   *  memoId. When set, sender-matching wins; squatter-only hits still
+   *  surface so contextMatches can flag them. */
   expectedSender?: `0x${string}`;
   /** First block to scan — e.g. the memo contract's deploy block.
    *  Default: `head − lookbackBlocks` when lookbackBlocks is set,
@@ -103,10 +96,9 @@ export function createFindAnchor(deps: {
       event: MEMO_ABI[2],
       args: { memoId },
     };
-    // N-18/N-32: mirror node by topic — no block paging. A miss
-    // (unwired, empty, or SQUATTER-ONLY hits when expectedSender is
-    // pinned — N-32) falls through to bounded RPC paging: an attacker
-    // flooding >25 Memo events must not hide our anchor.
+    // N-18/N-32: mirror by topic — no block paging. A miss (unwired,
+    // empty, or squatter-only under a pinned sender) falls through to
+    // bounded RPC: a >25-event flood can't hide our anchor.
     if (deps.mirrorLogs) {
       const hits = await deps.mirrorLogs({
         contract: deps.memo,
@@ -114,30 +106,35 @@ export function createFindAnchor(deps: {
         ...(deps.expectedSender !== undefined
           ? { sender: deps.expectedSender }
           : {}),
-      }).catch(() => []); // mirror down → bounded RPC scan, not fail
+      }).catch((e) => {
+        // N-48: mirror failures must be VISIBLE — a silent fall-
+        // through hid the missing timestamp range for a whole round.
+        logger.warn("mirror logs lookup failed — RPC fallback", {
+          err: e instanceof Error ? e.message : String(e),
+        });
+        return [];
+      });
       const expected = deps.expectedSender?.toLowerCase();
       const ours = expected
         ? hits.filter((h) => h.sender?.toLowerCase() === expected)
         : hits;
       const usable = expected !== undefined ? ours : hits;
       if (usable.length > 0) {
-        // N-27/N-39: mirror returns DESC — reverse to chronological,
-        // then stable-sort (blockNumber, logIndex) so same-block ties
-        // keep the reversed order and .at(-1) is truly the latest.
+        // N-27/N-39/N-50: sort (block, consensus ts, index) — index
+        // restarts per execution; consensus ts orders same-block txs.
         return usable
           .map((h) => ({
             transactionHash: h.transactionHash,
             blockNumber: h.blockNumber,
+            ts: parseConsTs(h.timestamp),
             logIndex: h.index ?? 0,
             args: { sender: h.sender, memo: decodeMemoData(h.data) },
           }))
-          .reverse()
           .sort((a, b) =>
-            a.blockNumber < b.blockNumber
-              ? -1
-              : a.blockNumber > b.blockNumber
-                ? 1
-                : a.logIndex - b.logIndex,
+            a.blockNumber !== b.blockNumber
+              ? a.blockNumber < b.blockNumber ? -1 : 1
+              : a.ts !== b.ts ? (a.ts < b.ts ? -1 : 1)
+              : a.logIndex - b.logIndex,
           );
       }
     }
@@ -184,7 +181,7 @@ export function createFindAnchor(deps: {
     return all;
   };
   return async (memoId) => {
-    const logs = await getAllLogs(memoId);
+    const logs = await getAllLogs(memoId); // asc order both paths
     const expected = deps.expectedSender?.toLowerCase();
     const matching = expected
       ? logs.filter(
@@ -215,6 +212,12 @@ export function createFindAnchor(deps: {
   };
 }
 
+/** Mirror consensus timestamp "secs.nanos" → nanos as bigint. */
+function parseConsTs(ts?: string): bigint {
+  const [sec = "0", ns = "0"] = (ts ?? "").split(".");
+  return BigInt(sec) * 1_000_000_000n + BigInt(ns.padEnd(9, "0").slice(0, 9));
+}
+
 /** Decode Memo's non-indexed args (callDataHash, memo, memoIndex) →
  *  the `memo` bytes the record's artifactHash must equal. */
 function decodeMemoData(data: Hex): Hex {
@@ -236,20 +239,28 @@ function decodeMemoData(data: Hex): Hex {
  * one REST call — the heal path's relay-cap-immune lookup.
  */
 export function createMirrorLogs(mirrorUrl: string) {
-  const topic0 = toEventSelector(MEMO_ABI[2] as never);
+  const topic0 = toEventSelector(MEMO_ABI[2] as never); // Memo
   return async (a: {
     contract: `0x${string}`;
     memoId: Hex;
     sender?: `0x${string}`;
+    /** N-48: mirror REQUIRES a timestamp range ≤7d — without one the
+     *  node 400s and the whole mirror path silently never ran. Anchors
+     *  are recent by construction; older rows fall through to RPC. */
+    sinceSec?: number;
+    untilSec?: number;
   }) => {
+    const until = a.untilSec ?? Math.floor(Date.now() / 1000);
+    const since = a.sinceSec ?? until - 7 * 86_400 + 60;
     // N-32: topic1 = sender (left-padded to 32 bytes) — the ungated
     // Memo contract can't flood our anchor out of the window.
     const t1 = a.sender
       ? `&topic1=0x${a.sender.slice(2).toLowerCase().padStart(64, "0")}`
       : "";
     // N-41: a stalled mirror must not hang findAnchor forever.
+    // N-48: the query REQUIRES a timestamp range ≤7d — nanos form.
     const res = await fetch(
-      `${mirrorUrl}/api/v1/contracts/${a.contract}/results/logs?topic0=${topic0}&topic3=${a.memoId}${t1}&order=desc&limit=25`,
+      `${mirrorUrl}/api/v1/contracts/${a.contract}/results/logs?topic0=${topic0}&topic3=${a.memoId}${t1}&timestamp=gte:${since}.000000000&timestamp=lte:${until}.999999999&order=desc&limit=25`,
       { signal: AbortSignal.timeout(5_000) },
     );
     if (!res.ok) throw new Error(`mirror node ${res.status}`);
@@ -258,6 +269,7 @@ export function createMirrorLogs(mirrorUrl: string) {
         transaction_hash: Hex;
         block_number: number;
         index?: number;
+        timestamp?: string;
         topics?: Hex[];
         data: Hex;
       }[];
@@ -265,7 +277,8 @@ export function createMirrorLogs(mirrorUrl: string) {
     return (body.logs ?? []).map((l) => ({
       transactionHash: l.transaction_hash,
       blockNumber: BigInt(l.block_number),
-      index: l.index ?? 0, // N-39: same-block ordering
+      index: l.index ?? 0, // N-39/N-50: execution-local; ts orders
+      timestamp: l.timestamp,
       sender: l.topics?.[1] ? `0x${l.topics[1].slice(-40)}` : undefined,
       data: l.data,
     }));
