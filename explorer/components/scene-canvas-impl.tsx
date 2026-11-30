@@ -10,7 +10,7 @@
  * scene models only (G38/G39 — ticker interpolates presentation,
  * never asserts intermediate positions as facts).
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Application, Container, Graphics, Text } from "pixi.js";
 import {
   cameraBoundsFor,
@@ -123,6 +123,9 @@ export default function SceneCanvasImpl({
   const edgeMetaRef = useRef(new Map<Container, { from: string; to: string }>());
   const onSelectRef = useRef(onSelect);
   const selectedRef = useRef(selected);
+  // Pixi init is async (app.init()): effects that draw must re-run
+  // when the app becomes ready — a ref alone never triggers that.
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     onSelectRef.current = onSelect;
@@ -168,6 +171,7 @@ export default function SceneCanvasImpl({
       app.stage.addChild(world);
       layersRef.current = { world, edges, nodes, assets, labels, ring };
       world.position.set(app.screen.width / 2, app.screen.height / 2 - 40);
+      setReady(true);
 
       // bounded zoom (wheel) + bounded pan (stage drag)
       app.canvas.addEventListener(
@@ -430,7 +434,7 @@ export default function SceneCanvasImpl({
     }
 
     prevModelRef.current = model;
-  }, [model, layout, scene, presentation]);
+  }, [model, layout, scene, presentation, ready]);
 
   // ── selection ring ─────────────────────────────────────────────
   useEffect(() => {
@@ -450,7 +454,7 @@ export default function SceneCanvasImpl({
       .poly([0, -13, 12, 0, 0, 13, -12, 0], true)
       .stroke({ color: SELECT, width: 2, alpha: 0.9 });
     ring.position.set(p.x, p.y);
-  }, [selected, model]);
+  }, [selected, model, ready]);
 
   // ── replay dim (activeIds) — dim, never hide ────────────────────
   // Refs hold imperative Pixi display objects; mutating their alpha is
@@ -476,7 +480,7 @@ export default function SceneCanvasImpl({
       // eslint-disable-next-line react-hooks/immutability
       v.alpha = activeIds ? (activeIds.has(id) ? 1 : 0.28) : 1;
     }
-  }, [activeIds, model]);
+  }, [activeIds, model, ready]);
 
   const resetCamera = () => {
     const app = appRef.current;
