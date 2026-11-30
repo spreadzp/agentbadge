@@ -34,9 +34,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'473fb28a7e6b7e0d65527399c8cd2dfa8f922c7597651f75397284f4c183c550'>;
+  StorageHashBase<'1c32c410f4f93ed870a23fce3cfa5ebb266fc93687ad6919f98a08eae49db231'>;
 export type ExecutionHash =
-  ExecutionHashBase<'936908f4d83dc858475b5e6269c77b375afe70c77f32078e881904f4bbe81b09'>;
+  ExecutionHashBase<'a2683b69a6f1969f53a947544299e6e46ffc9a9f272fcf7f58a42db3086448c3'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -1755,6 +1755,11 @@ export type FieldOutputTypes = {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
+    readonly ReceiptPullSig: {
+      readonly sigHash: CodecTypes['pg/text@1']['output'];
+      readonly expiresAtMs: CodecTypes['pg/int8@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
     readonly ReconciliationException: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly type: CodecTypes['pg/text@1']['output'];
@@ -1785,6 +1790,20 @@ export type FieldOutputTypes = {
       readonly payload: CodecTypes['pg/json@1']['output'];
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
+    readonly RefundRecord: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly network: CodecTypes['pg/text@1']['output'] | null;
+      readonly payer: CodecTypes['pg/text@1']['output'];
+      readonly nonce: CodecTypes['pg/text@1']['output'] | null;
+      readonly amountAtomic: CodecTypes['pg/text@1']['output'] | null;
+      readonly asset: CodecTypes['pg/text@1']['output'] | null;
+      readonly paymentTx: CodecTypes['pg/text@1']['output'] | null;
+      readonly refundTx: CodecTypes['pg/text@1']['output'] | null;
+      readonly state: CodecTypes['pg/text@1']['output'];
+      readonly reason: CodecTypes['pg/text@1']['output'];
+      readonly source: CodecTypes['pg/text@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
     readonly ReputationFact: {
       readonly id: CodecTypes['pg/text@1']['output'];
@@ -1978,6 +1997,7 @@ export type FieldOutputTypes = {
       readonly currency: CodecTypes['pg/text@1']['output'];
       readonly network: CodecTypes['pg/text@1']['output'];
       readonly payerAddress: CodecTypes['pg/text@1']['output'];
+      readonly nonce: CodecTypes['pg/text@1']['output'] | null;
       readonly txHash: CodecTypes['pg/text@1']['output'] | null;
       readonly createdAtMs: CodecTypes['pg/int8@1']['output'];
       readonly payload: CodecTypes['pg/json@1']['output'];
@@ -2005,6 +2025,22 @@ export type FieldOutputTypes = {
       readonly payload: CodecTypes['pg/json@1']['output'];
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
+    readonly VerifiedPayment: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly network: CodecTypes['pg/text@1']['output'];
+      readonly payer: CodecTypes['pg/text@1']['output'];
+      readonly nonce: CodecTypes['pg/text@1']['output'];
+      readonly paymentTx: CodecTypes['pg/text@1']['output'] | null;
+      readonly amountAtomic: CodecTypes['pg/text@1']['output'] | null;
+      readonly asset: CodecTypes['pg/text@1']['output'] | null;
+      readonly resource: CodecTypes['pg/text@1']['output'];
+      readonly requirements: CodecTypes['pg/json@1']['output'];
+      readonly verifiedAtMs: CodecTypes['pg/int8@1']['output'];
+      readonly expiresAtMs: CodecTypes['pg/int8@1']['output'];
+      readonly state: CodecTypes['pg/text@1']['output'];
+      readonly flipLoggedAtMs: CodecTypes['pg/int8@1']['output'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
     readonly WebhookOutbox: {
       readonly id: CodecTypes['pg/text@1']['output'];
@@ -3537,6 +3573,11 @@ export type FieldInputTypes = {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
+    readonly ReceiptPullSig: {
+      readonly sigHash: CodecTypes['pg/text@1']['input'];
+      readonly expiresAtMs: CodecTypes['pg/int8@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
     readonly ReconciliationException: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly type: CodecTypes['pg/text@1']['input'];
@@ -3567,6 +3608,20 @@ export type FieldInputTypes = {
       readonly payload: CodecTypes['pg/json@1']['input'];
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
+    readonly RefundRecord: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly network: CodecTypes['pg/text@1']['input'] | null;
+      readonly payer: CodecTypes['pg/text@1']['input'];
+      readonly nonce: CodecTypes['pg/text@1']['input'] | null;
+      readonly amountAtomic: CodecTypes['pg/text@1']['input'] | null;
+      readonly asset: CodecTypes['pg/text@1']['input'] | null;
+      readonly paymentTx: CodecTypes['pg/text@1']['input'] | null;
+      readonly refundTx: CodecTypes['pg/text@1']['input'] | null;
+      readonly state: CodecTypes['pg/text@1']['input'];
+      readonly reason: CodecTypes['pg/text@1']['input'];
+      readonly source: CodecTypes['pg/text@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
     readonly ReputationFact: {
       readonly id: CodecTypes['pg/text@1']['input'];
@@ -3760,6 +3815,7 @@ export type FieldInputTypes = {
       readonly currency: CodecTypes['pg/text@1']['input'];
       readonly network: CodecTypes['pg/text@1']['input'];
       readonly payerAddress: CodecTypes['pg/text@1']['input'];
+      readonly nonce: CodecTypes['pg/text@1']['input'] | null;
       readonly txHash: CodecTypes['pg/text@1']['input'] | null;
       readonly createdAtMs: CodecTypes['pg/int8@1']['input'];
       readonly payload: CodecTypes['pg/json@1']['input'];
@@ -3787,6 +3843,22 @@ export type FieldInputTypes = {
       readonly payload: CodecTypes['pg/json@1']['input'];
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
+    readonly VerifiedPayment: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly network: CodecTypes['pg/text@1']['input'];
+      readonly payer: CodecTypes['pg/text@1']['input'];
+      readonly nonce: CodecTypes['pg/text@1']['input'];
+      readonly paymentTx: CodecTypes['pg/text@1']['input'] | null;
+      readonly amountAtomic: CodecTypes['pg/text@1']['input'] | null;
+      readonly asset: CodecTypes['pg/text@1']['input'] | null;
+      readonly resource: CodecTypes['pg/text@1']['input'];
+      readonly requirements: CodecTypes['pg/json@1']['input'];
+      readonly verifiedAtMs: CodecTypes['pg/int8@1']['input'];
+      readonly expiresAtMs: CodecTypes['pg/int8@1']['input'];
+      readonly state: CodecTypes['pg/text@1']['input'];
+      readonly flipLoggedAtMs: CodecTypes['pg/int8@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
     readonly WebhookOutbox: {
       readonly id: CodecTypes['pg/text@1']['input'];
@@ -5319,6 +5391,11 @@ export type StorageColumnTypes = {
       readonly signatureOk: CodecTypes['pg/bool@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
+    readonly receiptPullSig: {
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly expiresAtMs: CodecTypes['pg/int8@1']['output'];
+      readonly sigHash: CodecTypes['pg/text@1']['output'];
+    };
     readonly reconciliationException: {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly createdAtMs: CodecTypes['pg/int8@1']['output'];
@@ -5349,6 +5426,20 @@ export type StorageColumnTypes = {
       readonly status: CodecTypes['pg/text@1']['output'];
       readonly txHash: CodecTypes['pg/text@1']['output'] | null;
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
+    readonly refundRecord: {
+      readonly amountAtomic: CodecTypes['pg/text@1']['output'] | null;
+      readonly asset: CodecTypes['pg/text@1']['output'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly network: CodecTypes['pg/text@1']['output'] | null;
+      readonly nonce: CodecTypes['pg/text@1']['output'] | null;
+      readonly payer: CodecTypes['pg/text@1']['output'];
+      readonly paymentTx: CodecTypes['pg/text@1']['output'] | null;
+      readonly reason: CodecTypes['pg/text@1']['output'];
+      readonly refundTx: CodecTypes['pg/text@1']['output'] | null;
+      readonly source: CodecTypes['pg/text@1']['output'];
+      readonly state: CodecTypes['pg/text@1']['output'];
     };
     readonly reputationFact: {
       readonly actorWallet: CodecTypes['pg/text@1']['output'];
@@ -5540,6 +5631,7 @@ export type StorageColumnTypes = {
       readonly currency: CodecTypes['pg/text@1']['output'];
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly network: CodecTypes['pg/text@1']['output'];
+      readonly nonce: CodecTypes['pg/text@1']['output'] | null;
       readonly payerAddress: CodecTypes['pg/text@1']['output'];
       readonly payload: CodecTypes['pg/json@1']['output'];
       readonly paymentId: CodecTypes['pg/text@1']['output'];
@@ -5569,6 +5661,22 @@ export type StorageColumnTypes = {
       readonly payload: CodecTypes['pg/json@1']['output'];
       readonly providerAddress: CodecTypes['pg/text@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
+    readonly verifiedPayment: {
+      readonly amountAtomic: CodecTypes['pg/text@1']['output'] | null;
+      readonly asset: CodecTypes['pg/text@1']['output'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly expiresAtMs: CodecTypes['pg/int8@1']['output'];
+      readonly flipLoggedAtMs: CodecTypes['pg/int8@1']['output'] | null;
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly network: CodecTypes['pg/text@1']['output'];
+      readonly nonce: CodecTypes['pg/text@1']['output'];
+      readonly payer: CodecTypes['pg/text@1']['output'];
+      readonly paymentTx: CodecTypes['pg/text@1']['output'] | null;
+      readonly requirements: CodecTypes['pg/json@1']['output'];
+      readonly resource: CodecTypes['pg/text@1']['output'];
+      readonly state: CodecTypes['pg/text@1']['output'];
+      readonly verifiedAtMs: CodecTypes['pg/int8@1']['output'];
     };
     readonly webhookOutbox: {
       readonly attempts: CodecTypes['pg/int4@1']['output'];
@@ -7101,6 +7209,11 @@ export type StorageColumnInputTypes = {
       readonly signatureOk: CodecTypes['pg/bool@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
+    readonly receiptPullSig: {
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly expiresAtMs: CodecTypes['pg/int8@1']['input'];
+      readonly sigHash: CodecTypes['pg/text@1']['input'];
+    };
     readonly reconciliationException: {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly createdAtMs: CodecTypes['pg/int8@1']['input'];
@@ -7131,6 +7244,20 @@ export type StorageColumnInputTypes = {
       readonly status: CodecTypes['pg/text@1']['input'];
       readonly txHash: CodecTypes['pg/text@1']['input'] | null;
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
+    readonly refundRecord: {
+      readonly amountAtomic: CodecTypes['pg/text@1']['input'] | null;
+      readonly asset: CodecTypes['pg/text@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly network: CodecTypes['pg/text@1']['input'] | null;
+      readonly nonce: CodecTypes['pg/text@1']['input'] | null;
+      readonly payer: CodecTypes['pg/text@1']['input'];
+      readonly paymentTx: CodecTypes['pg/text@1']['input'] | null;
+      readonly reason: CodecTypes['pg/text@1']['input'];
+      readonly refundTx: CodecTypes['pg/text@1']['input'] | null;
+      readonly source: CodecTypes['pg/text@1']['input'];
+      readonly state: CodecTypes['pg/text@1']['input'];
     };
     readonly reputationFact: {
       readonly actorWallet: CodecTypes['pg/text@1']['input'];
@@ -7322,6 +7449,7 @@ export type StorageColumnInputTypes = {
       readonly currency: CodecTypes['pg/text@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly network: CodecTypes['pg/text@1']['input'];
+      readonly nonce: CodecTypes['pg/text@1']['input'] | null;
       readonly payerAddress: CodecTypes['pg/text@1']['input'];
       readonly payload: CodecTypes['pg/json@1']['input'];
       readonly paymentId: CodecTypes['pg/text@1']['input'];
@@ -7351,6 +7479,22 @@ export type StorageColumnInputTypes = {
       readonly payload: CodecTypes['pg/json@1']['input'];
       readonly providerAddress: CodecTypes['pg/text@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
+    readonly verifiedPayment: {
+      readonly amountAtomic: CodecTypes['pg/text@1']['input'] | null;
+      readonly asset: CodecTypes['pg/text@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly expiresAtMs: CodecTypes['pg/int8@1']['input'];
+      readonly flipLoggedAtMs: CodecTypes['pg/int8@1']['input'] | null;
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly network: CodecTypes['pg/text@1']['input'];
+      readonly nonce: CodecTypes['pg/text@1']['input'];
+      readonly payer: CodecTypes['pg/text@1']['input'];
+      readonly paymentTx: CodecTypes['pg/text@1']['input'] | null;
+      readonly requirements: CodecTypes['pg/json@1']['input'];
+      readonly resource: CodecTypes['pg/text@1']['input'];
+      readonly state: CodecTypes['pg/text@1']['input'];
+      readonly verifiedAtMs: CodecTypes['pg/int8@1']['input'];
     };
     readonly webhookOutbox: {
       readonly attempts: CodecTypes['pg/int4@1']['input'];
@@ -7935,6 +8079,7 @@ export namespace Models {
     currency: CodecTypes['pg/text@1']['output'];
     network: CodecTypes['pg/text@1']['output'];
     payerAddress: CodecTypes['pg/text@1']['output'];
+    nonce: CodecTypes['pg/text@1']['output'] | null;
     txHash: CodecTypes['pg/text@1']['output'] | null;
     createdAtMs: CodecTypes['pg/int8@1']['output'];
     payload: CodecTypes['pg/json@1']['output'];
@@ -9283,6 +9428,44 @@ export namespace Models {
     updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     readonly [RelationKeys]?: never;
   };
+  export type public_VerifiedPayment = {
+    id: CodecTypes['pg/text@1']['output'];
+    network: CodecTypes['pg/text@1']['output'];
+    payer: CodecTypes['pg/text@1']['output'];
+    nonce: CodecTypes['pg/text@1']['output'];
+    paymentTx: CodecTypes['pg/text@1']['output'] | null;
+    amountAtomic: CodecTypes['pg/text@1']['output'] | null;
+    asset: CodecTypes['pg/text@1']['output'] | null;
+    resource: CodecTypes['pg/text@1']['output'];
+    requirements: CodecTypes['pg/json@1']['output'];
+    verifiedAtMs: CodecTypes['pg/int8@1']['output'];
+    expiresAtMs: CodecTypes['pg/int8@1']['output'];
+    state: CodecTypes['pg/text@1']['output'];
+    flipLoggedAtMs: CodecTypes['pg/int8@1']['output'] | null;
+    createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_ReceiptPullSig = {
+    sigHash: CodecTypes['pg/text@1']['output'];
+    expiresAtMs: CodecTypes['pg/int8@1']['output'];
+    createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_RefundRecord = {
+    id: CodecTypes['pg/text@1']['output'];
+    network: CodecTypes['pg/text@1']['output'] | null;
+    payer: CodecTypes['pg/text@1']['output'];
+    nonce: CodecTypes['pg/text@1']['output'] | null;
+    amountAtomic: CodecTypes['pg/text@1']['output'] | null;
+    asset: CodecTypes['pg/text@1']['output'] | null;
+    paymentTx: CodecTypes['pg/text@1']['output'] | null;
+    refundTx: CodecTypes['pg/text@1']['output'] | null;
+    state: CodecTypes['pg/text@1']['output'];
+    reason: CodecTypes['pg/text@1']['output'];
+    source: CodecTypes['pg/text@1']['output'];
+    createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
 }
 
 export declare const models: {
@@ -9422,6 +9605,9 @@ export declare const models: {
     ProcessDemoOverrunClassification: Models.public_ProcessDemoOverrunClassification;
     StateTransitionProjection: Models.public_StateTransitionProjection;
     ExecutionJournalEntry: Models.public_ExecutionJournalEntry;
+    VerifiedPayment: Models.public_VerifiedPayment;
+    ReceiptPullSig: Models.public_ReceiptPullSig;
+    RefundRecord: Models.public_RefundRecord;
   };
 };
 
@@ -18672,6 +18858,37 @@ type ContractBase = Omit<
               ];
               foreignKeys: readonly [];
             };
+            readonly receiptPullSig: {
+              columns: {
+                readonly sigHash: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly expiresAtMs: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['sigHash'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'receiptPullSig_expiresAtMs_idx_89d46aa4';
+                  readonly prefix: 'receiptPullSig_expiresAtMs_idx';
+                  readonly columns: readonly ['expiresAtMs'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
             readonly reconciliationException: {
               columns: {
                 readonly id: {
@@ -18862,6 +19079,82 @@ type ContractBase = Omit<
                   readonly name: 'refundIntent_payee_idx_30918ee6';
                   readonly prefix: 'refundIntent_payee_idx';
                   readonly columns: readonly ['payee'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
+            readonly refundRecord: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly network: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly payer: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly nonce: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly amountAtomic: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly asset: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly paymentTx: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly refundTx: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly state: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly reason: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly source: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['network', 'payer', 'nonce'] }];
+              indexes: readonly [
+                {
+                  readonly name: 'refundRecord_state_createdAt_idx_f9712fdb';
+                  readonly prefix: 'refundRecord_state_createdAt_idx';
+                  readonly columns: readonly ['state', 'createdAt'];
                   readonly unique: false;
                 },
               ];
@@ -20037,6 +20330,11 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
                 };
+                readonly nonce: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
                 readonly txHash: {
                   readonly nativeType: 'text';
                   readonly codecId: 'pg/text@1';
@@ -20091,6 +20389,13 @@ type ContractBase = Omit<
                   readonly prefix: 'usageRecord_txHash_idx';
                   readonly columns: readonly ['txHash'];
                   readonly unique: false;
+                },
+                {
+                  readonly name: 'usageRecord_payment_nonce_once_e93e195e';
+                  readonly prefix: 'usageRecord_payment_nonce_once';
+                  readonly columns: readonly ['network', 'payerAddress', 'nonce'];
+                  readonly where: '("nonce" IS NOT NULL)';
+                  readonly unique: true;
                 },
               ];
               foreignKeys: readonly [];
@@ -20225,6 +20530,92 @@ type ContractBase = Omit<
                   readonly name: 'venueOffer_providerAddress_active_idx_bf5e414c';
                   readonly prefix: 'venueOffer_providerAddress_active_idx';
                   readonly columns: readonly ['providerAddress', 'active'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
+            readonly verifiedPayment: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly network: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly payer: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly nonce: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly paymentTx: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly amountAtomic: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly asset: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly resource: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly requirements: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly verifiedAtMs: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                };
+                readonly expiresAtMs: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                };
+                readonly state: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly flipLoggedAtMs: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: true;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['network', 'payer', 'nonce'] }];
+              indexes: readonly [
+                {
+                  readonly name: 'verifiedPayment_state_expiresAtMs_idx_851d3f10';
+                  readonly prefix: 'verifiedPayment_state_expiresAtMs_idx';
+                  readonly columns: readonly ['state', 'expiresAtMs'];
                   readonly unique: false;
                 },
               ];
@@ -20819,6 +21210,18 @@ type ContractBase = Omit<
     readonly executionJournalEntry: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'ExecutionJournalEntry';
+    };
+    readonly verifiedPayment: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'VerifiedPayment';
+    };
+    readonly receiptPullSig: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'ReceiptPullSig';
+    };
+    readonly refundRecord: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'RefundRecord';
     };
   };
   readonly domain: {
@@ -29192,6 +29595,35 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly ReceiptPullSig: {
+            readonly fields: {
+              readonly sigHash: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly expiresAtMs: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'receiptPullSig';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly sigHash: { readonly column: 'sigHash' };
+                readonly expiresAtMs: { readonly column: 'expiresAtMs' };
+                readonly createdAt: { readonly column: 'createdAt' };
+              };
+            };
+          };
           readonly ReconciliationException: {
             readonly fields: {
               readonly id: {
@@ -29358,6 +29790,80 @@ type ContractBase = Omit<
                 readonly payload: { readonly column: 'payload' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
+          readonly RefundRecord: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly network: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly payer: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly nonce: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly amountAtomic: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly asset: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly paymentTx: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly refundTx: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly state: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly reason: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly source: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'refundRecord';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly network: { readonly column: 'network' };
+                readonly payer: { readonly column: 'payer' };
+                readonly nonce: { readonly column: 'nonce' };
+                readonly amountAtomic: { readonly column: 'amountAtomic' };
+                readonly asset: { readonly column: 'asset' };
+                readonly paymentTx: { readonly column: 'paymentTx' };
+                readonly refundTx: { readonly column: 'refundTx' };
+                readonly state: { readonly column: 'state' };
+                readonly reason: { readonly column: 'reason' };
+                readonly source: { readonly column: 'source' };
+                readonly createdAt: { readonly column: 'createdAt' };
               };
             };
           };
@@ -30391,6 +30897,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly nonce: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly txHash: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -30425,6 +30935,7 @@ type ContractBase = Omit<
                 readonly currency: { readonly column: 'currency' };
                 readonly network: { readonly column: 'network' };
                 readonly payerAddress: { readonly column: 'payerAddress' };
+                readonly nonce: { readonly column: 'nonce' };
                 readonly txHash: { readonly column: 'txHash' };
                 readonly createdAtMs: { readonly column: 'createdAtMs' };
                 readonly payload: { readonly column: 'payload' };
@@ -30562,6 +31073,90 @@ type ContractBase = Omit<
                 readonly payload: { readonly column: 'payload' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
+          readonly VerifiedPayment: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly network: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly payer: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly nonce: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly paymentTx: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly amountAtomic: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly asset: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly resource: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly requirements: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly verifiedAtMs: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly expiresAtMs: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly state: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly flipLoggedAtMs: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'verifiedPayment';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly network: { readonly column: 'network' };
+                readonly payer: { readonly column: 'payer' };
+                readonly nonce: { readonly column: 'nonce' };
+                readonly paymentTx: { readonly column: 'paymentTx' };
+                readonly amountAtomic: { readonly column: 'amountAtomic' };
+                readonly asset: { readonly column: 'asset' };
+                readonly resource: { readonly column: 'resource' };
+                readonly requirements: { readonly column: 'requirements' };
+                readonly verifiedAtMs: { readonly column: 'verifiedAtMs' };
+                readonly expiresAtMs: { readonly column: 'expiresAtMs' };
+                readonly state: { readonly column: 'state' };
+                readonly flipLoggedAtMs: { readonly column: 'flipLoggedAtMs' };
+                readonly createdAt: { readonly column: 'createdAt' };
               };
             };
           };
@@ -31983,6 +32578,14 @@ type ContractBase = Omit<
         {
           readonly ref: {
             readonly namespace: 'public';
+            readonly table: 'refundRecord';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
             readonly table: 'reputationFact';
             readonly column: 'id';
           };
@@ -32157,6 +32760,14 @@ type ContractBase = Omit<
           };
           readonly onCreate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
           readonly onUpdate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'verifiedPayment';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
         },
         {
           readonly ref: {
