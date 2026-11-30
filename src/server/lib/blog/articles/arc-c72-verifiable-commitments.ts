@@ -63,6 +63,10 @@ export const article: BlogArticle = {
       platform: "linkedin",
       url: "https://www.linkedin.com/pulse/proof-you-can-recompute-our-agents-decisions-now-anchored-spread-hkywf",
     },
+    {
+      platform: "facebook",
+      url: "https://www.facebook.com/1456310824235669/posts/122112051945549697",
+    },
   ],
   content: arcC72VerifiableCommitmentsContent,
 };
