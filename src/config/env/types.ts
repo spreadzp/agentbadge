@@ -87,6 +87,10 @@ export interface CirclePaymentsConfig {
   /** Arc mainnet (eip155:5042) surface — EPIC-151 */
   arcMainnet: boolean;
   arcMainnetRpcUrl: string;
+  /** RPC the self-settle rail verifies receipts on — must match the
+   *  advertised arcChainId. ARC_RPC_URL is the venue RPC (mainnet on
+   *  prod) and must NOT leak into a testnet rail (dogfood F1). */
+  arcSelfSettleRpcUrl?: string;
   /** Ops-authority key (ARC_OPS_KEY; ARC_EVALUATOR_KEY legacy) for ERC-8004 writes (D6-151, D-173-1). */
   arcEvaluatorKey?: string;
   /** Readiness attestation route — POST /api/attestations (151-3) */

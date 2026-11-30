@@ -103,6 +103,14 @@ export function loadCirclePayments(
     arcMainnet,
     arcMainnetRpcUrl:
       process.env.ARC_MAINNET_RPC_URL ?? "https://rpc.mainnet.arc.io",
+    // Dogfood F1: rail RPC must match the advertised chain — the shared
+    // ARC_RPC_URL is the venue RPC (mainnet on prod), which made every
+    // testnet verify_unavailable. blockdaemon = proven reachable from fly.
+    arcSelfSettleRpcUrl:
+      process.env.ARC_SELF_SETTLE_RPC_URL ??
+      (Number(process.env.ARC_CHAIN_ID ?? 5042002) === 5042
+        ? "https://rpc.blockdaemon.mainnet.arc.io"
+        : "https://rpc.blockdaemon.testnet.arc.io"),
     arcEvaluatorKey,
     attestation,
     oracleAgentId: process.env.ARC_ORACLE_AGENT_ID,

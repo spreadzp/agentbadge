@@ -45,8 +45,13 @@ function defaultDeps(): EnrichmentDeps {
   // else any transfer to a third party enriches a debt we never owed.
   const payTo =
     getConfig().marketplace?.treasury ?? process.env.X402_PAY_TO ?? "";
-  // arc-audit M4: bounded getLogs — genesis-range scans are slow and
-  // can trip RPC range limits. Env override or a wide recent lookback.
+  // arc-audit M4 + dogfood F4: bounded getLogs — non-archive RPCs
+  // (blockdaemon) hard-cap a range at 100k blocks and prune beyond;
+  // fromBlock=0 fails the whole tick. Default = latest - LOOKBACK
+  // under the cap; REFUND_ENRICHMENT_FROM_BLOCK pins a floor manually.
+  const lookback = BigInt(
+    process.env.REFUND_ENRICHMENT_LOOKBACK_BLOCKS ?? "90000",
+  );
   const fromBlock = process.env.REFUND_ENRICHMENT_FROM_BLOCK
     ? BigInt(process.env.REFUND_ENRICHMENT_FROM_BLOCK)
     : undefined;
@@ -72,6 +77,7 @@ function defaultDeps(): EnrichmentDeps {
       }
     },
     getAuthUsedLogs: async (authorizer, nonce, from) => {
+      const latest = await pub.getBlockNumber();
       const logs = await pub.getLogs({
         address: usdc as `0x${string}`,
         event: AUTH_USED_EVENT,
@@ -79,7 +85,8 @@ function defaultDeps(): EnrichmentDeps {
           authorizer: authorizer as `0x${string}`,
           nonce: nonce as `0x${string}`,
         },
-        fromBlock: from ?? 0n,
+        fromBlock:
+          from ?? (latest > lookback ? latest - lookback : 0n),
         toBlock: "latest",
       });
       return logs.map((l) => l.transactionHash);
