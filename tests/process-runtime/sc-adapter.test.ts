@@ -16,6 +16,7 @@ import {
   getProcess,
   journalInstancePort,
   startProcess,
+  type ProcessRuntimeDeps,
 } from "../../src/server/lib/process-runtime/instance.js";
 import {
   registerExecutor,
@@ -83,20 +84,32 @@ function mkDeps(over: Record<string, unknown> = {}) {
     resolveWorkflow,
     resolveExecutor,
     now: () => T,
-    allowUnconstrainedActor: true, // 245-9 C-1 opt-out: no auth here
+    // Multi-actor custody (R3 H-1): {any} = unconstrained but still
+    // wallet-bound on money steps (sets matchedWallet for the actor).
+    expectedActor: () => ({ kind: "any" as const }),
+    // R3 H-5: seam required — test posture trusts the asserted ref.
+    authenticateActor: (raw: unknown) =>
+      (raw as { actorRef: ActorRef }).actorRef,
     allowVolatileJournal: true, // M-10 opt-out: test journal is in-memory
-    shipment: { ledger, executor },
-    gatePort: releaseGate,
+    // R3 M-9: executors see only this record (+ kernel fields).
+    executorDeps: {
+      shipment: { ledger, executor },
+      gatePort: releaseGate,
+    },
+    // R3 H-5: required startProcess seams — open test posture.
+    authorizeStart: () => ({ ok: true as const }),
+    resolveStartVersion: () => undefined,
     ...over,
-  } as unknown as SweeperDeps;
+  } as unknown as SweeperDeps & ProcessRuntimeDeps;
   return { deps, journal, ledger, executor };
 }
 
-async function boot(deps: SweeperDeps) {
+async function boot(deps: SweeperDeps & ProcessRuntimeDeps) {
   const r = await startProcess(
     {
       workflowId: SUPPLY_CHAIN_V1.workflowId,
       version: SUPPLY_CHAIN_V1.version,
+      initiator: actorOf(CLIENT),
       processInstanceId: "proc-1",
     },
     deps,
@@ -217,6 +230,9 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
       {
         now: () => T,
         deps: { shipment: { ledger } },
+        // R3 H-4: boundary requires the kernel-matched wallet (no
+        // actorRef fallback) — supply it to reach the executor check.
+        matchedWallet: { namespace: "eip155:5042002", value: CLIENT },
         step: { stepId: "settle", stepType: "supply-chain.settle", dependsOn: [], policyRefs: [] },
       },
     );
@@ -297,6 +313,10 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
       {
         now: () => T,
         deps: { shipment: { ledger, executor: new InMemoryHopExecutor() } },
+        // R3 H-4/M-4: attribution compares the committed event's actor
+        // against the kernel-matched wallet — R1 accepted, so R1's
+        // wallet is the identity that must own the work_accept event.
+        matchedWallet: { namespace: "eip155:5042002", value: R1 },
         step: {
           stepId: "accept",
           stepType: "supply-chain.accept",
@@ -360,8 +380,10 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
     await sweepOnce(deps);
     const row = await journal.getByCommandId(settleCmd.commandId);
     expect(row?.status).toBe("DONE");
+    // R3 M-9: domain seam now lives under executorDeps (curated record).
     const state = await shipmentState(
-      (deps as unknown as { shipment: { ledger: InMemoryEconLedgerStore } }).shipment.ledger,
+      (deps as unknown as { executorDeps: { shipment: { ledger: InMemoryEconLedgerStore } } })
+        .executorDeps.shipment.ledger,
       SHIPMENT,
       { light: true },
     );

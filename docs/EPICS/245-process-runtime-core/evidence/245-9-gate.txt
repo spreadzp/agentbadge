@@ -134,3 +134,65 @@ R2 gate results:
   Supply-chain regression tests/supply-chain → 99/99 green
   REVIEWER GATE STILL ACTIVE: supply-chain executor stays off live
     funds until R3 delta re-audit confirms H-1..H-4 closed.
+
+R3 round (re-audit 3 → REQUEST CHANGES, 0 new Critical / 5 new High):
+  Findings fixed:
+    H-1 own-row masking: claim→RUNNING inserted before the history
+      read, so latestByStep counted the command's own row — FAILED
+      steps were re-enterable. latestByStep now counts DONE/FAILED
+      terminal rows only (a RUNNING/CANCELLED row never masks a halt).
+    H-2 money retry cap: moneyRetry requeued with no attempt bound —
+      capped at MONEY_ATTEMPT_MAX=5; past cap the row lands FAILED
+      NEEDS_RECONCILE (reconcile decides, never a blind re-call) and
+      the pre-executor guard denies attempt > cap outright.
+    H-3 bounded history: checks read newest-first with
+      PROCESS_HISTORY_CAP=2000 — a full window denies
+      HISTORY_TRUNCATED instead of evaluating truncated state;
+      getProcess resolves the init row via getByCommandId point
+      lookup (immune to the tail window); dispatch/dispatchSystem
+      prove instance existence BEFORE journal insert.
+    H-4 chain pin + wallet: evmAddressOf returns ctx.matchedWallet
+      ONLY (the actorRef first-wallet fallback is gone); CHAIN_ID
+      mandatory when PROCESS_RUNTIME_ENABLED; money prefixes are
+      additive — wiring can only widen the default set.
+    H-5 required seams: ProcessRuntimeDeps.authorizeStart /
+      resolveStartVersion and DispatchDeps.authenticateActor are
+      required; authenticateActor output is re-validated through
+      ActorRefSchema; expectedActor pins the initiator (cancel
+      authority = start initiator); pid binds to business id via
+      shipmentProcessInstanceId; reconciled() compares the recorded
+      client/actor, not just state presence.
+    M-1 pid regex: ops route accepts proc:<uuid>/sc:*/custom ids per
+      PROCESS_INSTANCE_ID_RE (was proc_*, which matched nothing real).
+    M-3 runner lock: background sweeper holds a pg advisory lock via
+      holdRunnerLock — liveness probe + re-acquire + onLost→stop.
+    M-4 reconcile attribution: ShipmentEvent.actor recorded;
+      reconciled() denies foreign commits SC_EFFECT_FOREIGN.
+    M-6 lease revalidation: post-checks staleness bails to recovery
+      (LEASE_STALE_PREEXEC) instead of orphaning the domain call.
+    M-7 allowedKinds per step: supply-chain.v1 pins allowedKinds
+      ["CompleteStep"]; registration validates the shape.
+    M-8 sanitizer classes: Basic-auth, PEM armour, API-token prefixes
+      (gh*/xox*/sk_/pk_/rk_/AKIA) added to sanitizeEcho.
+    M-9 curated executorDeps: executors see {instances,
+      resolveWorkflow, ...executorDeps} — journal/auth seams never
+      reach a domain adapter.
+  Also: sc-state.stateOf propagates ledger errors (empty vs infra
+      distinguished → DEFERRED retry); isMoneyRow errs true;
+      canonicalJson __proto__-safe; ops retry endpoint dispatchSystem.
+
+R3 gate results:
+  bunx vitest run tests/process-runtime tests/ops/process-route
+    → 143/143 green (12 r3 regressions: own-RUNNING masking,
+     DONE-supersede, money cap at/past, HISTORY_TRUNCATED, point-
+     lookup init past window, matchedWallet-only, authorizeStart
+     deny, malformed seam output, SC_EFFECT_FOREIGN, KIND_NOT_ALLOWED
+     on settle, sanitizer classes)
+  bunx tsc --noEmit → clean
+  bunx eslint → clean; all module files ≤300 lines
+    (splits: dispatch→dispatch-replay, outcome helpers→sc-state,
+     lease helpers→dispatch-outcome.makeLeaseHelpers)
+  Package @agentbadge/database@0.6.71 published + pinned
+    (listByInstance newest-first tail window, reschedule landing
+     proof, canonicalJson __proto__-safe; package suite 44/44)
+  Pending: R4 delta re-audit to confirm H-1..H-5 closure.

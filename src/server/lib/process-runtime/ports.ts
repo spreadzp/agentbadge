@@ -46,6 +46,9 @@ export interface ExecutorContext {
   /** Journal attempt counter (R2 nit) — lets a deferring executor
    *  bound its own retry loop (gate HOLD cap). */
   attempt?: number;
+  /** Deployment eip155 chainId (R3 H-4) — wallet matching pins this
+   *  chain; foreign chains are different identities. */
+  runtimeChainId?: number;
 }
 
 /**

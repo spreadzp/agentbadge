@@ -15,6 +15,7 @@ import {
   getProcess,
   journalInstancePort,
   startProcess,
+  type ProcessRuntimeDeps,
 } from "../../src/server/lib/process-runtime/instance.js";
 import {
   registerExecutor,
@@ -97,16 +98,21 @@ registerExecutor(okExecutor); // test.step resolvable alongside system.*
  */
 function mkDeps(
   wf: RuntimeWorkflowDefinition,
-  over: Partial<SweeperDeps> = {},
+  over: Partial<SweeperDeps & ProcessRuntimeDeps> = {},
 ) {
   const journal = over.journal ?? new InMemoryJournalStore();
   const resolveWorkflow = () => wf;
-  const deps: SweeperDeps = {
+  const deps: SweeperDeps & ProcessRuntimeDeps = {
     journal,
     instances: journalInstancePort(journal, resolveWorkflow),
     resolveWorkflow,
     resolveExecutor,
     allowUnconstrainedActor: true, // 245-9 C-1 opt-out: no auth here
+    // R3 H-5: seam required — test posture trusts the asserted ref.
+    authenticateActor: (raw) => (raw as ExecutionCommand).actorRef,
+    // R3 H-5: required startProcess seams — open test posture.
+    authorizeStart: () => ({ ok: true as const }),
+    resolveStartVersion: () => undefined,
     now: () => T,
     ...over,
   };
@@ -114,12 +120,17 @@ function mkDeps(
 }
 
 async function boot(
-  deps: SweeperDeps,
+  deps: SweeperDeps & ProcessRuntimeDeps,
   wf: RuntimeWorkflowDefinition,
   pid = "proc-1",
 ) {
   const r = await startProcess(
-    { workflowId: wf.workflowId, version: wf.version, processInstanceId: pid },
+    {
+      workflowId: wf.workflowId,
+      version: wf.version,
+      initiator: AGENT_A,
+      processInstanceId: pid,
+    },
     deps,
   );
   expect(r.ok).toBe(true);
@@ -284,7 +295,9 @@ describe("system.notify (245-6)", () => {
         return { status: "DONE", result: { delivered: true } };
       },
     };
-    const { deps } = mkDeps(NOTIFY_WF, { notifyPort } as Partial<SweeperDeps>);
+    const { deps } = mkDeps(NOTIFY_WF, {
+      executorDeps: { notifyPort },
+    });
     await boot(deps, NOTIFY_WF);
     const out = await dispatch(
       mkCmd({ stepId: "n-1", payload: { channel: "telegram", message: "hi" } }),
@@ -324,7 +337,7 @@ describe("system.gate (245-6)", () => {
   it("RELEASE → DONE; REJECT → FAILED GATE_REJECTED", async () => {
     let verdict: "RELEASE" | "REJECT" = "RELEASE";
     const gatePort: GatePort = { async evaluate() { return { verdict }; } };
-    const { deps } = mkDeps(GATE_WF, { gatePort } as Partial<SweeperDeps>);
+    const { deps } = mkDeps(GATE_WF, { executorDeps: { gatePort } });
     await boot(deps, GATE_WF);
     expect((await dispatch(gateCmd(), deps)).status).toBe("DONE");
     // REJECT on a fresh instance — a second command on a DONE step is
@@ -343,7 +356,7 @@ describe("system.gate (245-6)", () => {
     T = 1_000_000;
     let verdict: "HOLD" | "RELEASE" = "HOLD";
     const gatePort: GatePort = { async evaluate() { return { verdict }; } };
-    const { deps, journal } = mkDeps(GATE_WF, { gatePort } as Partial<SweeperDeps>);
+    const { deps, journal } = mkDeps(GATE_WF, { executorDeps: { gatePort } });
     await boot(deps, GATE_WF);
     const out = await dispatch(gateCmd(), deps);
     expect(out.status).toBe("PENDING");

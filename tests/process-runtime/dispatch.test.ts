@@ -111,6 +111,9 @@ function mkDeps(over: Partial<DispatchDeps> & { executor?: FakeExecutor } = {}) 
     // 245-9 audit C-1: actor-lookup is fail-closed by default; tests
     // that don't exercise ownership opt out explicitly.
     allowUnconstrainedActor: true,
+    // R3 H-5: seam is required — test posture trusts the asserted
+    // actorRef (the seam itself is exercised by remediation tests).
+    authenticateActor: (raw) => (raw as ExecutionCommand).actorRef,
     now: () => Date.now(),
     ...over,
   };
@@ -203,15 +206,15 @@ describe("dispatch (245-3)", () => {
     expect(r2.reasonCode).toBe("STEP_ALREADY_DONE");
   });
 
-  it("nonexistent instance → DENIED INSTANCE_NOT_FOUND + journal FAILED row", async () => {
+  it("nonexistent instance → DENIED INSTANCE_NOT_FOUND, no journal row", async () => {
     const { deps } = mkDeps();
     const r = await dispatch(mkCmd(), deps);
     expect(r.status).toBe("DENIED");
     expect(r.reasonCode).toBe("INSTANCE_NOT_FOUND");
+    // R3 H-3: commands for nonexistent processes never enter the journal —
+    // a ghost row would poison latestByStep for any later same-step write.
     const row = await deps.journal.getByCommandId(r.commandId);
-    // a refused attempt is CANCELLED, not FAILED — denials never ran
-    expect(row?.status).toBe("CANCELLED");
-    expect(row?.lastError).toContain("INSTANCE_NOT_FOUND");
+    expect(row).toBeNull();
   });
 
   it("terminal instance → DENIED INSTANCE_NOT_ACTIVE", async () => {

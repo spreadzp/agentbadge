@@ -15,6 +15,7 @@ import type { DispatchOutcome } from "./dispatch";
 import type {
   ExecutionOutcome,
   JournalEntryView,
+  JournalPort,
 } from "./ports";
 
 export interface ExecLease {
@@ -32,6 +33,68 @@ export interface ExecLease {
   }) => Promise<JournalEntryView | null>;
 }
 
+/** Lease-bound journal writers + refusal mappers for a claimed row
+ *  (R2 C-2): every write carries the fence — a recovered row lands
+ *  null (ownership lost), never a false DONE. */
+export function makeLeaseHelpers(a: {
+  commandId: string;
+  journal: Pick<JournalPort, "complete" | "reschedule">;
+  lease: { owner: string; untilMs: number };
+}): {
+  ls: ExecLease;
+  lostLease: () => DispatchOutcome;
+  writeFailed: () => DispatchOutcome;
+  fail: (
+    reasonCode: string,
+    message: string,
+    status?: DispatchOutcome["status"],
+  ) => Promise<DispatchOutcome>;
+} {
+  const { commandId, journal, lease } = a;
+  const ls: ExecLease = {
+    commandId,
+    lease,
+    done: (o) => journal.complete(commandId, o, lease),
+    requeue: (args) => journal.reschedule(commandId, args, lease),
+  };
+  const lostLease = (): DispatchOutcome => ({
+    commandId,
+    status: "IN_FLIGHT",
+    reasonCode: CHECK_DENY.LEASE_LOST,
+    message:
+      "journal ownership was recovered away mid-run — the recorded row is authoritative",
+    replayed: false,
+  });
+  const writeFailed = (): DispatchOutcome => ({
+    commandId,
+    status: "IN_FLIGHT",
+    reasonCode: "JOURNAL_WRITE_FAILED",
+    message: "journal write failed — row stays RUNNING for sweep recovery",
+    replayed: false,
+  });
+  const fail = async (
+    reasonCode: string,
+    message: string,
+    status: DispatchOutcome["status"] = "DENIED",
+  ): Promise<DispatchOutcome> => {
+    // A refused attempt never executed — journal CANCELLED, not
+    // FAILED: execution failures are a different, terminal leg
+    // (a DENY must not mark the instance failed).
+    try {
+      const landed = await ls.done({
+        status: status === "FAILED" ? "FAILED" : "CANCELLED",
+        result: { reasonCode, message: sanitizeEcho(message) },
+        lastError: `${sanitizeEcho(reasonCode)}: ${sanitizeEcho(message)}`,
+      });
+      if (!landed) return lostLease();
+    } catch {
+      return writeFailed();
+    }
+    return { commandId, status, reasonCode, message: sanitizeEcho(message), replayed: false };
+  };
+  return { ls, lostLease, writeFailed, fail };
+}
+
 export interface ApplyArgs {
   commandId: string;
   ls: ExecLease;
@@ -44,6 +107,12 @@ export interface ApplyArgs {
   ) => Promise<DispatchOutcome>;
   money: boolean;
   moneyRetryBaseMs: number;
+  /** Money attempt cap (R3 H-2): past this, retry → NEEDS_RECONCILE. */
+  moneyMaxAttempts: number;
+  /** Journal attempt of THIS execution — the cap check lives here
+   *  so a requeue path can't outrun the pre-executor guard. */
+  attempt: number;
+  now: () => number;
   outcome: ExecutionOutcome | undefined;
   execError: unknown;
   isTimeout: boolean;
@@ -58,13 +127,24 @@ export async function applyOutcome(a: ApplyArgs): Promise<DispatchOutcome> {
     reasonCode: string,
     lastError: string,
   ): Promise<DispatchOutcome> => {
+    // Attempt cap (R3 H-2): a money step whose effect state stays
+    // unknown past the cap must NOT keep retrying the domain call —
+    // it may already have committed. Land FAILED NEEDS_RECONCILE and
+    // let reconcile decide (reconcile-first on the executor side).
+    if (a.attempt >= a.moneyMaxAttempts) {
+      return fail(
+        "NEEDS_RECONCILE",
+        `money step attempt ${a.attempt} reached cap ${a.moneyMaxAttempts} with unknown effect state`,
+        "FAILED",
+      );
+    }
     // Money effect state unknown — retry is SAFE because the money
     // executor reconciles against the ledger before acting (R2
     // H-2). Bounded by the sweep attempt cap, then terminal.
     try {
       const landed = await ls.requeue({
         incrementAttempt: true,
-        scheduledAtMs: Date.now() + a.moneyRetryBaseMs,
+        scheduledAtMs: a.now() + a.moneyRetryBaseMs,
         lastError,
       });
       if (!landed) return lostLease();

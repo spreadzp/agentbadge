@@ -67,29 +67,40 @@ export interface ProcessRuntimeDeps {
   /** Test seam — deterministic instance ids. */
   genInstanceId?: () => string;
   /**
-   * Start authorization seam (R2 H-3): absent → open (kernel is a
-   * lib, auth lives at the route). Wiring should require at least a
-   * recorded `initiator` — it is the cancel authority.
+   * Start authorization seam — REQUIRED (R3 H-5): an absent seam
+   * must never compile, because "absent → open" let every caller
+   * mint instances with a self-chosen initiator/context. Wiring
+   * compares `initiator` to the authenticated caller.
    */
-  authorizeStart?: (args: {
+  authorizeStart: (args: {
     initiator?: ActorRef;
     workflowId: string;
     version: string;
     context?: Record<string, unknown>;
   }) => { ok: true } | { ok: false; code: string; message: string };
   /**
-   * Version derivation (R2 H-3): when the caller passes version
-   * "auto", wiring resolves the definition version from the start
-   * context (e.g. supply-chain → 1.0.0-h<hopCount>) — the first
-   * caller can't pin a weaker shape onto a bound pid.
+   * Version derivation — REQUIRED (R3 H-5): when the caller passes
+   * version "auto", wiring resolves the definition version from the
+   * start context (e.g. supply-chain → 1.0.0-h<hopCount>) — the
+   * first caller can't pin a weaker shape onto a bound pid.
    */
-  resolveStartVersion?: (
+  resolveStartVersion: (
     workflowId: string,
     context?: Record<string, unknown>,
   ) => string | undefined;
 }
 
 export const newProcessInstanceId = (): string => `proc:${randomUUID()}`;
+
+/**
+ * Read windows (R3 H-3): history reads are bounded — past the cap
+ * the oldest rows fall out of the window. Reconstruction needs the
+ * NEWEST rows (they decide status), so a windowed read must never
+ * be treated as complete: checks deny HISTORY_TRUNCATED when the
+ * read hits the cap; the init row is fetched by point lookup.
+ */
+export const HISTORY_READ_LIMIT = 5_000;
+export const PROCESS_HISTORY_CAP = 2_000;
 
 export interface ProcessView {
   instance: ProcessInstance;
@@ -110,11 +121,16 @@ export async function getProcess(
   processInstanceId: string,
   deps: Pick<ProcessRuntimeDeps, "journal" | "resolveWorkflow">,
 ): Promise<ProcessView | null> {
+  // The init row is a POINT lookup (R3 H-3): the history window is
+  // newest-N, so past the cap the oldest row (the init) falls out —
+  // a windowed find() would lose the instance entirely.
+  const initRow = await deps.journal.getByCommandId(
+    initCommandId(processInstanceId),
+  );
+  if (!initRow || !isInitRow(initRow, processInstanceId)) return null;
   const history = await deps.journal.listByInstance(processInstanceId, {
-    limit: 5_000,
+    limit: HISTORY_READ_LIMIT,
   });
-  const initRow = history.find((e) => isInitRow(e, processInstanceId));
-  if (!initRow) return null;
   const init = initRow.payload as ProcessInitPayload;
   if (typeof init.workflowId !== "string" || typeof init.version !== "string") {
     // A squatted init-shaped row is not an init record (audit H-4).
@@ -136,13 +152,26 @@ export interface StartProcessArgs {
   workflowId: string;
   version: string;
   context?: Record<string, unknown>;
-  initiator?: ActorRef;
+  /** REQUIRED (R3 H-5): the recorded starter is the cancel
+   *  authority — an initiator-less instance can never be cancelled
+   *  (wiring returns `none`, fail-closed). */
+  initiator: ActorRef;
   /**
-   * Caller-chosen id for idempotent start (e.g. shipment-bound).
-   * Default: generated `proc:<uuid>`.
+   * Caller-chosen id for idempotent start (e.g. shipment-bound —
+   * see deriveProcessInstanceId). Default: generated `proc:<uuid>`.
    */
   processInstanceId?: string;
 }
+
+/**
+ * One-instance-per-binding (R3 H-5): a domain can bind the pid to a
+ * business id — `sc:<shipmentId>` makes a second start on the same
+ * shipment a replay/REPLAY_MISMATCH, never a second instance. Ids
+ * stay inside PROCESS_INSTANCE_ID_RE ([\w:.-]).
+ */
+export const SHIPMENT_PID_PREFIX = "sc:";
+export const shipmentProcessInstanceId = (shipmentId: string): string =>
+  `${SHIPMENT_PID_PREFIX}${shipmentId}`;
 export type StartProcessResult =
   | { ok: true; instance: ProcessInstance; replayed: boolean }
   | {
@@ -184,19 +213,17 @@ export async function startProcess(
       },
     };
   }
-  if (deps.authorizeStart) {
-    const authz = deps.authorizeStart({
-      initiator: args.initiator,
-      workflowId: args.workflowId,
-      version,
-      context: args.context,
-    });
-    if (!authz.ok) {
-      return {
-        ok: false,
-        rejection: { code: authz.code, message: authz.message },
-      };
-    }
+  const authz = deps.authorizeStart({
+    initiator: args.initiator,
+    workflowId: args.workflowId,
+    version,
+    context: args.context,
+  });
+  if (!authz.ok) {
+    return {
+      ok: false,
+      rejection: { code: authz.code, message: authz.message },
+    };
   }
   const pid = args.processInstanceId ?? deps.genInstanceId?.() ?? newProcessInstanceId();
   // The pid becomes a journal key — it must re-parse everywhere
@@ -215,7 +242,7 @@ export async function startProcess(
     version,
     definitionHash: definitionHash(def),
     ...(args.context ? { context: args.context } : {}),
-    ...(args.initiator ? { initiator: args.initiator } : {}),
+    initiator: args.initiator,
   };
   const ins = await deps.journal.insert({
     commandId: initCommandId(pid),

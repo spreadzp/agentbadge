@@ -12,6 +12,7 @@
  * surface unchanged.
  */
 import { isSystemKind, type ExecutionCommand } from "./commands";
+import { PROCESS_HISTORY_CAP } from "./instance";
 import type { ExecutorContext } from "./ports";
 import { matchActor, ownership, sameActor } from "./checks-actors";
 import {
@@ -169,33 +170,53 @@ export async function runSystemChecks(
 
   // Definition-declared kind gate (R2 M-1): a step may pin the domain
   // kinds that drive it — CompleteStep can't drive a step that only
-  // accepts SubmitEvidence. System kinds use their own binding above.
+  // accepts SubmitEvidence. A malformed declaration is fail-CLOSED
+  // (R3 M-7): non-array ≠ absent — it means the definition lied.
   const allowedKinds = step.config?.allowedKinds;
-  if (
-    !sys &&
-    Array.isArray(allowedKinds) &&
-    !allowedKinds.includes(command.kind)
-  ) {
-    return deny(
-      CHECK_DENY.KIND_NOT_ALLOWED,
-      `kind ${command.kind} is not allowed on step "${command.stepId}"`,
-    );
+  if (!sys && allowedKinds !== undefined) {
+    if (
+      !Array.isArray(allowedKinds) ||
+      !allowedKinds.every((k) => typeof k === "string")
+    ) {
+      return deny(
+        CHECK_DENY.KIND_NOT_ALLOWED,
+        `step "${command.stepId}" declares malformed allowedKinds`,
+      );
+    }
+    if (!(allowedKinds as string[]).includes(command.kind)) {
+      return deny(
+        CHECK_DENY.KIND_NOT_ALLOWED,
+        `kind ${command.kind} is not allowed on step "${command.stepId}"`,
+      );
+    }
   }
 
-  // Bounded history read (R2 M-8): a done-set never needs more than
-  // the step count × max-attempts window — an unbounded scan is a
-  // slow-log vector on long-lived instances.
+  // Bounded history read (R2 M-8, R3 H-3): reads are newest-N —
+  // past the cap the window is not the full history, so step-state
+  // derivation would be unsound. Fail closed rather than guess:
+  // CancelProcess stays reachable (it never reaches this leg).
   const history = await ctx.journal.listByInstance(instance.id, {
-    limit: 5_000,
+    limit: PROCESS_HISTORY_CAP + 1,
   });
+  if (history.length > PROCESS_HISTORY_CAP) {
+    return deny(
+      CHECK_DENY.HISTORY_TRUNCATED,
+      `instance ${instance.id} history exceeds ${PROCESS_HISTORY_CAP} rows — refusing to derive step state from a truncated window`,
+    );
+  }
   const doneSteps = new Set(
     history.filter((h) => h.status === "DONE").map((h) => h.stepId),
   );
-  // FAILED counts only as the step's LATEST outcome (R2 H-4): a
-  // failed attempt superseded by DONE/CANCELLED on a later commandId
-  // is resolved, not a brick. DONE is terminal per step on its own.
+  // FAILED counts only as the step's LATEST TERMINAL outcome (R3
+  // H-1): only a DONE can supersede it — a CANCELLED denial row or a
+  // RUNNING retry (incl. our own claimed row) must never mask the
+  // halt, or a FAILED step would be re-enterable through any fresh
+  // commandId / denial attempt.
   const latestByStep = new Map<string, string>();
-  for (const h of history) latestByStep.set(h.stepId, h.status);
+  for (const h of history) {
+    if (h.status === "DONE" || h.status === "FAILED")
+      latestByStep.set(h.stepId, h.status);
+  }
   const failedSteps = new Set(
     [...latestByStep.entries()]
       .filter(([s, st]) => st === "FAILED" && !doneSteps.has(s))

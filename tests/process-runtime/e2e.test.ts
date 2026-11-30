@@ -26,6 +26,7 @@ import {
   getProcess,
   journalInstancePort,
   startProcess,
+  type ProcessRuntimeDeps,
 } from "../../src/server/lib/process-runtime/instance.js";
 import {
   registerExecutor,
@@ -83,7 +84,7 @@ const releaseGate: GatePort = {
 };
 
 interface Harness {
-  deps: SweeperDeps;
+  deps: SweeperDeps & ProcessRuntimeDeps;
   journal: InMemoryJournalStore;
   ledger: InMemoryEconLedgerStore;
   wf: RuntimeWorkflowDefinition;
@@ -107,11 +108,23 @@ function harness(wf: RuntimeWorkflowDefinition): Harness {
     resolveWorkflow,
     resolveExecutor,
     now: () => T,
-    allowUnconstrainedActor: true, // 245-9 C-1 opt-out: no auth here
+    // Multi-actor custody chain (R3 H-1): explicitly unconstrained
+    // BUT still checked — the {any} verdict lets any wallet drive,
+    // while the money leg still binds matchedWallet to the caller.
+    expectedActor: () => ({ kind: "any" as const }),
+    // R3 H-5: seam required — test posture trusts the asserted ref.
+    authenticateActor: (raw: unknown) =>
+      (raw as { actorRef: ActorRef }).actorRef,
     allowVolatileJournal: true, // M-10 opt-out: test journal is in-memory
-    shipment: { ledger, executor },
-    gatePort: releaseGate,
-  } as unknown as SweeperDeps;
+    // R3 M-9: executors see only this record (+ kernel fields).
+    executorDeps: {
+      shipment: { ledger, executor },
+      gatePort: releaseGate,
+    },
+    // R3 H-5: required startProcess seams — open test posture.
+    authorizeStart: () => ({ ok: true as const }),
+    resolveStartVersion: () => undefined,
+  } as unknown as SweeperDeps & ProcessRuntimeDeps;
   const drive: Harness["drive"] = (pid, stepId, payload, actor) =>
     dispatch(
       {
@@ -166,7 +179,7 @@ describe("S-R1: 3-hop lifecycle via commands only (245-8)", () => {
     const h = harness(wf);
     const pid = "proc-r1";
     await startProcess(
-      { workflowId: wf.workflowId, version: wf.version, processInstanceId: pid },
+      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid },
       h.deps,
     );
     const shp = "shp-e2e-r1";
@@ -223,7 +236,7 @@ describe("S-R2: durable system.wait inside a running process (245-8)", () => {
     const h = harness(wf);
     const pid = "proc-wait";
     await startProcess(
-      { workflowId: wf.workflowId, version: wf.version, processInstanceId: pid },
+      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid },
       h.deps,
     );
     const shp = "shp-e2e-wait";
@@ -276,7 +289,7 @@ describe("S-R3: terminal timeout step → FAILED + journalled reason (245-8)", (
     const h = harness(wf);
     const pid = "proc-to";
     await startProcess(
-      { workflowId: wf.workflowId, version: wf.version, processInstanceId: pid },
+      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid },
       h.deps,
     );
     const shp = "shp-e2e-to";
@@ -302,7 +315,7 @@ describe("S-R4: two concurrent instances — no cross-talk (245-8)", () => {
     const h = harness(wf);
     for (const pid of ["proc-a", "proc-b"]) {
       await startProcess(
-        { workflowId: wf.workflowId, version: wf.version, processInstanceId: pid },
+        { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid },
         h.deps,
       );
     }
@@ -334,7 +347,7 @@ describe("S-R5: crash-recovery through the sweeper (245-8)", () => {
     const h = harness(wf);
     const pid = "proc-crash";
     await startProcess(
-      { workflowId: wf.workflowId, version: wf.version, processInstanceId: pid },
+      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid },
       h.deps,
     );
     const shp = "shp-e2e-crash";
@@ -392,7 +405,7 @@ describe("negative set (245-8)", () => {
     };
     const h = harness(wf);
     await startProcess(
-      { workflowId: wf.workflowId, version: wf.version, processInstanceId: "proc-neg" },
+      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: "proc-neg" },
       h.deps,
     );
     const out = await h.drive("proc-neg", "x", {});
@@ -410,7 +423,7 @@ describe("negative set (245-8)", () => {
     const h = harness(wf);
     const pid = "proc-term";
     await startProcess(
-      { workflowId: wf.workflowId, version: wf.version, processInstanceId: pid },
+      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid },
       h.deps,
     );
     await h.drive(pid, "only", {
@@ -431,7 +444,7 @@ describe("negative set (245-8)", () => {
     const h = harness(wf);
     const pid = "proc-dup";
     await startProcess(
-      { workflowId: wf.workflowId, version: wf.version, processInstanceId: pid },
+      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid },
       h.deps,
     );
     const cmd: ExecutionCommand = {

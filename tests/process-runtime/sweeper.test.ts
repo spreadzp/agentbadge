@@ -98,6 +98,8 @@ function mkDeps(
     resolveWorkflow: () => WF,
     resolveExecutor: () => executor,
     allowUnconstrainedActor: true, // 245-9 C-1 opt-out: no auth here
+    // R3 H-5: seam required — test posture trusts the asserted ref.
+    authenticateActor: (raw) => (raw as ExecutionCommand).actorRef,
     now: () => T,
     ...over,
   };

@@ -90,6 +90,8 @@ function mkDeps(
     resolveWorkflow: (id, v) => (id === wf.workflowId && v === wf.version ? wf : undefined),
     resolveExecutor: () => executor,
     allowUnconstrainedActor: true,
+    // R3 H-5: seam required — test posture trusts the asserted ref.
+    authenticateActor: (raw) => (raw as ExecutionCommand).actorRef,
     now: () => 1_000_000,
     ...over,
   };

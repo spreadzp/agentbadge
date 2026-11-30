@@ -59,7 +59,11 @@ function deepFreeze<T>(v: T): T {
   return v;
 }
 
-/** Stable canonical JSON — content compare for the immutability rule. */
+/** Stable canonical JSON — content compare for the immutability
+ *  rule. R3 nit: `o["__proto__"] = v` silently sets the prototype
+ *  (the key is DROPPED) — a def carrying a literal "__proto__" key
+ *  would canonicalize identically to one without it. Write into a
+ *  null-prototype object so every key survives verbatim. */
 export const canonicalJson = (v: unknown): string =>
   JSON.stringify(v, (_k, x) =>
     x && typeof x === "object" && !Array.isArray(x)
@@ -68,7 +72,7 @@ export const canonicalJson = (v: unknown): string =>
           .reduce((o: Record<string, unknown>, k) => {
             o[k] = (x as Record<string, unknown>)[k];
             return o;
-          }, {})
+          }, Object.create(null) as Record<string, unknown>)
       : x,
   );
 const canon = canonicalJson;

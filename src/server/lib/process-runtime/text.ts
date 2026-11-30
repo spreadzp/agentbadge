@@ -18,6 +18,13 @@ const BEARER_RE = /bearer\s+[\w.~+/=-]+/gi;
 // JWT compact form + bare 64-hex secrets (private keys leak in RPC errors).
 const JWT_RE = /eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{4,}/g;
 const HEXKEY_RE = /\b(?:0x)?[0-9a-fA-F]{64}\b/g;
+// R3 M-8 remainder classes: Basic-auth blobs, PEM armour, and the
+// common API-token prefixes (gh*, xox*, sk/pk/rk_, AKIA) — an RPC or
+// client error can carry any of them verbatim into lastError/API.
+const BASIC_RE = /basic\s+[a-z0-9+/=]{8,}/gi;
+const PEM_RE = /-----BEGIN [A-Z0-9 ]+-----/g;
+const API_TOKEN_RE =
+  /\b(?:AKIA[0-9A-Z]{16}|(?:gh[pousr]|xox[baprs]|sk|pk|rk)_[A-Za-z0-9_-]{10,})\b/g;
 
 export const sanitizeEcho = (s: string, n = 400): string =>
   s
@@ -26,6 +33,9 @@ export const sanitizeEcho = (s: string, n = 400): string =>
     .replace(ENC_URL_RE, "[url]")
     .replace(JWT_RE, "[jwt]")
     .replace(BEARER_RE, "Bearer [redacted]")
+    .replace(BASIC_RE, "Basic [redacted]")
+    .replace(PEM_RE, "[pem]")
+    .replace(API_TOKEN_RE, "[token]")
     .replace(CRED_RE, (m) => m.replace(/[^:=\s?&"']+$/, "[redacted]"))
     .replace(HEXKEY_RE, "[hex]")
     .slice(0, n);

@@ -42,11 +42,17 @@ export function loadProcessRuntime(
     );
   }
 
-  // R2 H-1: wallet ownership binds to the deployment chain — an
-  // eip155 ref on a foreign chain is NOT the same identity.
+  // R2 H-1 + R3 H-4: wallet ownership binds to the deployment chain —
+  // an eip155 ref on a foreign chain is NOT the same identity.
+  // MANDATORY when the runtime is enabled: without the pin the check
+  // layer matches any chain's ref — cross-chain identity confusion.
   const chainIdRaw = process.env.PROCESS_RUNTIME_CHAIN_ID;
   let chainId: number | undefined;
-  if (chainIdRaw !== undefined && chainIdRaw !== "") {
+  if (chainIdRaw === undefined || chainIdRaw === "") {
+    errors.push(
+      "PROCESS_RUNTIME_CHAIN_ID is required when PROCESS_RUNTIME_ENABLED=true (wallet identity pins eip155:<chainId>)",
+    );
+  } else {
     chainId = Number(chainIdRaw);
     if (!Number.isInteger(chainId) || chainId <= 0) {
       errors.push(

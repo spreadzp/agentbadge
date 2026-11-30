@@ -21,18 +21,21 @@ import {
 } from "./commands";
 import { CHECK_DENY } from "./checks";
 import { executeClaimed } from "./dispatch-exec";
-import { sanitizeEcho } from "./text";
+import { commandMatchesRow, denied, replay } from "./dispatch-replay";
 import type {
   ConsentPort,
   DelegationPort,
   ExecutorPort,
   ExpectedActorLookup,
   InstancePort,
-  JournalEntryView,
   JournalPort,
   PolicyPort,
 } from "./ports";
-import type { ActorRef, RuntimeWorkflowDefinition } from "./types";
+import {
+  ActorRefSchema,
+  type ActorRef,
+  type RuntimeWorkflowDefinition,
+} from "./types";
 
 export interface DispatchDeps {
   journal: JournalPort;
@@ -57,12 +60,21 @@ export interface DispatchDeps {
   /** Deployment eip155 chainId (R2 H-1) — wallet matching pins
    *  `eip155:<chainId>`; foreign chains are different identities. */
   runtimeChainId?: number;
-  /** Authentication seam (R2 H-1): when set, dispatch() IGNORES the
+  /** Authentication seam — REQUIRED (R3 H-5): dispatch() IGNORES the
    *  caller-asserted actorRef — the verified identity is journalled.
-   *  Absent → trusted internal/test callers only. */
-  authenticateActor?: (
+   *  An absent seam must never compile: "optional + trusted callers"
+   *  was exactly how forged actorRefs reached the journal. Internal
+   *  callers (sweeper resume, dispatchSystem) never invoke it but
+   *  must still supply a real implementation. */
+  authenticateActor: (
     raw: unknown,
   ) => ActorRef | undefined | Promise<ActorRef | undefined>;
+  /**
+   * Executor-facing deps record (R3 M-9): executors see ONLY this —
+   * the full DispatchDeps (journal, auth seams) never leaks into a
+   * domain adapter's deps surface. Default {} — nothing is ambient.
+   */
+  executorDeps?: Record<string, unknown>;
   delegation?: DelegationPort;
   consent?: ConsentPort;
   policy?: PolicyPort;
@@ -94,81 +106,6 @@ export interface DispatchOutcome {
   replayed: boolean;
 }
 
-const reasonOf = (e: JournalEntryView, fallback = "FAILED"): string => {
-  const r = e.result as { reasonCode?: unknown } | null;
-  return typeof r?.reasonCode === "string" ? r.reasonCode : fallback;
-};
-
-/** Map a pre-existing journal row to the recorded outcome (D-245-Q8). */
-function replay(entry: JournalEntryView): DispatchOutcome {
-  const base = { commandId: entry.commandId, replayed: true } as const;
-  switch (entry.status) {
-    case "DONE":
-      return { ...base, status: "DONE", result: entry.result ?? undefined };
-    case "FAILED":
-      return {
-        ...base,
-        status: "FAILED",
-        reasonCode: reasonOf(entry),
-        message: entry.lastError ?? undefined,
-      };
-    case "CANCELLED":
-      return {
-        ...base,
-        status: "DENIED",
-        reasonCode: reasonOf(entry, "COMMAND_CANCELLED"),
-        message: entry.lastError ?? undefined,
-      };
-    case "RUNNING":
-      return { ...base, status: "IN_FLIGHT" };
-    case "PENDING":
-      return { ...base, status: "PENDING", scheduledAtMs: entry.scheduledAtMs };
-  }
-}
-
-const canonical = (v: unknown): string => JSON.stringify(sortKeys(v));
-const sortKeys = (v: unknown): unknown => {
-  if (Array.isArray(v)) return v.map(sortKeys);
-  if (typeof v === "object" && v !== null) {
-    return Object.fromEntries(
-      Object.keys(v as Record<string, unknown>)
-        .sort()
-        .map((k) => [k, sortKeys((v as Record<string, unknown>)[k])]),
-    );
-  }
-  return v;
-};
-
-/**
- * A duplicate insert is a replay ONLY when the incoming command is
- * identical to the recorded one (245-9 audit M-2): same instance,
- * step, kind — and the stored payload IS the original command, so a
- * canonical compare catches a same-id different-args forgery.
- */
-function commandMatchesRow(
-  entry: JournalEntryView,
-  command: ExecutionCommand,
-): boolean {
-  return (
-    entry.processInstanceId === command.processInstanceId &&
-    entry.stepId === command.stepId &&
-    entry.kind === command.kind &&
-    canonical(entry.payload) === canonical(command)
-  );
-}
-
-const denied = (
-  commandId: string,
-  code: string,
-  message: string,
-): DispatchOutcome => ({
-  commandId,
-  status: "DENIED",
-  reasonCode: code,
-  message: sanitizeEcho(message),
-  replayed: false,
-});
-
 /**
  * dispatch — the PUBLIC entry. Parses the command first: an invalid
  * or forged shape is DENIED without touching the journal (245-9
@@ -196,22 +133,38 @@ export async function dispatch(
       `system kind ${command.kind} is runtime-internal — not accepted at dispatch()`,
     );
   }
-  // R2 H-1: the authenticated identity replaces the caller-asserted
-  // actorRef at the public boundary — the JOURNALLED command carries
-  // the verified actor, so replays and sweeper resumes can't replay
-  // a forged identity either.
-  if (deps.authenticateActor) {
-    const verified = await deps.authenticateActor(raw);
-    if (!verified) {
-      return denied(
-        id,
-        "ACTOR_UNAUTHENTICATED",
-        "no verified actor for this request",
-      );
-    }
-    command = { ...command, actorRef: verified };
+  // R2 H-1 + R3 H-5: the seam is REQUIRED — the authenticated
+  // identity replaces the caller-asserted actorRef at the public
+  // boundary; the JOURNALLED command carries the verified actor, so
+  // replays and sweeper resumes can't replay a forged identity. The
+  // seam's output is re-validated (R3 H-1): a buggy seam returning
+  // a malformed ref must not let an attacker-controlled shape into
+  // the journal.
+  const verified = await deps.authenticateActor(raw);
+  const verifiedParsed = ActorRefSchema.safeParse(verified);
+  if (!verifiedParsed.success) {
+    return denied(
+      id,
+      "ACTOR_UNAUTHENTICATED",
+      "no verified actor for this request",
+    );
   }
+  command = { ...command, actorRef: verifiedParsed.data };
   const journal = deps.journal;
+
+  // Instance existence is proven BEFORE insert (R3 H-3): a command
+  // for a pid that resolves to no instance is refused WITHOUT
+  // journalling — otherwise every malformed pid litters a CANCELLED
+  // row and the journal becomes a pid-probing oracle. In prod the
+  // journal-backed port can only resolve a pid with a landed init
+  // row; the seam is the honest contract.
+  if (!(await deps.instances.get(command.processInstanceId))) {
+    return denied(
+      id,
+      CHECK_DENY.INSTANCE_NOT_FOUND,
+      `no instance ${command.processInstanceId}`,
+    );
+  }
 
   // ── dedup gate (D-245-Q8): UNIQUE commandId — a replay resolves
   //    the recorded row BEFORE any lock or executor run.
@@ -254,6 +207,16 @@ export async function dispatchSystem(
       command.commandId,
       CHECK_DENY.SYSTEM_KIND_EXTERNAL,
       "dispatchSystem accepts runtime system commands only",
+    );
+  }
+  // Same pre-insert existence proof as dispatch() (R3 H-3): a
+  // forged sys: command on an unresolvable pid must not litter the
+  // journal.
+  if (!(await deps.instances.get(command.processInstanceId))) {
+    return denied(
+      command.commandId,
+      CHECK_DENY.INSTANCE_NOT_FOUND,
+      `no instance ${command.processInstanceId}`,
     );
   }
   const ins = await deps.journal.insert({

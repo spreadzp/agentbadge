@@ -10,7 +10,10 @@ import type { SweeperDeps, SweepResult } from "./sweeper";
 const MONEY_PREFIXES: readonly string[] = ["supply-chain."];
 
 /** Is the expired row a money step? Resolve pid → workflow → stepType
- *  (R2 H-2: recovery treats money rows as reconcile-suspect). */
+ *  (R2 H-2: recovery treats money rows as reconcile-suspect).
+ *  Money prefixes are ADDITIVE (R3 H-4), and a read error is the
+ *  CONSERVATIVE answer — "unknown → money" gets reconcile-safe
+ *  recovery; "unknown → non-money" could double-commit (R3 M-6). */
 export async function isMoneyRow(
   row: JournalEntryView,
   deps: SweeperDeps,
@@ -21,11 +24,12 @@ export async function isMoneyRow(
       ? deps.resolveWorkflow(instance.workflowId, instance.version)
       : undefined;
     const stepType = wf?.steps.find((s) => s.stepId === row.stepId)?.stepType;
-    return (deps.moneyStepPrefixes ?? MONEY_PREFIXES).some((p) =>
-      (stepType ?? "").startsWith(p),
+    if (stepType === undefined) return true; // unresolvable → conservative
+    return [...MONEY_PREFIXES, ...(deps.moneyStepPrefixes ?? [])].some(
+      (p) => stepType.startsWith(p),
     );
   } catch {
-    return false; // unknown → non-money recovery semantics
+    return true; // unknown → money-safe recovery semantics
   }
 }
 

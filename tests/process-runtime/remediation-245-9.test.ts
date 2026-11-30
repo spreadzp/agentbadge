@@ -112,6 +112,8 @@ function mkDeps(over: Partial<DispatchDeps> = {}) {
       id === WF.workflowId && v === WF.version ? WF : undefined,
     resolveExecutor,
     allowUnconstrainedActor: true,
+    // R3 H-5: seam required — test posture trusts the asserted ref.
+    authenticateActor: (raw) => (raw as ExecutionCommand).actorRef,
     now: () => 1_000_000,
     ...over,
   };
@@ -235,11 +237,17 @@ describe("H-2: CancelProcess executes", () => {
         id === WF.workflowId && v === WF.version ? WF : undefined,
       resolveExecutor,
       allowUnconstrainedActor: true,
+      authenticateActor: (raw: unknown) => (raw as ExecutionCommand).actorRef,
       now: () => 1_000_000,
     };
     const start = await startProcess(
-      { workflowId: WF.workflowId, version: WF.version, processInstanceId: "proc-1" },
-      { journal, resolveWorkflow: deps.resolveWorkflow },
+      { workflowId: WF.workflowId, version: WF.version, initiator: walletActor(WALLET_A), processInstanceId: "proc-1" },
+      {
+        journal,
+        resolveWorkflow: deps.resolveWorkflow,
+        authorizeStart: () => ({ ok: true as const }),
+        resolveStartVersion: () => undefined,
+      },
     );
     expect(start.ok).toBe(true);
     const cancel = await dispatch(
@@ -286,11 +294,15 @@ describe("M-5: startProcess replay-compare", () => {
       journal,
       resolveWorkflow: (id: string, v: string) =>
         id === WF.workflowId && v === WF.version ? WF : undefined,
+      // R3 H-5: required seams — open test posture.
+      authorizeStart: () => ({ ok: true as const }),
+      resolveStartVersion: () => undefined,
     };
     const a = await startProcess(
       {
         workflowId: WF.workflowId,
         version: WF.version,
+        initiator: walletActor(WALLET_A),
         processInstanceId: "proc-replay",
         context: { shipmentId: "s1" },
       },
@@ -301,6 +313,7 @@ describe("M-5: startProcess replay-compare", () => {
       {
         workflowId: WF.workflowId,
         version: WF.version,
+        initiator: walletActor(WALLET_A),
         processInstanceId: "proc-replay",
         context: { shipmentId: "s2" }, // caller tries to re-pin
       },
@@ -313,6 +326,7 @@ describe("M-5: startProcess replay-compare", () => {
       {
         workflowId: WF.workflowId,
         version: WF.version,
+        initiator: walletActor(WALLET_A),
         processInstanceId: "proc-replay",
         context: { shipmentId: "s1" },
       },
@@ -355,12 +369,18 @@ describe("M-10: volatile journal on money steps", () => {
       resolveWorkflow: () => SC_WF,
       resolveExecutor,
       allowUnconstrainedActor: true,
+      authenticateActor: (raw: unknown) => (raw as ExecutionCommand).actorRef,
       now: () => 1_000_000,
-      shipment: { ledger: new InMemoryEconLedgerStore(), executor: new InMemoryHopExecutor() },
+      executorDeps: { shipment: { ledger: new InMemoryEconLedgerStore(), executor: new InMemoryHopExecutor() } },
     } as DispatchDeps;
     const start = await startProcess(
-      { workflowId: SC_WF.workflowId, version: SC_WF.version, processInstanceId: "proc-1" },
-      { journal, resolveWorkflow: deps.resolveWorkflow },
+      { workflowId: SC_WF.workflowId, version: SC_WF.version, initiator: walletActor(WALLET_A), processInstanceId: "proc-1" },
+      {
+        journal,
+        resolveWorkflow: deps.resolveWorkflow,
+        authorizeStart: () => ({ ok: true as const }),
+        resolveStartVersion: () => undefined,
+      },
     );
     expect(start.ok).toBe(true);
     const out = await dispatch(

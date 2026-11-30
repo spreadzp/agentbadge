@@ -12,12 +12,12 @@
  *                      DONE without re-calling the domain (R2 H-2)
  *   expectedHops     — hop-count binding via definition version
  */
+import { z } from "zod";
 import type { HopStatus } from "../../econ-ledger/supply-chain/types";
 import { statusRank } from "../../econ-ledger/supply-chain/types";
 import { shipmentState, seqFor } from "../../econ-ledger/supply-chain/state";
 import type { ShipmentDeps } from "../../econ-ledger/supply-chain/types";
 import type { ActorRef } from "../types";
-import { walletRefsOf } from "../checks-actors";
 import type { ExecutionOutcome, ExecutorContext } from "../ports";
 
 export const SC_HOP_SCOPE = "SC_HOP_SCOPE";
@@ -49,28 +49,34 @@ export interface PlanHop {
 export interface State {
   hops: PlanHop[];
   client?: string;
-  /** Canonical event kinds — accept dedup needs work_accept seqs (the
-   *  hop status stays "offered" after accept; the event is the mark). */
-  eventSeqs: string[];
+  /** Canonical events {kind,seq,actor} — reconciliation attribution
+   *  (R3 M-4): a DONE claim must verify OUR actor wrote the mark,
+   *  not just that the mark exists. */
+  events: { kind: string; seq: number; actor: string }[];
 }
 
-/** Ledger-derived shipment state — null when no events exist yet. */
+/**
+ * Ledger-derived shipment state — null when no events exist yet.
+ * A ledger read ERROR propagates (R3 H-2): callers map it to a
+ * DEFERRED retry — silently reading an error as "empty" would let
+ * a reconcile-miss re-call the domain and double-commit an effect.
+ */
 export async function stateOf(
   deps: ShipmentDeps,
   shipmentId: string,
 ): Promise<State | null> {
-  try {
-    const s = await shipmentState(deps.ledger, shipmentId, { light: true });
-    return s.hops.length === 0 && s.client === undefined
-      ? null
-      : {
-          hops: s.hops as PlanHop[],
-          client: s.client,
-          eventSeqs: s.events.map((e) => `${e.kind}:${e.seq}`),
-        };
-  } catch {
-    return null; // shipmentState throws when no events exist
-  }
+  const s = await shipmentState(deps.ledger, shipmentId, { light: true });
+  return s.hops.length === 0 && s.client === undefined
+    ? null
+    : {
+        hops: s.hops as PlanHop[],
+        client: s.client,
+        events: s.events.map((e) => ({
+          kind: e.kind,
+          seq: e.seq,
+          actor: e.actor,
+        })),
+      };
 }
 
 /** shipmentId binds to the instance start context (R2 H-3): a
@@ -123,41 +129,81 @@ export function hopScopeOk(
   return null;
 }
 
-/** R2 H-2: reconcile against the ledger — an effect that already
- *  committed resolves DONE without touching the domain again. */
+export const SC_EFFECT_FOREIGN = "SC_EFFECT_FOREIGN";
+
+const by = (
+  state: State,
+  kind: string,
+  seq: number,
+): { kind: string; seq: number; actor: string } | undefined =>
+  state.events.find((e) => e.kind === kind && e.seq === seq);
+
+/**
+ * R2 H-2 + R3 M-4/H-5: reconcile against the ledger — an effect
+ * that already committed resolves DONE without touching the domain
+ * again. Attribution is REQUIRED: the marking event must be
+ * authored by the CHECKED wallet (`actor`) — an advanced state
+ * authored by someone else is foreign ground truth, and claiming
+ * it as our effect would let a process piggyback on another
+ * actor's commit. Foreign marks → REJECTED, never DONE, never a
+ * blind domain re-call (which would double-commit on a mark we
+ * misread as absent).
+ */
 export function reconciled(
   stepType: ScStepType,
   state: State | null,
+  actor: string | undefined,
   hopIndex?: number,
 ): ExecutionOutcome | null {
   if (!state) return null;
+  const mine = (e?: { actor: string }): boolean =>
+    actor !== undefined &&
+    e !== undefined &&
+    e.actor.toLowerCase() === actor.toLowerCase();
   const hop =
     hopIndex === undefined
       ? undefined
       : state.hops.find((h) => h.hopIndex === hopIndex);
   switch (stepType) {
     case "supply-chain.offer":
-      return state.hops.length > 0
+      if (state.hops.length === 0) return null;
+      // The committed plan must be OUR offer (R3 H-5): client is the
+      // acting wallet — a plan under a different client is a foreign
+      // offer squatting the shipmentId.
+      return state.client !== undefined && state.client.toLowerCase() === actor?.toLowerCase()
         ? { status: "DONE", result: { reconciled: true, hops: state.hops.length } }
-        : null;
-    case "supply-chain.accept":
-      // Accept doesn't move hop.status — the work_accept event seq is
-      // the committed mark (same anchor the domain's own dedup uses).
-      return state.eventSeqs.includes(`work_accept:${seqFor(hopIndex!, "accept")}`)
+        : reject(
+            SC_EFFECT_FOREIGN,
+            "shipment offer exists under a different client — refusing to claim or re-offer",
+          );
+    case "supply-chain.accept": {
+      const mark = by(state, "work_accept", seqFor(hopIndex!, "accept"));
+      if (!mark) return null;
+      return mine(mark)
         ? { status: "DONE", result: { reconciled: true, accepted: hopIndex } }
-        : null;
-    case "supply-chain.handoff":
-      return hop && statusRank(hop.status) >= statusRank("handed_off")
+        : reject(SC_EFFECT_FOREIGN, `accept on hop ${hopIndex} was committed by another actor`);
+    }
+    case "supply-chain.handoff": {
+      if (!(hop && statusRank(hop.status) >= statusRank("handed_off"))) return null;
+      const mark = by(state, "handoff", seqFor(hopIndex!, "handoff"));
+      return mine(mark)
         ? { status: "DONE", result: { reconciled: true, handedOff: hopIndex } }
-        : null;
-    case "supply-chain.settle":
-      return hop && statusRank(hop.status) >= statusRank("paid")
+        : reject(SC_EFFECT_FOREIGN, `handoff on hop ${hopIndex} was committed by another actor`);
+    }
+    case "supply-chain.settle": {
+      if (!(hop && statusRank(hop.status) >= statusRank("paid"))) return null;
+      const mark = by(state, "pay", seqFor(hopIndex!, "pay"));
+      return mine(mark)
         ? { status: "DONE", result: { reconciled: true, settled: hopIndex } }
-        : null;
-    case "supply-chain.verify":
-      return hop && statusRank(hop.status) >= statusRank("verified")
+        : reject(SC_EFFECT_FOREIGN, `settle on hop ${hopIndex} was committed by another actor`);
+    }
+    case "supply-chain.verify": {
+      if (!(hop && statusRank(hop.status) >= statusRank("verified"))) return null;
+      const mark = by(state, "verify", seqFor(hopIndex!, "verify"));
+      return mine(mark)
         ? { status: "DONE", result: { reconciled: true, verified: hopIndex } }
-        : null;
+        : reject(SC_EFFECT_FOREIGN, `verify on hop ${hopIndex} was committed by another actor`);
+    }
   }
 }
 
@@ -175,19 +221,18 @@ export function expectedHops(ctx: ExecutorContext): number | undefined {
 }
 
 /**
- * Caller's acting 0x identity: the CHECKED wallet (ctx.matchedWallet —
- * R2 H-1), else the actor's eip155 ref on the pinned chain. Using the
- * first wallet in actorRef would let a caller satisfy the ownership
- * check with wallet A and spend as wallet B.
+ * Caller's acting 0x identity — the CHECKED wallet ONLY (R3 H-4):
+ * ctx.matchedWallet is what the ownership leg verified; falling back
+ * to actorRef refs let a caller satisfy the check with wallet A and
+ * spend as wallet B. No match → undefined → SC_ACTOR_UNRESOLVED.
  */
 export function evmAddressOf(
   actor: ActorRef,
   ctx: ExecutorContext,
 ): `0x${string}` | undefined {
-  if (ctx.matchedWallet) return ctx.matchedWallet.value as `0x${string}`;
-  const chainId = (ctx.deps as { runtimeChainId?: number }).runtimeChainId;
-  const r = walletRefsOf(actor, chainId)[0];
-  return r ? (r.value as `0x${string}`) : undefined;
+  return ctx.matchedWallet
+    ? (ctx.matchedWallet.value as `0x${string}`)
+    : undefined;
 }
 
 export const failOutcome = (
@@ -200,3 +245,50 @@ export const failOutcome = (
 });
 
 export const rejectOutcome = reject;
+
+/* ── outcome helpers (moved from supply-chain.ts — same family) ── */
+
+export const SC_INVALID_PAYLOAD = "SC_INVALID_PAYLOAD";
+
+export const invalid = (
+  stepType: string,
+  issues: z.ZodError,
+): ExecutionOutcome =>
+  rejectOutcome(
+    SC_INVALID_PAYLOAD,
+    `${stepType} payload: ${issues.issues
+      .slice(0, 3)
+      .map((i) => `${i.path.join(".")}: ${i.message}`)
+      .join("; ")}`,
+  );
+
+const LEDGER_RETRY_MS = 30_000;
+
+export const deferredRead = (now: () => number): ExecutionOutcome => ({
+  status: "DEFERRED",
+  // Ledger read failed mid-execution (R3 H-2): retry is safe —
+  // reconcile-first runs before any domain call.
+  scheduledAt: new Date(now() + LEDGER_RETRY_MS).toISOString(),
+  note: "ledger state read failed — scheduled reconcile retry",
+});
+
+export const aborted = (): ExecutionOutcome => ({
+  status: "FAILED",
+  reasonCode: "SC_ABORTED",
+  message: "aborted before domain call",
+});
+
+/** Ledger state read → state or a DEFERRED outcome (R3 H-2: a read
+ *  error must never be mistaken for "empty" — that would skip
+ *  reconcile and re-call the domain, possibly double-committing). */
+export async function readState(
+  deps: ShipmentDeps,
+  shipmentId: string,
+  now: () => number,
+): Promise<{ state: State | null } | { deferred: ExecutionOutcome }> {
+  try {
+    return { state: await stateOf(deps, shipmentId) };
+  } catch {
+    return { deferred: deferredRead(now) };
+  }
+}

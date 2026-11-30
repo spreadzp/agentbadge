@@ -13,7 +13,7 @@
  * `ensureSupplyChainWorkflow` registers the derived def (deterministic
  * builder → identical re-register is idempotent, never a conflict).
  */
-import { registerDefinition } from "./registry";
+import { getDefinition, registerDefinition } from "./registry";
 import type { RuntimeProcessStep, RuntimeWorkflowDefinition } from "../types";
 
 export const SUPPLY_CHAIN_WORKFLOW_ID = "supply-chain";
@@ -34,8 +34,9 @@ const hopSteps = (i: number, prev: string): RuntimeProcessStep[] => {
     verify: `verify-${i}`,
   } as const;
   // Fresh config per step (R2 M-7) — no shared mutable object across
-  // steps; allowedKinds binds the domain kind to the stepType (R2
-  // M-1): a system.* command kind can never land on a domain step.
+  // steps. allowedKinds pins THE kind that drives it (R3 M-7): the
+  // prod path drives every step via CompleteStep — a shared 3-kind
+  // list would let AcceptHandoff drive settle.
   const s = (
     stepId: string,
     stepType: string,
@@ -47,7 +48,7 @@ const hopSteps = (i: number, prev: string): RuntimeProcessStep[] => {
     policyRefs: [],
     config: {
       hopIndex: i,
-      allowedKinds: ["CompleteStep", "AcceptHandoff", "SubmitEvidence"],
+      allowedKinds: ["CompleteStep"],
     },
   });
   return [
@@ -70,7 +71,7 @@ export function buildSupplyChainWorkflow(hops: number): RuntimeWorkflowDefinitio
       dependsOn: [],
       policyRefs: [],
       config: {
-        allowedKinds: ["CompleteStep", "AcceptHandoff", "SubmitEvidence"],
+        allowedKinds: ["CompleteStep"],
       },
     },
   ];
@@ -109,14 +110,16 @@ export const SUPPLY_CHAIN_V1: RuntimeWorkflowDefinition =
 /**
  * Register the def for `hops` if absent — deterministic builder ⇒ a
  * repeat call re-registers identical content (idempotent, never a
- * VERSION_CONFLICT). Returns the definition for convenience.
+ * VERSION_CONFLICT). Returns the FROZEN registered copy (R3 nit):
+ * the raw builder output is mutable — handing it out lets a caller
+ * mutate a def other instances resolved through the registry.
  */
 export function ensureSupplyChainWorkflow(
   hops: number,
 ): RuntimeWorkflowDefinition | undefined {
   const def = buildSupplyChainWorkflow(hops);
   const r = registerDefinition(def);
-  return r.ok ? def : undefined;
+  return r.ok ? getDefinition(def.workflowId, def.version) : undefined;
 }
 
 registerDefinition(SUPPLY_CHAIN_V1);

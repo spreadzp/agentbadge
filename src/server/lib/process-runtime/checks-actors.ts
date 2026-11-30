@@ -139,8 +139,24 @@ export async function ownership(
       `step "${command.stepId}" is locked — no actor may mutate it`,
     );
   }
+  // Money prefixes are ADDITIVE (R3 H-4): defaults can never be
+  // weakened by wiring — extra prefixes only extend coverage.
+  const money = [...DEFAULT_MONEY_PREFIXES, ...(ctx.moneyStepPrefixes ?? [])]
+    .some((p) => step?.stepType.startsWith(p));
   if (want.kind === "any") {
-    // Explicitly unconstrained — allowed, and still auditable.
+    // Explicitly unconstrained — no actor check, but a money step
+    // still needs a wallet to act as (R3 H-1): an unconstrained
+    // caller must carry a deployment-chain wallet ref.
+    if (money) {
+      const w = walletRefsOf(command.actorRef, ctx.runtimeChainId)[0];
+      if (!w) {
+        return denyOf(
+          CHECK_DENY.ACTOR_WALLET_REQUIRED,
+          `step "${command.stepId}" requires a wallet-bound actor on the deployment chain`,
+        );
+      }
+      return { matchedWallet: { namespace: w.namespace, value: w.value.toLowerCase() } };
+    }
     return {};
   }
   const m = matchActor(want.actor, command.actorRef, ctx.runtimeChainId);
@@ -153,9 +169,6 @@ export async function ownership(
   // Money steps act onchain — the expected identity must carry a
   // wallet on the deployment chain (a wallet-less expectation is a
   // wiring bug that would let a non-wallet actor spend).
-  const money = (ctx.moneyStepPrefixes ?? DEFAULT_MONEY_PREFIXES).some(
-    (p) => step?.stepType.startsWith(p),
-  );
   if (money && !m.matchedWallet) {
     return denyOf(
       CHECK_DENY.ACTOR_WALLET_REQUIRED,

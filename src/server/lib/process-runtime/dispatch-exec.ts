@@ -16,7 +16,7 @@ import { CHECK_DENY, runSystemChecks } from "./checks";
 import { withProcessLock } from "./locks";
 import { sanitizeEcho } from "./text";
 import type { DispatchDeps, DispatchOutcome } from "./dispatch";
-import { applyOutcome, type ExecLease } from "./dispatch-outcome";
+import { applyOutcome, makeLeaseHelpers } from "./dispatch-outcome";
 import type { ExecutionOutcome, JournalEntryView } from "./ports";
 
 const DEFAULT_EXECUTOR_TIMEOUT_MS = 25_000;
@@ -28,6 +28,8 @@ const DEFAULT_MONEY_PREFIXES: readonly string[] = ["supply-chain."];
 const CHECK_RETRY_MAX = 8;
 const CHECK_RETRY_BASE_MS = 5_000;
 const CHECK_RETRY_CAP_MS = 300_000;
+/** Money-step executor attempt cap (R3 H-2): past it → NEEDS_RECONCILE. */
+const MONEY_ATTEMPT_MAX = 5;
 
 /** Shared post-insert leg: lock → fenced claim → checks → executor. */
 export async function executeClaimed(
@@ -70,53 +72,22 @@ export async function executeClaimed(
       // A sweeper or a racing dispatch holds the row — honest state.
       return { commandId: command.commandId, status: "IN_FLIGHT", replayed: false };
     }
-    const ls: ExecLease = {
+    // The claimed row must BE this command's row (R3 H-3): claim()
+    // resolves by commandId, but a squatter writing same-id fields
+    // could still land a row whose pid/step/kind differ — never
+    // execute someone else's payload under our lock.
+    if (
+      claimed.processInstanceId !== command.processInstanceId ||
+      claimed.stepId !== command.stepId ||
+      claimed.kind !== command.kind
+    ) {
+      return { commandId: command.commandId, status: "IN_FLIGHT", replayed: false };
+    }
+    const { ls, lostLease, writeFailed, fail } = makeLeaseHelpers({
       commandId: command.commandId,
+      journal,
       lease,
-      done: (o) => journal.complete(command.commandId, o, lease),
-      requeue: (a) => journal.reschedule(command.commandId, a, lease),
-    };
-    const lostLease = (): DispatchOutcome => ({
-      commandId: command.commandId,
-      status: "IN_FLIGHT",
-      reasonCode: CHECK_DENY.LEASE_LOST,
-      message:
-        "journal ownership was recovered away mid-run — the recorded row is authoritative",
-      replayed: false,
     });
-    const writeFailed = (): DispatchOutcome => ({
-      commandId: command.commandId,
-      status: "IN_FLIGHT",
-      reasonCode: "JOURNAL_WRITE_FAILED",
-      message: "journal write failed — row stays RUNNING for sweep recovery",
-      replayed: false,
-    });
-    const fail = async (
-      reasonCode: string,
-      message: string,
-      status: DispatchOutcome["status"] = "DENIED",
-    ): Promise<DispatchOutcome> => {
-      // A refused attempt never executed — journal CANCELLED, not
-      // FAILED: execution failures are a different, terminal leg
-      // (a DENY must not mark the instance failed).
-      try {
-        const landed = await ls.done({
-          status: status === "FAILED" ? "FAILED" : "CANCELLED",
-          result: { reasonCode, message: sanitizeEcho(message) },
-          lastError: `${sanitizeEcho(reasonCode)}: ${sanitizeEcho(message)}`,
-        });
-        if (!landed) return lostLease();
-      } catch {
-        return writeFailed();
-      }
-      return {
-        commandId: command.commandId,
-        status,
-        reasonCode,
-        message: sanitizeEcho(message),
-        replayed: false,
-      };
-    };
 
     // Single lookups under the lock: instance → workflow → checks.
     const workflow = instance
@@ -238,9 +209,38 @@ export async function executeClaimed(
       );
     }
 
-    const money = (deps.moneyStepPrefixes ?? DEFAULT_MONEY_PREFIXES).some(
-      (p) => step.stepType.startsWith(p),
-    );
+    // Money prefixes are ADDITIVE (R3 H-4): defaults can't be
+    // weakened by wiring — extras only extend coverage.
+    const money = [
+      ...DEFAULT_MONEY_PREFIXES,
+      ...(deps.moneyStepPrefixes ?? []),
+    ].some((p) => step.stepType.startsWith(p));
+
+    // Attempt cap on money paths (R3 H-2): after MONEY_ATTEMPT_MAX
+    // executor attempts the row lands FAILED NEEDS_RECONCILE — the
+    // domain call may or may not have committed, so reconcile is a
+    // human/system decision, never another blind retry.
+    if (money && (claimed.attempt ?? 1) > MONEY_ATTEMPT_MAX) {
+      return fail(
+        "NEEDS_RECONCILE",
+        `money step "${step.stepType}" exceeded ${MONEY_ATTEMPT_MAX} attempts`,
+        "FAILED",
+      );
+    }
+
+    // Lease revalidation (R3 M-6): if checks+history already burned
+    // the executor window the fence expires mid-call — a fenced
+    // complete would then hit a recovered row. Bail early and let
+    // the sweeper re-drive instead of orphaning the domain call.
+    if (now() >= lease.untilMs - timeoutMs) {
+      return {
+        commandId: command.commandId,
+        status: "IN_FLIGHT",
+        reasonCode: "LEASE_STALE_PREEXEC",
+        message: "remaining lease is below the executor window — deferring to recovery",
+        replayed: false,
+      };
+    }
     const ac = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let outcome: ExecutionOutcome | undefined;
@@ -249,12 +249,21 @@ export async function executeClaimed(
       outcome = await Promise.race([
         executor.execute(command, {
           now,
-          deps: deps as unknown as Record<string, unknown>,
+          // Executors see a CURATED record (R3 M-9): kernel-owned
+          // fields (instances, resolveWorkflow — system.gate/timeout
+          // resolve their own defs) plus the caller's executorDeps.
+          // Journal + auth seams never reach a domain executor.
+          deps: {
+            instances: deps.instances,
+            resolveWorkflow: deps.resolveWorkflow,
+            ...(deps.executorDeps ?? {}),
+          } as Record<string, unknown>,
           step,
           instance: instance ?? undefined,
           matchedWallet: check.matchedWallet,
           signal: ac.signal,
           attempt: claimed.attempt ?? 1,
+          runtimeChainId: deps.runtimeChainId,
         }),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
@@ -278,6 +287,9 @@ export async function executeClaimed(
       fail,
       money,
       moneyRetryBaseMs: 1_000,
+      moneyMaxAttempts: MONEY_ATTEMPT_MAX,
+      attempt: claimed.attempt ?? 1,
+      now,
       outcome,
       execError,
       isTimeout: execError instanceof Error && execError.message === "EXECUTOR_TIMEOUT",

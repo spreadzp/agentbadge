@@ -66,8 +66,23 @@ describe("GET /api/v1/process/:id", () => {
   it("200 — status, currentSteps, journal tail", async () => {
     const { routes, journal, opKey } = await app(true);
     await startProcess(
-      { workflowId: "test-wf", version: "1.0.0", processInstanceId: "proc:r1" },
-      { journal, resolveWorkflow: getDefinition },
+      {
+        workflowId: "test-wf",
+        version: "1.0.0",
+        initiator: {
+          type: "AI_AGENT",
+          externalReferences: [
+            { namespace: "test:agents", referenceType: "id", value: "a" },
+          ],
+        },
+        processInstanceId: "proc:r1",
+      },
+      {
+        journal,
+        resolveWorkflow: getDefinition,
+        authorizeStart: () => ({ ok: true }),
+        resolveStartVersion: () => undefined,
+      },
     );
     const res = await routes.request("/api/v1/process/proc:r1", {
       headers: { "X-Admin-Key": opKey },

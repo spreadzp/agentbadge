@@ -31,7 +31,6 @@ import {
 } from "../../econ-ledger/supply-chain/shipment";
 import { ShipmentOrderError } from "../../econ-ledger/supply-chain/state";
 import type { HopSpec, ShipmentDeps } from "../../econ-ledger/supply-chain/types";
-import { z } from "zod";
 import type { ExecutionCommand } from "../commands";
 import {
   AcceptPayload,
@@ -41,14 +40,17 @@ import {
   VerifyPayload,
 } from "./sc-payloads";
 import {
+  aborted,
   boundShipmentId,
   evmAddressOf,
   expectedHops,
   failOutcome,
   hopScopeOk,
+  invalid,
+  readState,
   reconciled,
   rejectOutcome,
-  stateOf,
+  SC_INVALID_PAYLOAD,
   type ScStepType,
 } from "./sc-state";
 import type {
@@ -65,7 +67,6 @@ export const SC_STEP_TYPES = [
   "supply-chain.verify",
 ] as const;
 
-export const SC_INVALID_PAYLOAD = "SC_INVALID_PAYLOAD";
 export const SC_ACTOR_UNRESOLVED = "SC_ACTOR_UNRESOLVED";
 export const SC_EXECUTOR_UNCONFIGURED = "SC_EXECUTOR_UNCONFIGURED";
 export const SC_ORDER_GUARD = "SC_ORDER_GUARD";
@@ -73,24 +74,14 @@ export const SC_DOMAIN_ERROR = "SC_DOMAIN_ERROR";
 export const SC_HOP_COUNT = "SC_HOP_COUNT";
 export {
   evmAddressOf,
+  SC_EFFECT_FOREIGN,
   SC_HOP_SCOPE,
   SC_HOP_UNPINNED,
+  SC_INVALID_PAYLOAD,
   SC_PLAN_UNRESOLVED,
   SC_SHIPMENT_MISMATCH,
   SC_SHIPMENT_UNBOUND,
 } from "./sc-state";
-
-const invalid = (
-  stepType: string,
-  issues: z.ZodError,
-): ExecutionOutcome =>
-  rejectOutcome(
-    SC_INVALID_PAYLOAD,
-    `${stepType} payload: ${issues.issues
-      .slice(0, 3)
-      .map((i) => `${i.path.join(".")}: ${i.message}`)
-      .join("; ")}`,
-  );
 
 async function run(
   stepType: ScStepType,
@@ -104,22 +95,16 @@ async function run(
       "deps.shipment.ledger is not configured",
     );
   }
-  // Acting identity = the CHECKED wallet (audit H-6/R2 H-1).
+  // Acting identity = the CHECKED wallet ONLY (R3 H-4 — no
+  // actorRef fallback: satisfy-with-A spend-as-B is closed).
   const actor = evmAddressOf(command.actorRef, ctx);
   if (!actor) {
     return rejectOutcome(
       SC_ACTOR_UNRESOLVED,
-      "command.actorRef carries no eip155 wallet externalReference on the deployment chain",
+      "command carries no checked wallet — ownership leg must match a deployment-chain wallet",
     );
   }
-  if (ctx.signal?.aborted) {
-    // Timeout already fired — don't orphan a domain call (R2 M-4).
-    return {
-      status: "FAILED",
-      reasonCode: "SC_ABORTED",
-      message: "aborted before domain call",
-    };
-  }
+  if (ctx.signal?.aborted) return aborted();
   try {
     switch (stepType) {
       case "supply-chain.offer": {
@@ -134,8 +119,11 @@ async function run(
             `workflow ${ctx.instance?.version} expects ${expected} hops, offer carries ${p.data.hops.length}`,
           );
         }
-        const state = await stateOf(deps, bound.id);
-        if (reconciled(stepType, state)) return reconciled(stepType, state)!;
+        const rs = await readState(deps, bound.id, ctx.now);
+        if ("deferred" in rs) return rs.deferred;
+        const r0 = reconciled(stepType, rs.state, actor);
+        if (r0) return r0;
+        if (ctx.signal?.aborted) return aborted();
         const r = await createShipment(
           {
             shipmentId: bound.id,
@@ -156,9 +144,11 @@ async function run(
         if ("denied" in bound) return bound.denied;
         const scoped = hopScopeOk(ctx, p.data.hopIndex);
         if (scoped) return scoped;
-        const state = await stateOf(deps, bound.id);
-        const r0 = reconciled(stepType, state, p.data.hopIndex);
+        const rs = await readState(deps, bound.id, ctx.now);
+        if ("deferred" in rs) return rs.deferred;
+        const r0 = reconciled(stepType, rs.state, actor, p.data.hopIndex);
         if (r0) return r0;
+        if (ctx.signal?.aborted) return aborted();
         await acceptShipment(bound.id, p.data.hopIndex, p.data.offerRef, actor, deps);
         return { status: "DONE", result: { accepted: p.data.hopIndex } };
       }
@@ -169,16 +159,18 @@ async function run(
         if ("denied" in bound) return bound.denied;
         const scoped = hopScopeOk(ctx, p.data.hopIndex);
         if (scoped) return scoped;
-        const state = await stateOf(deps, bound.id);
-        const r0 = reconciled(stepType, state, p.data.hopIndex);
+        const rs = await readState(deps, bound.id, ctx.now);
+        if ("deferred" in rs) return rs.deferred;
+        const r0 = reconciled(stepType, rs.state, actor, p.data.hopIndex);
         if (r0) return r0;
-        const hop = state?.hops.find((h) => h.hopIndex === p.data.hopIndex);
+        const hop = rs.state?.hops.find((h) => h.hopIndex === p.data.hopIndex);
         if (!hop?.receiver) {
           return rejectOutcome(
             "SC_PLAN_UNRESOLVED",
             `hop ${p.data.hopIndex} receiver not derivable from the plan`,
           );
         }
+        if (ctx.signal?.aborted) return aborted();
         await handoffHop(
           bound.id,
           p.data.hopIndex,
@@ -213,16 +205,18 @@ async function run(
         if ("denied" in bound) return bound.denied;
         const scoped = hopScopeOk(ctx, p.data.hopIndex);
         if (scoped) return scoped;
-        const state = await stateOf(deps, bound.id);
-        const r0 = reconciled(stepType, state, p.data.hopIndex);
+        const rs = await readState(deps, bound.id, ctx.now);
+        if ("deferred" in rs) return rs.deferred;
+        const r0 = reconciled(stepType, rs.state, actor, p.data.hopIndex);
         if (r0) return r0;
-        const hop = state?.hops.find((h) => h.hopIndex === p.data.hopIndex);
+        const hop = rs.state?.hops.find((h) => h.hopIndex === p.data.hopIndex);
         if (!hop?.receiver || !hop.planAmountUsdc) {
           return rejectOutcome(
             "SC_PLAN_UNRESOLVED",
             `hop ${p.data.hopIndex} receiver/amount not derivable from the plan`,
           );
         }
+        if (ctx.signal?.aborted) return aborted();
         await settleHop(
           bound.id,
           p.data.hopIndex,
@@ -243,16 +237,18 @@ async function run(
         if ("denied" in bound) return bound.denied;
         const scoped = hopScopeOk(ctx, p.data.hopIndex);
         if (scoped) return scoped;
-        const state = await stateOf(deps, bound.id);
-        const r0 = reconciled(stepType, state, p.data.hopIndex);
+        const rs = await readState(deps, bound.id, ctx.now);
+        if ("deferred" in rs) return rs.deferred;
+        const r0 = reconciled(stepType, rs.state, actor, p.data.hopIndex);
         if (r0) return r0;
-        const hop = state?.hops.find((h) => h.hopIndex === p.data.hopIndex);
+        const hop = rs.state?.hops.find((h) => h.hopIndex === p.data.hopIndex);
         if (!hop?.receiver) {
           return rejectOutcome(
             "SC_PLAN_UNRESOLVED",
             `hop ${p.data.hopIndex} receiver not derivable from the plan`,
           );
         }
+        if (ctx.signal?.aborted) return aborted();
         const { outcome: _o, shipmentId: _s, hopIndex: _h, ...extra } = p.data;
         await verifyHop(
           bound.id,

@@ -24,20 +24,40 @@ import {
 } from "../../middleware/operator-gate";
 import { getProcess } from "../../lib/process-runtime/instance";
 import {
+  PROCESS_INSTANCE_ID_RE,
+  systemCommandId,
+  type ExecutionCommand,
+} from "../../lib/process-runtime/commands";
+import { dispatchSystem, type DispatchDeps } from "../../lib/process-runtime/dispatch";
+import {
   definitionHash,
   getDefinition,
 } from "../../lib/process-runtime/workflows";
+import { buildRuntimeDispatchDeps } from "../../wiring/process-runtime-deps";
 import type { JournalPort } from "../../lib/process-runtime/ports";
+import type { ActorRef } from "../../lib/process-runtime/types";
 
-/** Instance ids are `proc_`-prefixed (R2 nit: bound the param before
- *  it hits the store — an arbitrary string is not an id). */
-const ID_RE = /^proc_[A-Za-z0-9_-]{1,80}$/;
+// R3 M-1: the real pid shape is `[\w:.-]{1,128}` (`proc:<uuid>`,
+// `sc:<shipmentId>`) — the old /^proc_/ regex 404'd every live id.
+const STEP_ID_RE = /^[\w:.-]{1,64}$/;
+
+/** RetryStep rides the runtime SYSTEM actor — the route's operator
+ *  credential IS the authorization, the command is runtime-issued. */
+const OPS_SYSTEM_ACTOR: ActorRef = {
+  type: "SYSTEM",
+  externalReferences: [
+    { namespace: "runtime:process-ops", referenceType: "id", value: "ops-retry" },
+  ],
+};
 
 export interface ProcessOpsDeps {
   journal?: JournalPort;
   operatorStore?: OperatorStore;
   /** Feature-gate override for tests; default reads live config. */
   enabled?: () => boolean;
+  /** DispatchDeps for the retry endpoint — tests inject a fake;
+   *  default builds the shared prod wiring (R3 H-5). */
+  runtimeDeps?: () => DispatchDeps;
 }
 
 export function createProcessOpsRoutes(deps: ProcessOpsDeps = {}): Hono {
@@ -47,6 +67,8 @@ export function createProcessOpsRoutes(deps: ProcessOpsDeps = {}): Hono {
     : lazyOperatorAuth(() => pickOperatorStores(getDatabase()));
   const journal = (): JournalPort =>
     deps.journal ?? (getDatabase().processJournal as JournalPort);
+  const runtimeDeps = (): DispatchDeps =>
+    deps.runtimeDeps?.() ?? buildRuntimeDispatchDeps();
   const enabled = (): boolean =>
     deps.enabled?.() ?? getConfig().processRuntime?.enabled ?? false;
 
@@ -81,7 +103,7 @@ export function createProcessOpsRoutes(deps: ProcessOpsDeps = {}): Hono {
     capabilityGate(),
     async (c) => {
       const id = c.req.param("id");
-      if (!ID_RE.test(id)) {
+      if (!PROCESS_INSTANCE_ID_RE.test(id)) {
         return errorResponse(
           c,
           404,
@@ -139,6 +161,94 @@ export function createProcessOpsRoutes(deps: ProcessOpsDeps = {}): Hono {
           updatedAt: e.updatedAt,
         })),
       });
+    },
+  );
+
+  /**
+   * POST /api/v1/process/:id/steps/:stepId/retry — operator recovery
+   * for a FAILED step (R3 H-1/M-2): issues a runtime RetryStep
+   * system command through the same check series — the step's
+   * FAILED terminal row is the only path that admits re-entry, and
+   * the deterministic sys: id pins (kind,pid,step) so a forged
+   * retry can never impersonate another step's wake.
+   */
+  routes.post(
+    "/api/v1/process/:id/steps/:stepId/retry",
+    describeRoute({
+      tags: ["Process Runtime"],
+      summary: "Retry a failed step (operator)",
+      description:
+        "Issues a RetryStep system command for a FAILED step on an " +
+        "ACTIVE-or-FAILED instance — operator recovery, dedup'd per " +
+        "request. Requires an operator credential.",
+      responses: {
+        200: { description: "Retry command outcome" },
+        401: { description: "Missing/invalid operator credential" },
+        404: { description: "Unknown instance id or runtime disabled" },
+      },
+    }),
+    async (c, next) => {
+      if (!enabled()) {
+        return errorResponse(
+          c,
+          404,
+          ErrorCodes.REQUEST_NOT_FOUND,
+          "process runtime disabled",
+        );
+      }
+      return next();
+    },
+    auth,
+    capabilityGate(),
+    async (c) => {
+      const id = c.req.param("id");
+      const stepId = c.req.param("stepId");
+      if (!PROCESS_INSTANCE_ID_RE.test(id) || !STEP_ID_RE.test(stepId)) {
+        return errorResponse(
+          c,
+          404,
+          ErrorCodes.REQUEST_NOT_FOUND,
+          "process instance not found",
+        );
+      }
+      // The instance must exist before a retry command is minted —
+      // dispatch re-proves it anyway, but a 404 here is the honest
+      // "nothing to retry" answer.
+      const view = await getProcess(id, {
+        journal: journal(),
+        resolveWorkflow: getDefinition,
+      });
+      if (!view) {
+        return errorResponse(
+          c,
+          404,
+          ErrorCodes.REQUEST_NOT_FOUND,
+          "process instance not found",
+        );
+      }
+      const occurrence = Date.now();
+      const command: ExecutionCommand = {
+        commandId: systemCommandId("RetryStep", id, stepId, occurrence),
+        processInstanceId: id,
+        stepId,
+        kind: "RetryStep",
+        payload: {},
+        actorRef: OPS_SYSTEM_ACTOR,
+        issuedAt: new Date(occurrence).toISOString(),
+      };
+      const out = await dispatchSystem(command, runtimeDeps());
+      const status =
+        out.status === "DENIED" || out.status === "FAILED" ? 422 : 200;
+      return c.json(
+        {
+          commandId: out.commandId,
+          status: out.status,
+          reasonCode: out.reasonCode,
+          message: out.message,
+          replayed: out.replayed,
+        },
+        status,
+      );
     },
   );
   return routes;

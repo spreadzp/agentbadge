@@ -24,7 +24,9 @@ export interface ProcessInitPayload {
    *  a redeploy mutating (id, version) shows as drift on read. */
   definitionHash?: string;
   context?: Record<string, unknown>;
-  initiator?: ActorRef;
+  /** REQUIRED (R3 H-5): the recorded starter is the cancel
+   *  authority — an initiator-less process can never be cancelled. */
+  initiator: ActorRef;
 }
 
 /**
@@ -77,12 +79,15 @@ export function reconstructInstance(
   const cancelled = isCancelled(rows);
   const allDone =
     def !== undefined && def.steps.every((s) => done.has(s.stepId));
-  // Latest-per-step failure (R2 H-4): a FAILED row superseded by a
-  // later DONE/CANCELLED on the same stepId is resolved, not a brick;
-  // lifecycle rows ($init/$cancel) never count as step failures.
+  // Latest-per-step failure, TERMINAL rows only (R3 H-1): only a
+  // DONE can supersede a FAILED — a CANCELLED denial row or a
+  // RUNNING retry (incl. the currently-claimed command) must not
+  // mask the halt, or a halted process silently re-executes / reads
+  // ACTIVE forever. Live retries are handled by the PENDING|RUNNING
+  // gate below: while one exists the status stays ACTIVE.
   const latestByStep = new Map<string, JournalEntryStatus>();
   for (const r of rows) {
-    if (!LIFECYCLE_STEP_IDS.has(r.stepId))
+    if (!LIFECYCLE_STEP_IDS.has(r.stepId) && (r.status === "DONE" || r.status === "FAILED"))
       latestByStep.set(r.stepId, r.status);
   }
   const unresolvedFailure = [...latestByStep.entries()].some(
@@ -116,6 +121,6 @@ export function reconstructInstance(
           ? "FAILED"
           : "ACTIVE",
     ...(init.context ? { context: init.context } : {}),
-    ...(init.initiator ? { initiator: init.initiator } : {}),
+    initiator: init.initiator,
   };
 }

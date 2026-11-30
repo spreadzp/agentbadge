@@ -65,12 +65,17 @@ function mkDeps() {
   return {
     journal,
     resolveWorkflow: getDefinition,
+    // R3 H-5: the seams are required — tests exercise them with
+    // open-posture stubs (no auth boundary in unit tests).
+    authorizeStart: () => ({ ok: true as const }),
+    resolveStartVersion: () => undefined,
     dispatchDeps: {
       journal,
       instances: journalInstancePort(journal, getDefinition),
       resolveWorkflow: getDefinition,
       resolveExecutor: () => executor,
       allowUnconstrainedActor: true, // 245-9 C-1 opt-out: no auth here
+      authenticateActor: (raw: unknown) => (raw as ExecutionCommand).actorRef,
     },
   };
 }
@@ -79,7 +84,7 @@ describe("startProcess / getProcess (245-4)", () => {
   it("creates the instance: init row DONE, status ACTIVE, roots executable", async () => {
     const d = mkDeps();
     const r = await startProcess(
-      { workflowId: "test-wf", version: "1.0.0" },
+      { workflowId: "test-wf", version: "1.0.0", initiator: AGENT },
       d,
     );
     expect(r.ok).toBe(true);
@@ -96,7 +101,7 @@ describe("startProcess / getProcess (245-4)", () => {
   it("unknown workflow → WORKFLOW_NOT_FOUND", async () => {
     const d = mkDeps();
     const r = await startProcess(
-      { workflowId: "ghost", version: "9.9.9" },
+      { workflowId: "ghost", version: "9.9.9", initiator: AGENT },
       d,
     );
     expect(r.ok).toBe(false);
@@ -107,11 +112,11 @@ describe("startProcess / getProcess (245-4)", () => {
     const d = mkDeps();
     const pid = "proc:test-idem";
     const a = await startProcess(
-      { workflowId: "test-wf", version: "1.0.0", processInstanceId: pid },
+      { workflowId: "test-wf", version: "1.0.0", initiator: AGENT, processInstanceId: pid },
       d,
     );
     const b = await startProcess(
-      { workflowId: "test-wf", version: "1.0.0", processInstanceId: pid },
+      { workflowId: "test-wf", version: "1.0.0", initiator: AGENT, processInstanceId: pid },
       d,
     );
     expect(a.ok && b.ok).toBe(true);
@@ -131,7 +136,7 @@ describe("startProcess / getProcess (245-4)", () => {
   it("e2e: start → dispatch steps → instance advances → COMPLETED", async () => {
     const d = mkDeps();
     const started = await startProcess(
-      { workflowId: "test-wf", version: "1.0.0", context: { ref: "x" } },
+      { workflowId: "test-wf", version: "1.0.0", initiator: AGENT, context: { ref: "x" } },
       d,
     );
     expect(started.ok).toBe(true);
@@ -167,7 +172,7 @@ describe("startProcess / getProcess (245-4)", () => {
     const d = mkDeps();
     const pid = "proc:fail";
     await startProcess(
-      { workflowId: "test-wf", version: "1.0.0", processInstanceId: pid },
+      { workflowId: "test-wf", version: "1.0.0", initiator: AGENT, processInstanceId: pid },
       d,
     );
     await d.journal.insert({
@@ -187,7 +192,7 @@ describe("startProcess / getProcess (245-4)", () => {
     const d = mkDeps();
     const pid = "proc:missing-def";
     await startProcess(
-      { workflowId: "test-wf", version: "1.0.0", processInstanceId: pid },
+      { workflowId: "test-wf", version: "1.0.0", initiator: AGENT, processInstanceId: pid },
       d,
     );
     resetDefinitions();

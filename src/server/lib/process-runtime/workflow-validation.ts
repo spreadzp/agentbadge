@@ -16,6 +16,7 @@ export const WORKFLOW_ISSUE_CODES = [
   "WORKFLOW_CYCLE",
   "WORKFLOW_DANGLING_DEPENDENCY",
   "WORKFLOW_DUPLICATE_STEP_ID",
+  "WORKFLOW_BAD_CONFIG",
 ] as const;
 export type WorkflowIssueCode = (typeof WORKFLOW_ISSUE_CODES)[number];
 
@@ -44,6 +45,28 @@ export const validateRuntimeWorkflow = (
       seen.set(s.stepId, i);
     }
   });
+
+  // Config sanity at registration (R3 M-7): allowedKinds must be a
+  // non-empty array of non-empty strings — a malformed declaration
+  // is a definition bug, not a runtime foot-gun (the kernel leg
+  // denies non-array shapes anyway, but the author should learn at
+  // deploy time, not on a denied command).
+  for (const s of wf.steps) {
+    const ak = s.config?.allowedKinds;
+    if (ak === undefined) continue;
+    if (
+      !Array.isArray(ak) ||
+      ak.length === 0 ||
+      !ak.every((k) => typeof k === "string" && k.length > 0) ||
+      new Set(ak).size !== ak.length
+    ) {
+      issues.push({
+        code: "WORKFLOW_BAD_CONFIG",
+        stepId: s.stepId,
+        message: `step "${s.stepId}" declares malformed config.allowedKinds (must be a non-empty array of unique non-empty strings)`,
+      });
+    }
+  }
 
   const ids = new Set(wf.steps.map((s) => s.stepId));
   const edges = new Map<string, string[]>();
