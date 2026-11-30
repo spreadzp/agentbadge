@@ -24,6 +24,7 @@ import { wireAiIntake } from "../lib/ai/intake";
 import { wireAiFeedback } from "../lib/ai/feedback-intake";
 import { startArchiveWorkers } from "./archive-workers";
 import { startDbHealthWatchdog } from "../services/db-health-watchdog";
+import { startReceiptPullSweeper } from "../services/receipt-pull-sweeper";
 import { getDatabase } from "../lib/database";
 import { getConfig } from "../../config/env";
 import { captureError } from "../lib/sentry";
@@ -132,6 +133,11 @@ export function startBackgroundJobs(): void {
     db: getDatabase(),
     databaseEnabled: getConfig().database?.enabled ?? false,
   });
+
+  // 282-2: receipt-pull GC — expired verified rows (pending TTL +
+  // terminal retention C2) and seen-pull sigs. Self-gates on
+  // RECEIPT_PULL_SWEEPER_ENABLED (default on).
+  startReceiptPullSweeper();
 
   // DB health watchdog — probes db.health() every 30s and sends a TG
   // alert on the down-transition (pg-vm OOM early-warning) + recovery.

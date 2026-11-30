@@ -141,6 +141,7 @@ export function createX402PaymentService(
       // Attribute what actually settled, not what the registry declared.
       network: input.settleResult.sourceChain ?? input.resource.network,
       payerAddress: input.settleResult.payer,
+      nonce: input.settleResult.nonce ?? null,
       txHash: input.settleResult.tx ?? null,
       createdAtMs: Date.now(),
       payload: input.payload ?? {},

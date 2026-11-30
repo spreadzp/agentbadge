@@ -17,6 +17,7 @@ import { createJsonRefundLog, createRefundService } from "../refund-log";
 import { createSettleSeamTwoPhase } from "../x402-settle-seam";
 import { usdToBaseUnits } from "../marketplace/chain";
 import { bazaarExtensionFor } from "../service-catalog/bazaar";
+import { getDatabase } from "../database";
 
 const USDC_TRANSFER_ABI = [
   {
@@ -85,6 +86,9 @@ export function createEaasRefundStack(opts: EaasRefundStackOpts) {
     description: "EaaS external job evaluation",
     extensions: bazaarExtensionFor("eaas:jobs-evaluate"),
     refunds,
+    // 282-2: verified window for the pull endpoint (C1) — the DB layer
+    // in-memory fallback covers DATABASE_ENABLED=false (dev/tests).
+    verifiedPayments: getDatabase().receiptPull.verifiedPayments,
   });
   return { refunds, seam };
 }
