@@ -181,8 +181,13 @@ export function createProcessRoutes(deps: ProcessApiDeps = {}): Hono {
         "hops; unmapped kinds carry valid UNSUPPORTED rows with " +
         "TYPE_UNKNOWN issues.",
       responses: {
-        200: { description: "{source, sourceId, events[]}" },
-        400: { description: "Missing/invalid source or sourceId" },
+        200: {
+          description:
+            "{source, sourceId, events[]} — a well-formed but unknown or " +
+            "empty stream is 200 with events:[] (append-only ledger: an " +
+            "absent stream can't be told apart from 'no events yet')",
+        },
+        400: { description: "Missing/empty/malformed source or sourceId" },
         429: { description: "Rate limited" },
         503: { description: "Ledger disabled or read failed" },
       },

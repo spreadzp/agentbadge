@@ -1,0 +1,23 @@
+{
+  "worlds": [
+    {
+      "worldViewId": "live-world",
+      "label": "Live World — real processes",
+      "mode": "LIVE",
+      "supportedReality": [
+        "PHYSICAL",
+        "DIGITAL"
+      ],
+      "mapIds": [
+        "pof-map",
+        "dev-pipeline-map"
+      ],
+      "description": "Real verified processes only — honest rarity over invented density."
+    }
+  ],
+  "snapshot": {
+    "snapshotVersion": "registry:fd3589fa4e5b8e5f",
+    "generatedAt": "2026-11-30T14:29:00.110Z",
+    "consistency": "CONSISTENT"
+  }
+}

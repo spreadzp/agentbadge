@@ -81,7 +81,7 @@ const anchorer = createCommitmentAnchorer({
       process.env.ARC_MIRROR_URL ??
         "https://testnet.mirrornode.hedera.com",
     ),
-    lookbackBlocks: 1_000_000n,
+    lookbackBlocks: 20_000n // N-49: must fit the 30s lookup deadline,
   }),
   // 237-6 hook: a manual retry that confirms still refreshes the
   // projection row (missing row warns inside onAnchor — never fatal).

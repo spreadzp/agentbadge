@@ -247,4 +247,18 @@ describe("GET /api/process/projections?source&sourceId (236-6)", () => {
         .status,
     ).toBe(400);
   });
+
+  // 237-12 (prod-verify finding): a well-formed but unknown/empty stream
+  // is a 200 with events:[] — NOT a 400. The ledger is append-only: an
+  // absent stream can't be told apart from "exists, no events yet".
+  it("unknown stream source → 200 empty events (not 400)", async () => {
+    const app = appFor(await makeDb([]));
+    const res = await app.request(
+      "/api/process/projections?source=not_a_source&sourceId=not-a-real-id",
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.source).toBe("not_a_source");
+    expect(body.events).toEqual([]);
+  });
 });
