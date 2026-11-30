@@ -13,10 +13,16 @@ import { createWalletClient, http, type Chain } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { logger } from "@agentbadge/passport/logger";
 import type { PaymentRouter } from "@agentbadge/circle-payments";
-import { createJsonRefundLog, createRefundService } from "../refund-log";
+import {
+  createJsonRefundLog,
+  createPrismaRefundLog,
+  createRefundService,
+} from "../refund-log";
+import { getConfig } from "../../../config/env";
 import { createSettleSeamTwoPhase } from "../x402-settle-seam";
 import { usdToBaseUnits } from "../marketplace/chain";
 import { bazaarExtensionFor } from "../service-catalog/bazaar";
+import { getDatabase } from "../database";
 
 const USDC_TRANSFER_ABI = [
   {
@@ -61,8 +67,18 @@ export function createEaasRefundStack(opts: EaasRefundStackOpts) {
       "REFUND_AUTO_ENABLED but no REFUND_TREASURY_KEY/MARKETPLACE_PAYOUT_KEY — refunds stay pending",
     );
   }
+  // 282-4: keyed refund_records when the DB is live — receipt-pull's
+  // recon lookup resolves (network,payer,nonce) → the SAME record.
+  // Coexist decision (slice landmine): historical .data/refunds.json is
+  // NOT migrated — json stays for local dev / the legacy queue, prisma
+  // carries every new keyed record. refundLogPath forces json (tests).
+  const log = opts.refundLogPath
+    ? createJsonRefundLog(opts.refundLogPath)
+    : getConfig().database?.enabled
+      ? createPrismaRefundLog(getDatabase().receiptPull.refundRecords)
+      : createJsonRefundLog(".data/refunds.json");
   const refunds = createRefundService({
-    log: createJsonRefundLog(opts.refundLogPath ?? ".data/refunds.json"),
+    log,
     autoEnabled: () => process.env.REFUND_AUTO_ENABLED === "true",
     ...(wallet && account
       ? {
@@ -85,6 +101,12 @@ export function createEaasRefundStack(opts: EaasRefundStackOpts) {
     description: "EaaS external job evaluation",
     extensions: bazaarExtensionFor("eaas:jobs-evaluate"),
     refunds,
+    // 282-2: verified window for the pull endpoint (C1) — the DB layer
+    // in-memory fallback covers DATABASE_ENABLED=false (dev/tests).
+    verifiedPayments: getDatabase().receiptPull.verifiedPayments,
+    // 282-3: commit() writes the UsageRecord so the pull answers
+    // `delivered` for settled EaaS evals (not `credited`).
+    usageRecords: getDatabase().payments.usageRecords,
   });
   return { refunds, seam };
 }

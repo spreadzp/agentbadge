@@ -17,13 +17,19 @@ import {
   type PaymentRequirements,
   type PaymentRouter,
 } from "@agentbadge/circle-payments";
-import { refuse as refusalResponse } from "./error-response";
 import {
   logVerifyFailure,
   recordSettled,
   reportSettleFailure,
 } from "./x402-settle-seam-effects.js";
-import type { RefundService } from "./refund-log";
+import { extractNonce } from "./x402-settle-seam-verified.js";
+import { RECEIPT_PULL_LINK } from "./x402-gateway/protocol.js";
+
+export {
+  createSettleSeamTwoPhase,
+  type PaymentHandle,
+  type TwoPhaseSeamOptions,
+} from "./x402-settle-seam-two-phase.js";
 
 export interface SettleSeamResult {
   payer: `0x${string}`;
@@ -31,6 +37,9 @@ export interface SettleSeamResult {
   tx?: string;
   sourceChain?: string;
   scheme?: string;
+  /** EIP-3009 authorization.nonce / self-settle txHash — the
+   *  receipt-pull lookup key (D-282-Q8). */
+  nonce?: string;
 }
 
 export interface SettleSeamOptions {
@@ -44,11 +53,6 @@ export interface SettleSeamOptions {
   extensions?: Record<string, unknown>;
 }
 
-/** SLICE-181-2 seam options — refund ledger for self-settled refusals. */
-export interface TwoPhaseSeamOptions extends SettleSeamOptions {
-  refunds?: RefundService;
-}
-
 /** Raised when commit()/refuse() is called in the wrong handle state. */
 export class SeamStateError extends Error {
   constructor(from: string, op: string) {
@@ -56,29 +60,6 @@ export class SeamStateError extends Error {
     this.name = "SeamStateError";
   }
 }
-
-/**
- * A verified-but-not-settled payment (D-181-3). The route must end the
- * handle's life exactly once: commit() settles and returns the payment
- * result; refuse() answers 4xx WITHOUT settling (charged:false). For
- * self-settle rails the tx already landed on-chain at verify time, so
- * refuse() records + attempts a refund instead.
- */
-export interface PaymentHandle {
-  payer: `0x${string}`;
-  requirements: PaymentRequirements;
-  /** settle + return the result; throws SeamStateError after refuse(). */
-  commit(): Promise<SettleSeamResult>;
-  /** 4xx refusal response; never settles. Throws SeamStateError after commit(). */
-  refuse(
-    code: "policy_refusal" | "insufficient_subject" | "execution_failed" | "data_unavailable",
-    msg: string,
-  ): Response;
-  /** Present when the payment tx is already on-chain (arc self-settle). */
-  selfSettled?: { tx: string };
-}
-
-type SeamPhase = "verified" | "committed" | "refused";
 
 interface PaymentPayload {
   x402Version?: number;
@@ -122,19 +103,22 @@ function extractSelfSettleTx(payload: PaymentPayload): string | undefined {
   return inner?.txHash ?? outer;
 }
 
-interface VerifiedPayment {
+export interface VerifiedPayment {
   payload: PaymentPayload;
   requirements: PaymentRequirements;
   payer: `0x${string}`;
   stamp: (error?: string) => void;
+  nonce?: string;
+  selfSettleTx?: string;
 }
 
 /**
  * Phase 1 (shared by atomic + two-phase): parse the payment-signature
  * header, match it against advertised accepts, run router.verify.
  * Returns null with PAYMENT-REQUIRED stamped when the check fails.
+ * Exported for x402-settle-seam-two-phase.
  */
-async function verifyPhase(
+export async function verifyPhase(
   c: Context,
   opts: SettleSeamOptions,
 ): Promise<VerifiedPayment | null> {
@@ -155,6 +139,8 @@ async function verifyPhase(
         ...(opts.extensions ? { extensions: opts.extensions } : {}),
       }),
     );
+    // x402receipt1 §3: seam-authored 402s advertise the pull too.
+    c.header("Link", RECEIPT_PULL_LINK, { append: true });
   };
 
   const header = c.req.header("payment-signature");
@@ -185,11 +171,25 @@ async function verifyPhase(
     stamp("Verified without payer");
     return null;
   }
-  return { payload, requirements, payer: verify.payer as `0x${string}`, stamp };
+  // 282-2 D-282-Q8: one decode — nonce travels on the verified record
+  // through both seams into the handle/result/UsageRecord.
+  const selfSettleTx =
+    requirements.scheme === ARC_SELF_SETTLE_SCHEME
+      ? extractSelfSettleTx(payload)
+      : undefined;
+  return {
+    payload,
+    requirements,
+    payer: verify.payer as `0x${string}`,
+    stamp,
+    nonce: extractNonce(payload, requirements, selfSettleTx),
+    selfSettleTx,
+  };
 }
 
-/** Phase 2 (shared): router.settle → SettleSeamResult, or null + stamp. */
-async function settlePhase(v: VerifiedPayment, opts: SettleSeamOptions) {
+/** Phase 2 (shared): router.settle → SettleSeamResult, or null + stamp.
+ *  Exported for x402-settle-seam-two-phase. */
+export async function settlePhase(v: VerifiedPayment, opts: SettleSeamOptions) {
   const settle = await opts.router.settle(v.payload, v.requirements);
   if (!settle.success) {
     // 242-10: settle-fail after a valid verify = lost money — log + alert
@@ -211,6 +211,7 @@ async function settlePhase(v: VerifiedPayment, opts: SettleSeamOptions) {
     tx: settle.transaction,
     sourceChain: v.requirements.network,
     scheme: v.requirements.scheme,
+    nonce: v.nonce,
   } satisfies SettleSeamResult;
 }
 
@@ -222,67 +223,5 @@ export function createSettleSeam(
     const v = await verifyPhase(c, opts);
     if (!v) return null;
     return settlePhase(v, opts);
-  };
-}
-
-/**
- * SLICE-181-2 (D-181-3): two-phase variant — verify now, let the route
- * decide commit() (work succeeded → settle) or refuse() (no charge).
- * On the arc self-settle rail verify already means "tx landed on-chain",
- * so the handle exposes selfSettled{tx} and refuse() records + attempts
- * a refund through opts.refunds (REFUND_AUTO_ENABLED gates the tx send;
- * "pending" records are the manual-ops queue).
- */
-export function createSettleSeamTwoPhase(
-  opts: TwoPhaseSeamOptions,
-): (c: Context) => Promise<PaymentHandle | null> {
-  return async (c) => {
-    const v = await verifyPhase(c, opts);
-    if (!v) return null;
-    let phase: SeamPhase = "verified";
-    const selfTx =
-      v.requirements.scheme === ARC_SELF_SETTLE_SCHEME
-        ? extractSelfSettleTx(v.payload)
-        : undefined;
-
-    const handle: PaymentHandle = {
-      payer: v.payer,
-      requirements: v.requirements,
-      ...(selfTx ? { selfSettled: { tx: selfTx } } : {}),
-
-      async commit() {
-        if (phase !== "verified") throw new SeamStateError(phase, "commit");
-        const r = await settlePhase(v, opts);
-        if (!r) {
-          throw new Error(
-            "payment settlement failed — see PAYMENT-REQUIRED header",
-          );
-        }
-        phase = "committed";
-        return r;
-      },
-
-      refuse(code, msg) {
-        if (phase !== "verified") throw new SeamStateError(phase, "refuse");
-        phase = "refused";
-        let refund;
-        if (handle.selfSettled && opts.refunds) {
-          const rec = opts.refunds.recordRefund({
-            payer: handle.payer,
-            amountAtomic: v.requirements.amount,
-            paymentTx: handle.selfSettled.tx,
-            reason: msg,
-          });
-          // Fire-and-forget: response reports the record's status; a
-          // successful send flips the log entry to "sent" asynchronously.
-          void opts.refunds.tryAutoRefund(rec);
-          refund = { status: rec.status };
-        }
-        return refusalResponse(c, code, msg, {
-          ...(refund ? { refund } : {}),
-        });
-      },
-    };
-    return handle;
   };
 }

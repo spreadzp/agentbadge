@@ -149,6 +149,32 @@ describe("x402GatewayMiddleware", () => {
     expect(res.headers.get("PAYMENT-REQUIRED")).toBeNull();
   });
 
+  it("Link: receipt-pull discovery on 402 + paid responses (282-5)", async () => {
+    const LINK = '</.well-known/x402-receipt>; rel="x402-receipt"';
+    const app = mkApp(mkService());
+    // No-signature 402 advertises the pull endpoint.
+    const unauth = await app.request("http://x/api/v1/passport/request", {
+      method: "POST",
+    });
+    expect(unauth.status).toBe(402);
+    expect(unauth.headers.get("Link")).toBe(LINK);
+    // Paid response advertises it next to PAYMENT-RESPONSE.
+    const paid = await app.request("http://x/api/v1/passport/request", {
+      method: "POST",
+      headers: { "payment-signature": "sig" },
+    });
+    expect(paid.status).toBe(200);
+    expect(paid.headers.get("Link")).toBe(LINK);
+    // Failed-verify 402 too (retry path must still discover the pull).
+    const failApp = mkApp(mkService({ verifyAndSettle: async () => null }));
+    const denied = await failApp.request("http://x/api/v1/passport/request", {
+      method: "POST",
+      headers: { "payment-signature": "sig" },
+    });
+    expect(denied.status).toBe(402);
+    expect(denied.headers.get("Link")).toBe(LINK);
+  });
+
   it("HEAD on a GET-gated resource → 402 (audit H-1)", async () => {
     // Hono serves HEAD via the GET handler; the gate must gate it too.
     const res = await mkApp(mkService()).request(

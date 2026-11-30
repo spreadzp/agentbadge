@@ -147,6 +147,7 @@ flowchart LR
   server_routes["server/routes"] --> pkg_mcp["pkg: mcp"]
   server_routes["server/routes"] --> pkg_passport["pkg: passport"]
   server_routes["server/routes"] --> pkg_passport_logger["pkg: passport/logger"]
+  server_routes["server/routes"] --> pkg_payments["pkg: payments"]
   server_routes["server/routes"] --> pkg_webmcp["pkg: webmcp"]
   server_routes["server/routes"] --> server["server"]
   server_routes["server/routes"] --> server_lib["server/lib"]

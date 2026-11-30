@@ -32,6 +32,12 @@ import type {
 
 export const X402_VERSION = 2;
 
+/** x402receipt1 §3 discovery — advertise the receipt-pull endpoint on
+ *  402 + paid responses. Path-only Link = same-origin by construction
+ *  (the buyer MUST NOT follow cross-origin anyway). */
+export const RECEIPT_PULL_LINK =
+  '</.well-known/x402-receipt>; rel="x402-receipt"';
+
 /** Hono context key carrying the settled payment for downstream code. */
 export const X402_PAYMENT_KEY = "x402Payment";
 
@@ -185,6 +191,7 @@ export function x402Middleware(
           extensions: deps.extensions,
         }),
       );
+      c.header("Link", RECEIPT_PULL_LINK, { append: true });
       return errorResponse(
         c,
         402,
@@ -196,6 +203,7 @@ export function x402Middleware(
     const result = await deps.seam(c);
     if (!result) {
       // Seam already stamped PAYMENT-REQUIRED — propagate the 402.
+      c.header("Link", RECEIPT_PULL_LINK, { append: true });
       return errorResponse(
         c,
         402,
@@ -206,6 +214,7 @@ export function x402Middleware(
 
     c.set(X402_PAYMENT_KEY, result);
     c.header("PAYMENT-RESPONSE", paymentResponseHeader(settleResponseFrom(result)));
+    c.header("Link", RECEIPT_PULL_LINK, { append: true });
     await deps.onSettled?.(c, result, resource);
     await next();
   };

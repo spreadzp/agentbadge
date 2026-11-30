@@ -106,13 +106,13 @@ function appWith(
     opts.capture?.(h);
     switch (mode) {
       case "refuse":
-        return h.refuse("policy_refusal", "job not submittable");
+        return await h.refuse("policy_refusal", "job not submittable");
       case "commit": {
         const r = await h.commit();
         return c.json({ payer: r.payer, tx: r.tx });
       }
       case "refuse-then-commit": {
-        h.refuse("policy_refusal", "nope");
+        await h.refuse("policy_refusal", "nope");
         try {
           await h.commit();
           return c.json({ error: "commit should have thrown" }, 500);
@@ -126,7 +126,7 @@ function appWith(
       case "commit-then-refuse": {
         await h.commit();
         try {
-          h.refuse("policy_refusal", "too late");
+          await h.refuse("policy_refusal", "too late");
           return c.json({ error: "refuse should have thrown" }, 500);
         } catch (e) {
           if (e instanceof SeamStateError) {
@@ -152,6 +152,10 @@ describe("createSettleSeamTwoPhase", () => {
     const res = await post(appWith("commit", { router }));
     expect(res.status).toBe(402);
     expect(res.headers.get("PAYMENT-REQUIRED")).toBeTruthy();
+    // x402receipt1 §3: seam-authored 402s advertise the pull (282-5).
+    expect(res.headers.get("Link")).toBe(
+      '</.well-known/x402-receipt>; rel="x402-receipt"',
+    );
     expect(calls).toEqual({ verify: 0, settle: 0 });
   });
 
@@ -241,7 +245,7 @@ describe("self-settled refusal → refund path (AC2, AC5)", () => {
     expect(body.refund).toMatchObject({ status: "pending" });
     expect(calls.settle).toBe(0);
     expect(sent).toBe(0);
-    const recs = log.list();
+    const recs = await log.list();
     expect(recs).toHaveLength(1);
     expect(recs[0]).toMatchObject({
       payer: PAYER,
@@ -267,10 +271,10 @@ describe("self-settled refusal → refund path (AC2, AC5)", () => {
     const body = await res.json();
     expect(body.refund?.status).toBeDefined();
     await expect
-      .poll(() => log.list()[0]?.status, { timeout: 1000 })
+      .poll(async () => (await log.list())[0]?.status, { timeout: 1000 })
       .toBe("sent");
     expect(sentTo).toHaveLength(1);
-    expect(log.list()[0]?.refundTx).toBe(
+    expect((await log.list())[0]?.refundTx).toBe(
       "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     );
   });
@@ -286,7 +290,7 @@ describe("self-settled refusal → refund path (AC2, AC5)", () => {
     );
     expect(res.status).toBe(409);
     await expect
-      .poll(() => log.list()[0]?.status, { timeout: 1000 })
+      .poll(async () => (await log.list())[0]?.status, { timeout: 1000 })
       .toBe("failed");
   });
 
@@ -300,15 +304,15 @@ describe("self-settled refusal → refund path (AC2, AC5)", () => {
     expect(res.status).toBe(409);
     const body = await res.json();
     expect(body.refund).toBeUndefined();
-    expect(log.list()).toHaveLength(0);
+    expect(await log.list()).toHaveLength(0);
   });
 });
 
 describe("refund-log store", () => {
-  it("recordRefund assigns id + createdAt + pending status", () => {
+  it("recordRefund assigns id + createdAt + pending status", async () => {
     const log = createMemoryRefundLog();
     const svc = createRefundService({ log, autoEnabled: () => false });
-    const rec = svc.recordRefund({
+    const rec = await svc.recordRefund({
       payer: PAYER,
       amountAtomic: "1000000",
       paymentTx: TX,
@@ -317,7 +321,7 @@ describe("refund-log store", () => {
     expect(rec.id).toBeTruthy();
     expect(rec.status).toBe("pending");
     expect(rec.createdAt).toBeTruthy();
-    expect(log.get(rec.id)).toEqual(rec);
+    expect(await log.get(rec.id)).toEqual(rec);
   });
 });
 

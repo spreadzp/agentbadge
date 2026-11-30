@@ -227,7 +227,9 @@ export function registerEvaluateRoute(
           code: "policy_refusal" | "execution_failed",
           status: 409 | 502,
         ) =>
-          handle ? handle.refuse(code, msg) : c.json({ error: msg }, status);
+          handle
+            ? handle.refuse(code, msg)
+            : Promise.resolve(c.json({ error: msg }, status));
         if (e instanceof EvaluatorError) {
           return fail(e.message, "policy_refusal", 409);
         }

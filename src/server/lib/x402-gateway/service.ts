@@ -140,7 +140,10 @@ export function createX402PaymentService(
       currency: input.resource.currency,
       // Attribute what actually settled, not what the registry declared.
       network: input.settleResult.sourceChain ?? input.resource.network,
-      payerAddress: input.settleResult.payer,
+      // Lowercase at write AND lookup — the pull endpoint's getByNonce
+      // key must collide with this row (282-3 landmine).
+      payerAddress: input.settleResult.payer.toLowerCase(),
+      nonce: input.settleResult.nonce?.toLowerCase() ?? null,
       txHash: input.settleResult.tx ?? null,
       createdAtMs: Date.now(),
       payload: input.payload ?? {},
