@@ -2942,3 +2942,31 @@ model StateTransitionProjection {
   @@index([subjectNamespace, subjectRefType, subjectValue, createdAt], name: "stp_subject_created")
   @@index([createdAt], name: "stp_created")
 }
+
+// ExecutionJournalEntry (EPIC-245, D-245-Q3): durable TECHNICAL journal
+// of execution attempts — dispatch, claim, retry, lease, wake. Separate
+// from the business ledger (ADR-03): these rows never become econ-events;
+// business state is re-derived from the ledger only. commandId is the
+// idempotency anchor — UNIQUE, a repeat dispatch returns the recorded
+// result and never re-executes (financial safety).
+model ExecutionJournalEntry {
+  id                String            @id @default(uuid())
+  commandId         String            @unique
+  processInstanceId String
+  stepId            String
+  kind              String // command kind — closed set lives server-side
+  status            String // PENDING|RUNNING|DONE|FAILED|CANCELLED
+  attempt           Int // execution attempt number, starts at 1
+  leaseOwner        String? // sweeper/dispatch owner — single-replica lease
+  leaseUntilMs      BigInt? // lease expiry, epoch ms
+  scheduledAtMs     BigInt? // deferred wake time, epoch ms (wait/retry backoff)
+  lastError         String?
+  payload           Json
+  result            Json?
+  createdAt         TimestamptzString @default(now())
+  updatedAt         temporal.updatedAtString()
+
+  @@index([status, scheduledAtMs], map: "ejr_status_scheduled")
+  @@index([status, leaseUntilMs], map: "ejr_status_lease")
+  @@index([processInstanceId, createdAt], map: "ejr_instance_created")
+}

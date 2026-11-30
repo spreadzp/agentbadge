@@ -34,9 +34,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'4e51db02cb915da6cb59887b9795b94b03ae9f79bde7d81108781b52365e4fc4'>;
+  StorageHashBase<'473fb28a7e6b7e0d65527399c8cd2dfa8f922c7597651f75397284f4c183c550'>;
 export type ExecutionHash =
-  ExecutionHashBase<'d93766d521d190ea12998f6ab1f2e7355b11f9189190aa31bceab615d0d91c67'>;
+  ExecutionHashBase<'936908f4d83dc858475b5e6269c77b375afe70c77f32078e881904f4bbe81b09'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -859,6 +859,23 @@ export type FieldOutputTypes = {
       readonly wallet: CodecTypes['pg/text@1']['output'] | null;
       readonly venueId: CodecTypes['pg/text@1']['output'] | null;
       readonly at: CodecTypes['pg/int8@1']['output'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
+    readonly ExecutionJournalEntry: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly commandId: CodecTypes['pg/text@1']['output'];
+      readonly processInstanceId: CodecTypes['pg/text@1']['output'];
+      readonly stepId: CodecTypes['pg/text@1']['output'];
+      readonly kind: CodecTypes['pg/text@1']['output'];
+      readonly status: CodecTypes['pg/text@1']['output'];
+      readonly attempt: CodecTypes['pg/int4@1']['output'];
+      readonly leaseOwner: CodecTypes['pg/text@1']['output'] | null;
+      readonly leaseUntilMs: CodecTypes['pg/int8@1']['output'] | null;
+      readonly scheduledAtMs: CodecTypes['pg/int8@1']['output'] | null;
+      readonly lastError: CodecTypes['pg/text@1']['output'] | null;
+      readonly payload: CodecTypes['pg/json@1']['output'];
+      readonly result: CodecTypes['pg/json@1']['output'] | null;
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
@@ -2627,6 +2644,23 @@ export type FieldInputTypes = {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
+    readonly ExecutionJournalEntry: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly commandId: CodecTypes['pg/text@1']['input'];
+      readonly processInstanceId: CodecTypes['pg/text@1']['input'];
+      readonly stepId: CodecTypes['pg/text@1']['input'];
+      readonly kind: CodecTypes['pg/text@1']['input'];
+      readonly status: CodecTypes['pg/text@1']['input'];
+      readonly attempt: CodecTypes['pg/int4@1']['input'];
+      readonly leaseOwner: CodecTypes['pg/text@1']['input'] | null;
+      readonly leaseUntilMs: CodecTypes['pg/int8@1']['input'] | null;
+      readonly scheduledAtMs: CodecTypes['pg/int8@1']['input'] | null;
+      readonly lastError: CodecTypes['pg/text@1']['input'] | null;
+      readonly payload: CodecTypes['pg/json@1']['input'];
+      readonly result: CodecTypes['pg/json@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
     readonly Feedback: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly actorResolution: CodecTypes['pg/text@1']['input'];
@@ -4392,6 +4426,23 @@ export type StorageColumnTypes = {
       readonly venueId: CodecTypes['pg/text@1']['output'] | null;
       readonly wallet: CodecTypes['pg/text@1']['output'] | null;
     };
+    readonly executionJournalEntry: {
+      readonly attempt: CodecTypes['pg/int4@1']['output'];
+      readonly commandId: CodecTypes['pg/text@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly kind: CodecTypes['pg/text@1']['output'];
+      readonly lastError: CodecTypes['pg/text@1']['output'] | null;
+      readonly leaseOwner: CodecTypes['pg/text@1']['output'] | null;
+      readonly leaseUntilMs: CodecTypes['pg/int8@1']['output'] | null;
+      readonly payload: CodecTypes['pg/json@1']['output'];
+      readonly processInstanceId: CodecTypes['pg/text@1']['output'];
+      readonly result: CodecTypes['pg/json@1']['output'] | null;
+      readonly scheduledAtMs: CodecTypes['pg/int8@1']['output'] | null;
+      readonly status: CodecTypes['pg/text@1']['output'];
+      readonly stepId: CodecTypes['pg/text@1']['output'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
     readonly feedback: {
       readonly actorRef: CodecTypes['pg/text@1']['output'] | null;
       readonly actorResolution: CodecTypes['pg/text@1']['output'];
@@ -6156,6 +6207,23 @@ export type StorageColumnInputTypes = {
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly venueId: CodecTypes['pg/text@1']['input'] | null;
       readonly wallet: CodecTypes['pg/text@1']['input'] | null;
+    };
+    readonly executionJournalEntry: {
+      readonly attempt: CodecTypes['pg/int4@1']['input'];
+      readonly commandId: CodecTypes['pg/text@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly kind: CodecTypes['pg/text@1']['input'];
+      readonly lastError: CodecTypes['pg/text@1']['input'] | null;
+      readonly leaseOwner: CodecTypes['pg/text@1']['input'] | null;
+      readonly leaseUntilMs: CodecTypes['pg/int8@1']['input'] | null;
+      readonly payload: CodecTypes['pg/json@1']['input'];
+      readonly processInstanceId: CodecTypes['pg/text@1']['input'];
+      readonly result: CodecTypes['pg/json@1']['input'] | null;
+      readonly scheduledAtMs: CodecTypes['pg/int8@1']['input'] | null;
+      readonly status: CodecTypes['pg/text@1']['input'];
+      readonly stepId: CodecTypes['pg/text@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
     readonly feedback: {
       readonly actorRef: CodecTypes['pg/text@1']['input'] | null;
@@ -9197,6 +9265,24 @@ export namespace Models {
     updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     readonly [RelationKeys]?: never;
   };
+  export type public_ExecutionJournalEntry = {
+    id: CodecTypes['pg/text@1']['output'];
+    commandId: CodecTypes['pg/text@1']['output'];
+    processInstanceId: CodecTypes['pg/text@1']['output'];
+    stepId: CodecTypes['pg/text@1']['output'];
+    kind: CodecTypes['pg/text@1']['output'];
+    status: CodecTypes['pg/text@1']['output'];
+    attempt: CodecTypes['pg/int4@1']['output'];
+    leaseOwner: CodecTypes['pg/text@1']['output'] | null;
+    leaseUntilMs: CodecTypes['pg/int8@1']['output'] | null;
+    scheduledAtMs: CodecTypes['pg/int8@1']['output'] | null;
+    lastError: CodecTypes['pg/text@1']['output'] | null;
+    payload: CodecTypes['pg/json@1']['output'];
+    result: CodecTypes['pg/json@1']['output'] | null;
+    createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
 }
 
 export declare const models: {
@@ -9335,6 +9421,7 @@ export declare const models: {
     ProcessDemoBudgetEvent: Models.public_ProcessDemoBudgetEvent;
     ProcessDemoOverrunClassification: Models.public_ProcessDemoOverrunClassification;
     StateTransitionProjection: Models.public_StateTransitionProjection;
+    ExecutionJournalEntry: Models.public_ExecutionJournalEntry;
   };
 };
 
@@ -13236,6 +13323,106 @@ type ContractBase = Omit<
                   readonly name: 'event_venueId_at_idx_6ab90d05';
                   readonly prefix: 'event_venueId_at_idx';
                   readonly columns: readonly ['venueId', 'at'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
+            readonly executionJournalEntry: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly commandId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly processInstanceId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly stepId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly kind: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly status: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly attempt: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly leaseOwner: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly leaseUntilMs: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: true;
+                };
+                readonly scheduledAtMs: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: true;
+                };
+                readonly lastError: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly payload: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly result: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: true;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+                readonly updatedAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['commandId'] }];
+              indexes: readonly [
+                {
+                  readonly name: 'ejr_status_scheduled';
+                  readonly columns: readonly ['status', 'scheduledAtMs'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'ejr_status_lease';
+                  readonly columns: readonly ['status', 'leaseUntilMs'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'ejr_instance_created';
+                  readonly columns: readonly ['processInstanceId', 'createdAt'];
                   readonly unique: false;
                 },
               ];
@@ -20629,6 +20816,10 @@ type ContractBase = Omit<
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'StateTransitionProjection';
     };
+    readonly executionJournalEntry: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'ExecutionJournalEntry';
+    };
   };
   readonly domain: {
     readonly namespaces: {
@@ -24036,6 +24227,98 @@ type ContractBase = Omit<
                 readonly wallet: { readonly column: 'wallet' };
                 readonly venueId: { readonly column: 'venueId' };
                 readonly at: { readonly column: 'at' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
+          readonly ExecutionJournalEntry: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly commandId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly processInstanceId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly stepId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly kind: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly status: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly attempt: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly leaseOwner: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly leaseUntilMs: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly scheduledAtMs: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly lastError: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly payload: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly result: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'executionJournalEntry';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly commandId: { readonly column: 'commandId' };
+                readonly processInstanceId: { readonly column: 'processInstanceId' };
+                readonly stepId: { readonly column: 'stepId' };
+                readonly kind: { readonly column: 'kind' };
+                readonly status: { readonly column: 'status' };
+                readonly attempt: { readonly column: 'attempt' };
+                readonly leaseOwner: { readonly column: 'leaseOwner' };
+                readonly leaseUntilMs: { readonly column: 'leaseUntilMs' };
+                readonly scheduledAtMs: { readonly column: 'scheduledAtMs' };
+                readonly lastError: { readonly column: 'lastError' };
+                readonly payload: { readonly column: 'payload' };
+                readonly result: { readonly column: 'result' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
               };
@@ -30952,6 +31235,23 @@ type ContractBase = Omit<
           readonly ref: {
             readonly namespace: 'public';
             readonly table: 'event';
+            readonly column: 'updatedAt';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
+          readonly onUpdate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'executionJournalEntry';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'executionJournalEntry';
             readonly column: 'updatedAt';
           };
           readonly onCreate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
