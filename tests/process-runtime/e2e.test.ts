@@ -111,7 +111,8 @@ function harness(wf: RuntimeWorkflowDefinition): Harness {
     // Multi-actor custody chain (R3 H-1): explicitly unconstrained
     // BUT still checked — the {any} verdict lets any wallet drive,
     // while the money leg still binds matchedWallet to the caller.
-    expectedActor: () => ({ kind: "any" as const }),
+    // R4 M-10: {any} requires a documented reason.
+    expectedActor: () => ({ kind: "any" as const, reason: "multi-actor custody e2e" }),
     // R3 H-5: seam required — test posture trusts the asserted ref.
     authenticateActor: (raw: unknown) =>
       (raw as { actorRef: ActorRef }).actorRef,
@@ -178,11 +179,12 @@ describe("S-R1: 3-hop lifecycle via commands only (245-8)", () => {
     const wf = scHopsWorkflow("sc-e2e", 3);
     const h = harness(wf);
     const pid = "proc-r1";
+    const shp = "shp-e2e-r1";
     await startProcess(
-      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid },
+      // R4 H-4: a supply-chain process must bind its shipment at start.
+      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid, context: { shipmentId: shp } },
       h.deps,
     );
-    const shp = "shp-e2e-r1";
     const offer = await h.drive(pid, "offer", {
       shipmentId: shp,
       hops: [0, 1, 2].map((i) => ({ receiver: RCV(i), amountUsdc: "10" })),
@@ -235,11 +237,11 @@ describe("S-R2: durable system.wait inside a running process (245-8)", () => {
     };
     const h = harness(wf);
     const pid = "proc-wait";
+    const shp = "shp-e2e-wait";
     await startProcess(
-      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid },
+      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid, context: { shipmentId: shp } },
       h.deps,
     );
-    const shp = "shp-e2e-wait";
     await h.drive(pid, "offer", {
       shipmentId: shp,
       hops: [{ receiver: RCV(0), amountUsdc: "10" }],
@@ -288,11 +290,11 @@ describe("S-R3: terminal timeout step → FAILED + journalled reason (245-8)", (
     });
     const h = harness(wf);
     const pid = "proc-to";
+    const shp = "shp-e2e-to";
     await startProcess(
-      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid },
+      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid, context: { shipmentId: shp } },
       h.deps,
     );
-    const shp = "shp-e2e-to";
     await h.drive(pid, "offer", {
       shipmentId: shp,
       hops: [{ receiver: RCV(0), amountUsdc: "10" }],
@@ -313,9 +315,9 @@ describe("S-R4: two concurrent instances — no cross-talk (245-8)", () => {
     T = 1_000_000;
     const wf = scHopsWorkflow("sc-e2e", 1);
     const h = harness(wf);
-    for (const pid of ["proc-a", "proc-b"]) {
+    for (const [pid, shp] of [["proc-a", "shp-a"], ["proc-b", "shp-b"]] as const) {
       await startProcess(
-        { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid },
+        { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid, context: { shipmentId: shp } },
         h.deps,
       );
     }
@@ -346,11 +348,11 @@ describe("S-R5: crash-recovery through the sweeper (245-8)", () => {
     const wf = scHopsWorkflow("sc-e2e", 1);
     const h = harness(wf);
     const pid = "proc-crash";
+    const shp = "shp-e2e-crash";
     await startProcess(
-      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid },
+      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid, context: { shipmentId: shp } },
       h.deps,
     );
-    const shp = "shp-e2e-crash";
     await h.drive(pid, "offer", {
       shipmentId: shp,
       hops: [{ receiver: RCV(0), amountUsdc: "10" }],
@@ -423,7 +425,7 @@ describe("negative set (245-8)", () => {
     const h = harness(wf);
     const pid = "proc-term";
     await startProcess(
-      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid },
+      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid, context: { shipmentId: "shp-mini" } },
       h.deps,
     );
     await h.drive(pid, "only", {
@@ -444,7 +446,7 @@ describe("negative set (245-8)", () => {
     const h = harness(wf);
     const pid = "proc-dup";
     await startProcess(
-      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid },
+      { workflowId: wf.workflowId, version: wf.version, initiator: actorOf(CLIENT), processInstanceId: pid, context: { shipmentId: "shp-dup" } },
       h.deps,
     );
     const cmd: ExecutionCommand = {

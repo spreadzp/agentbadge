@@ -196,3 +196,68 @@ R3 gate results:
     (listByInstance newest-first tail window, reschedule landing
      proof, canonicalJson __proto__-safe; package suite 44/44)
   Pending: R4 delta re-audit to confirm H-1..H-5 closure.
+
+R4 re-audit (Arc Studio, delta over eb25eebe+aea5c9cf):
+  verdict REQUEST CHANGES — 0 new Critical / 4 new High / 11 Medium
+  report: docs/EPICS/245-process-runtime-core/reviews/process-runtime-REVIEW-R4.md
+  R3 verified-FIXED: H-1 (step level), H-4 (wallet/chain/attribution).
+  PARTIAL: H-2, H-3, H-5 — residuals tracked in R4 rows.
+
+R4 remediation scope (triage verdicts):
+  R4-H-1 RetryStep unrecoverable — checks.ts re-derives actor+command
+      from the FAILED row's stored payload (retryActorLeg): ownership
+      re-runs AS the original verified actor; executor receives
+      executeAs (stored command), never the SYSTEM marker. Route:
+      deterministic occurrence (retry count), operator principal in
+      actorRef, FAILED-step precondition.
+  R4-H-2 row-append freeze — preInsertAuthorize gate before
+      journal.insert: ownership() for domain cmds, initiator-compare
+      for cancel — non-owners denied with ZERO journal rows (identity
+      lookup errors degrade to insert, post-insert leg stays
+      authoritative). DB-side newest-first window (package 0.6.73).
+  R4-H-3 double-settle — sibling RUNNING row → STEP_IN_FLIGHT defer
+      (jittered wake; PENDING siblings don't block — they can't be
+      mid-effect); ctx.idempotencyKey = pid:stepId for executors.
+      Domain guards unchanged (hop-lock + seqFor).
+  R4-H-4 shipment fallback — boundShipmentId requires
+      context.shipmentId (payload fallback removed → SC_SHIPMENT_
+      UNBOUND); authorizeStart gains processInstanceId; per-step
+      expectedActor (initiator for cancel, {any}+reason for domain —
+      M-10 counterparty fix); buildStartDeps wiring.
+  R4-M-1 effectAttempts counter in result (pkg 0.6.73): only
+      executor-bound requeues burn the money cap (+1 inclusive);
+      check/defer/recovery paths don't.
+  R4-M-3 runner lock: query_timeout probe + supervise re-acquire.
+  R4-M-4 stored-vs-column consistency → COMMAND_ROW_MISMATCH terminal.
+  R4-M-5 seams get the same curated deps record as executors.
+  R4-M-6 CRED_RE whole-value redaction (= -terminated/mid-= values);
+      reasonCode echo sanitize; denied() bounded commandId.
+  R4-M-7 registered wait/timeout defs must pin config.until/deadline.
+  R4-M-8 reconciled(offer) bound hop-count compare; missing actor →
+      foreign, never TypeError.
+  R4-M-9 ProcessView.truncated flag; memoized resolveRuntimeWorkflow.
+  R4-M-10 initiator ActorRefSchema + ≤8KB context bound; chainId
+      strict ^\d+$ parse (0x1/1e3/padded rejected).
+  R4-M-11 isProcessLocked → holder-only set (queued waiters don't
+      count — sweeper can recover expired leases on busy pids).
+  Deferred (route/wiring, not kernel): GatePort config (245-10),
+      M-2 ops-route capability posture documented.
+
+R4 gate results:
+  bunx vitest run tests/process-runtime → 161/161 green
+    (22 r4 regressions: executeAs original, RETRY_NOT_FAILED/
+     SOURCE_MALFORMED, zero-row denials, STEP_IN_FLIGHT defer +
+     PENDING-pass, SC_SHIPMENT_UNBOUND, pid-to-authorizeStart,
+     effectAttempts=1, COMMAND_ROW_MISMATCH, seam-deps surface,
+     whole-= redaction, WORKFLOW_BAD_CONFIG, SC_EFFECT_FOREIGN
+     shape/missing-actor, truncated flag, chainId forms,
+     INITIATOR_INVALID/CONTEXT_TOO_LARGE, holder-only lock)
+  bunx tsc --noEmit → clean
+  bunx eslint → clean; all module files ≤300 lines
+    (new splits: dispatch-claim.ts, ports-journal.ts, sc-reconcile.ts;
+     retryActorLeg→checks-actors, stepStateLeg→checks-legs,
+     getProcess/ProcessView→instance-project)
+  Package @agentbadge/database@0.6.73 published + pinned
+    (effectAttempts counter via result-carried withEffectAttempt/
+     effectAttemptsOf; listByInstance DB-side DESC window; suite 46/46)
+  Pending: R5 delta re-audit to confirm H-1..H-4 closure.

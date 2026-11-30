@@ -30,8 +30,23 @@ export interface ExecLease {
     scheduledAtMs?: number | null;
     lastError?: string;
     incrementAttempt?: boolean;
+    incrementEffectAttempt?: boolean;
   }) => Promise<JournalEntryView | null>;
 }
+
+/**
+ * Effect-attempt counter carried in the row's `result` (R4 audit M-1):
+ * counts only attempts whose outcome left domain-effect state unknown
+ * (money requeues, ambiguous recoveries) — check-error requeues,
+ * deferrals and waits never reached the domain call and don't burn
+ * the reconcile cap.
+ */
+export const effectAttemptsOf = (result: unknown): number =>
+  typeof result === "object" &&
+  result !== null &&
+  typeof (result as { effectAttempts?: unknown }).effectAttempts === "number"
+    ? (result as { effectAttempts: number }).effectAttempts
+    : 0;
 
 /** Lease-bound journal writers + refusal mappers for a claimed row
  *  (R2 C-2): every write carries the fence — a recovered row lands
@@ -107,11 +122,13 @@ export interface ApplyArgs {
   ) => Promise<DispatchOutcome>;
   money: boolean;
   moneyRetryBaseMs: number;
-  /** Money attempt cap (R3 H-2): past this, retry → NEEDS_RECONCILE. */
+  /** Money effect-attempt cap (R3 H-2, R4 M-1): past this, retry →
+   *  NEEDS_RECONCILE. Counts only executor-bound attempts — infra
+   *  requeues don't burn it. */
   moneyMaxAttempts: number;
-  /** Journal attempt of THIS execution — the cap check lives here
-   *  so a requeue path can't outrun the pre-executor guard. */
-  attempt: number;
+  /** Effect attempts BEFORE this execution — the cap check lives
+   *  here so a requeue path can't outrun the pre-executor guard. */
+  effectAttempts: number;
   now: () => number;
   outcome: ExecutionOutcome | undefined;
   execError: unknown;
@@ -127,23 +144,26 @@ export async function applyOutcome(a: ApplyArgs): Promise<DispatchOutcome> {
     reasonCode: string,
     lastError: string,
   ): Promise<DispatchOutcome> => {
-    // Attempt cap (R3 H-2): a money step whose effect state stays
-    // unknown past the cap must NOT keep retrying the domain call —
-    // it may already have committed. Land FAILED NEEDS_RECONCILE and
-    // let reconcile decide (reconcile-first on the executor side).
-    if (a.attempt >= a.moneyMaxAttempts) {
+    // Attempt cap (R3 H-2, R4 M-1): a money step whose effect state
+    // stays unknown past the cap must NOT keep retrying the domain
+    // call — it may already have committed. THIS attempt is also
+    // effect-ambiguous, so the inclusive count is +1. Land FAILED
+    // NEEDS_RECONCILE and let reconcile decide (reconcile-first on
+    // the executor side).
+    if (a.effectAttempts + 1 >= a.moneyMaxAttempts) {
       return fail(
         "NEEDS_RECONCILE",
-        `money step attempt ${a.attempt} reached cap ${a.moneyMaxAttempts} with unknown effect state`,
+        `money step reached ${a.moneyMaxAttempts} effect attempts with unknown effect state`,
         "FAILED",
       );
     }
     // Money effect state unknown — retry is SAFE because the money
     // executor reconciles against the ledger before acting (R2
-    // H-2). Bounded by the sweep attempt cap, then terminal.
+    // H-2). Bounded by the effect-attempt cap, then terminal.
     try {
       const landed = await ls.requeue({
         incrementAttempt: true,
+        incrementEffectAttempt: true,
         scheduledAtMs: a.now() + a.moneyRetryBaseMs,
         lastError,
       });
@@ -226,7 +246,10 @@ export async function applyOutcome(a: ApplyArgs): Promise<DispatchOutcome> {
         return {
           commandId,
           status: "FAILED",
-          reasonCode: o.reasonCode,
+          // Executor-controlled echo (R4 audit M-6): sanitize the
+          // reasonCode on the outcome surface too, not just in
+          // result/lastError.
+          reasonCode: sanitizeEcho(o.reasonCode, 128),
           message: sanitizeEcho(o.message),
           replayed: false,
         };

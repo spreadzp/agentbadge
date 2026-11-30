@@ -17,16 +17,16 @@
 import { randomUUID } from "node:crypto";
 
 import { PROCESS_INSTANCE_ID_RE } from "./commands";
-import type {
-  InstancePort,
-  JournalEntryView,
-  JournalPort,
-} from "./ports";
-import type { ActorRef, RuntimeWorkflowDefinition } from "./types";
+import type { InstancePort, JournalPort } from "./ports";
+import {
+  ActorRefSchema,
+  type ActorRef,
+  type RuntimeWorkflowDefinition,
+} from "./types";
 import { canonicalJson, definitionHash } from "./workflows/registry";
 import {
+  getProcess,
   initCommandId,
-  isInitRow,
   PROCESS_INIT_KIND,
   PROCESS_INIT_STEP_ID,
   reconstructInstance,
@@ -36,10 +36,14 @@ import {
 // Moved to instance-project.ts for the max-lines limit (same
 // module — re-export keeps the import surface unchanged).
 export {
+  getProcess,
+  HISTORY_READ_LIMIT,
+  PROCESS_HISTORY_CAP,
   PROCESS_INIT_KIND,
   PROCESS_INIT_STEP_ID,
   reconstructInstance,
   type ProcessInitPayload,
+  type ProcessView,
 } from "./instance-project";
 
 export type ProcessStatus = "ACTIVE" | "COMPLETED" | "FAILED" | "CANCELLED";
@@ -77,6 +81,13 @@ export interface ProcessRuntimeDeps {
     workflowId: string;
     version: string;
     context?: Record<string, unknown>;
+    /**
+     * The resolved instance id (R4 audit H-4): wiring enforces the
+     * one-instance-per-binding invariant — e.g. supply-chain requires
+     * `pid === sc:<context.shipmentId>` so a second start on the same
+     * shipment replays instead of forking a parallel instance.
+     */
+    processInstanceId: string;
   }) => { ok: true } | { ok: false; code: string; message: string };
   /**
    * Version derivation — REQUIRED (R3 H-5): when the caller passes
@@ -91,62 +102,6 @@ export interface ProcessRuntimeDeps {
 }
 
 export const newProcessInstanceId = (): string => `proc:${randomUUID()}`;
-
-/**
- * Read windows (R3 H-3): history reads are bounded — past the cap
- * the oldest rows fall out of the window. Reconstruction needs the
- * NEWEST rows (they decide status), so a windowed read must never
- * be treated as complete: checks deny HISTORY_TRUNCATED when the
- * read hits the cap; the init row is fetched by point lookup.
- */
-export const HISTORY_READ_LIMIT = 5_000;
-export const PROCESS_HISTORY_CAP = 2_000;
-
-export interface ProcessView {
-  instance: ProcessInstance;
-  /** Full attempt history, oldest first (init row included). */
-  history: JournalEntryView[];
-  /** true → workflow definition could not be resolved on read. */
-  definitionMissing: boolean;
-  /** true → the registered definition differs from the one the
-   *  instance pinned at start (245-9 audit M-6). */
-  definitionDrift: boolean;
-}
-
-/**
- * getProcess — the lib-first read (D-245-Q6): reconstruct the
- * instance + its journal history. null when the id has no init row.
- */
-export async function getProcess(
-  processInstanceId: string,
-  deps: Pick<ProcessRuntimeDeps, "journal" | "resolveWorkflow">,
-): Promise<ProcessView | null> {
-  // The init row is a POINT lookup (R3 H-3): the history window is
-  // newest-N, so past the cap the oldest row (the init) falls out —
-  // a windowed find() would lose the instance entirely.
-  const initRow = await deps.journal.getByCommandId(
-    initCommandId(processInstanceId),
-  );
-  if (!initRow || !isInitRow(initRow, processInstanceId)) return null;
-  const history = await deps.journal.listByInstance(processInstanceId, {
-    limit: HISTORY_READ_LIMIT,
-  });
-  const init = initRow.payload as ProcessInitPayload;
-  if (typeof init.workflowId !== "string" || typeof init.version !== "string") {
-    // A squatted init-shaped row is not an init record (audit H-4).
-    return null;
-  }
-  const def = deps.resolveWorkflow(init.workflowId, init.version);
-  return {
-    instance: reconstructInstance(processInstanceId, history, def, init),
-    history,
-    definitionMissing: def === undefined,
-    definitionDrift:
-      def !== undefined &&
-      typeof init.definitionHash === "string" &&
-      definitionHash(def) !== init.definitionHash,
-  };
-}
 
 export interface StartProcessArgs {
   workflowId: string;
@@ -213,11 +168,41 @@ export async function startProcess(
       },
     };
   }
+  // R4 audit M-10: the recorded initiator is a journal-trusted
+  // ActorRef — schema-validate it like every boundary value, or a
+  // malformed caller shape lands on the init row as cancel authority.
+  const initiator = ActorRefSchema.safeParse(args.initiator);
+  if (!initiator.success) {
+    return {
+      ok: false,
+      rejection: {
+        code: "INITIATOR_INVALID",
+        message: "initiator is not a valid ActorRef",
+      },
+    };
+  }
+  // Bounded start context (R4 M-10): it lands inside the 64KB journal
+  // payload — an unbounded blob could starve the init row or bloat
+  // every history read.
+  const contextBytes = JSON.stringify(args.context ?? null).length;
+  if (contextBytes > 8_192) {
+    return {
+      ok: false,
+      rejection: {
+        code: "CONTEXT_TOO_LARGE",
+        message: `start context is ${contextBytes}B — exceeds 8192B bound`,
+      },
+    };
+  }
+  const pid = args.processInstanceId ?? deps.genInstanceId?.() ?? newProcessInstanceId();
   const authz = deps.authorizeStart({
-    initiator: args.initiator,
+    initiator: initiator.data,
     workflowId: args.workflowId,
     version,
     context: args.context,
+    // The pid must be known at authorization time (R4 H-4): wiring
+    // binds it to the business id in context (one-instance-per-binding).
+    processInstanceId: pid,
   });
   if (!authz.ok) {
     return {
@@ -225,7 +210,6 @@ export async function startProcess(
       rejection: { code: authz.code, message: authz.message },
     };
   }
-  const pid = args.processInstanceId ?? deps.genInstanceId?.() ?? newProcessInstanceId();
   // The pid becomes a journal key — it must re-parse everywhere
   // (commands, sweeper, ops route); reject ids outside the contract.
   if (!PROCESS_INSTANCE_ID_RE.test(pid)) {
@@ -242,7 +226,7 @@ export async function startProcess(
     version,
     definitionHash: definitionHash(def),
     ...(args.context ? { context: args.context } : {}),
-    initiator: args.initiator,
+    initiator: initiator.data,
   };
   const ins = await deps.journal.insert({
     commandId: initCommandId(pid),

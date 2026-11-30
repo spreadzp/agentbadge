@@ -6,11 +6,23 @@
  * instance.ts keeps getProcess/startProcess/journalInstancePort.
  */
 import { PROCESS_CANCEL_STEP_ID } from "./commands";
+import type { JournalPort } from "./ports";
 import type { JournalEntryStatus, JournalEntryView } from "./ports";
 import type { ActorRef, RuntimeWorkflowDefinition } from "./types";
 import type { ProcessInstance } from "./instance";
+import { definitionHash } from "./workflows/registry";
 
 // ---------- lifecycle (journal-derived, 245-4) ----------
+
+/**
+ * Read windows (R3 H-3): history reads are bounded — past the cap
+ * the oldest rows fall out of the window. Reconstruction needs the
+ * NEWEST rows (they decide status), so a windowed read must never
+ * be treated as complete: checks deny HISTORY_TRUNCATED when the
+ * read hits the cap; the init row is fetched by point lookup.
+ */
+export const HISTORY_READ_LIMIT = 5_000;
+export const PROCESS_HISTORY_CAP = 2_000;
 
 /** Un-representable as a workflow stepId (STEP_ID_RE bans '$'). */
 export const PROCESS_INIT_STEP_ID = "$init";
@@ -122,5 +134,63 @@ export function reconstructInstance(
           : "ACTIVE",
     ...(init.context ? { context: init.context } : {}),
     initiator: init.initiator,
+  };
+}
+
+export interface ProcessView {
+  instance: ProcessInstance;
+  /** Full attempt history, oldest first (init row included). */
+  history: JournalEntryView[];
+  /** true → the read hit HISTORY_READ_LIMIT — the oldest rows fell
+   *  out of the window (R4 audit M-9): consumers must not treat a
+   *  truncated history as complete (the init row is still fetched by
+   *  point lookup regardless). */
+  truncated: boolean;
+  /** true → workflow definition could not be resolved on read. */
+  definitionMissing: boolean;
+  /** true → the registered definition differs from the one the
+   *  instance pinned at start (245-9 audit M-6). */
+  definitionDrift: boolean;
+}
+
+/**
+ * getProcess — the lib-first read (D-245-Q6): reconstruct the
+ * instance + its journal history. null when the id has no init row.
+ */
+export async function getProcess(
+  processInstanceId: string,
+  deps: {
+    journal: JournalPort;
+    resolveWorkflow: (
+      workflowId: string,
+      version: string,
+    ) => RuntimeWorkflowDefinition | undefined;
+  },
+): Promise<ProcessView | null> {
+  // The init row is a POINT lookup (R3 H-3): the history window is
+  // newest-N, so past the cap the oldest row (the init) falls out —
+  // a windowed find() would lose the instance entirely.
+  const initRow = await deps.journal.getByCommandId(
+    initCommandId(processInstanceId),
+  );
+  if (!initRow || !isInitRow(initRow, processInstanceId)) return null;
+  const history = await deps.journal.listByInstance(processInstanceId, {
+    limit: HISTORY_READ_LIMIT,
+  });
+  const init = initRow.payload as ProcessInitPayload;
+  if (typeof init.workflowId !== "string" || typeof init.version !== "string") {
+    // A squatted init-shaped row is not an init record (audit H-4).
+    return null;
+  }
+  const def = deps.resolveWorkflow(init.workflowId, init.version);
+  return {
+    instance: reconstructInstance(processInstanceId, history, def, init),
+    history,
+    truncated: history.length >= HISTORY_READ_LIMIT,
+    definitionMissing: def === undefined,
+    definitionDrift:
+      def !== undefined &&
+      typeof init.definitionHash === "string" &&
+      definitionHash(def) !== init.definitionHash,
   };
 }

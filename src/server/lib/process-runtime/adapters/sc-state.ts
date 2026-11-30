@@ -14,23 +14,21 @@
  */
 import { z } from "zod";
 import type { HopStatus } from "../../econ-ledger/supply-chain/types";
-import { statusRank } from "../../econ-ledger/supply-chain/types";
-import { shipmentState, seqFor } from "../../econ-ledger/supply-chain/state";
+import { shipmentState } from "../../econ-ledger/supply-chain/state";
 import type { ShipmentDeps } from "../../econ-ledger/supply-chain/types";
 import type { ActorRef } from "../types";
 import type { ExecutionOutcome, ExecutorContext } from "../ports";
+import { reject } from "./sc-reconcile";
+
+// Reconciliation moved to sc-reconcile.ts for the max-lines limit
+// (same module family — re-export keeps the adapter surface).
+export { reconciled, SC_EFFECT_FOREIGN } from "./sc-reconcile";
 
 export const SC_HOP_SCOPE = "SC_HOP_SCOPE";
 export const SC_HOP_UNPINNED = "SC_HOP_UNPINNED";
 export const SC_PLAN_UNRESOLVED = "SC_PLAN_UNRESOLVED";
 export const SC_SHIPMENT_UNBOUND = "SC_SHIPMENT_UNBOUND";
 export const SC_SHIPMENT_MISMATCH = "SC_SHIPMENT_MISMATCH";
-
-const reject = (reasonCode: string, message: string): ExecutionOutcome => ({
-  status: "REJECTED",
-  reasonCode,
-  message: message.slice(0, 400),
-});
 
 export type ScStepType =
   | "supply-chain.offer"
@@ -81,22 +79,24 @@ export async function stateOf(
 
 /** shipmentId binds to the instance start context (R2 H-3): a
  *  payload id that differs is a scope violation, and a process
- *  without the binding cannot run supply-chain steps at all. */
+ *  WITHOUT the binding cannot run supply-chain steps at all —
+ *  falling back to the caller's payload id (R4 audit H-4) let an
+ *  unbound process drive steps on an arbitrary shipmentId, and left
+ *  authorizeStart unable to enforce one-instance-per-shipment. */
 export function boundShipmentId(
   ctx: ExecutorContext,
   payloadId: string | undefined,
 ): { id: string } | { denied: ExecutionOutcome } {
   const bound = ctx.instance?.context?.shipmentId;
-  const id = typeof bound === "string" && bound.length > 0 ? bound : payloadId;
-  if (!id) {
+  if (typeof bound !== "string" || bound.length === 0) {
     return {
       denied: reject(
         SC_SHIPMENT_UNBOUND,
-        "no shipmentId — neither the instance context nor the payload binds one",
+        "no shipmentId in instance context — a supply-chain process must bind one at start",
       ),
     };
   }
-  if (payloadId !== undefined && bound !== undefined && payloadId !== bound) {
+  if (payloadId !== undefined && payloadId !== bound) {
     return {
       denied: reject(
         SC_SHIPMENT_MISMATCH,
@@ -104,7 +104,7 @@ export function boundShipmentId(
       ),
     };
   }
-  return { id };
+  return { id: bound };
 }
 
 /** Per-hop steps must pin config.hopIndex (R2 M-2: unpinned used to
@@ -127,84 +127,6 @@ export function hopScopeOk(
     );
   }
   return null;
-}
-
-export const SC_EFFECT_FOREIGN = "SC_EFFECT_FOREIGN";
-
-const by = (
-  state: State,
-  kind: string,
-  seq: number,
-): { kind: string; seq: number; actor: string } | undefined =>
-  state.events.find((e) => e.kind === kind && e.seq === seq);
-
-/**
- * R2 H-2 + R3 M-4/H-5: reconcile against the ledger — an effect
- * that already committed resolves DONE without touching the domain
- * again. Attribution is REQUIRED: the marking event must be
- * authored by the CHECKED wallet (`actor`) — an advanced state
- * authored by someone else is foreign ground truth, and claiming
- * it as our effect would let a process piggyback on another
- * actor's commit. Foreign marks → REJECTED, never DONE, never a
- * blind domain re-call (which would double-commit on a mark we
- * misread as absent).
- */
-export function reconciled(
-  stepType: ScStepType,
-  state: State | null,
-  actor: string | undefined,
-  hopIndex?: number,
-): ExecutionOutcome | null {
-  if (!state) return null;
-  const mine = (e?: { actor: string }): boolean =>
-    actor !== undefined &&
-    e !== undefined &&
-    e.actor.toLowerCase() === actor.toLowerCase();
-  const hop =
-    hopIndex === undefined
-      ? undefined
-      : state.hops.find((h) => h.hopIndex === hopIndex);
-  switch (stepType) {
-    case "supply-chain.offer":
-      if (state.hops.length === 0) return null;
-      // The committed plan must be OUR offer (R3 H-5): client is the
-      // acting wallet — a plan under a different client is a foreign
-      // offer squatting the shipmentId.
-      return state.client !== undefined && state.client.toLowerCase() === actor?.toLowerCase()
-        ? { status: "DONE", result: { reconciled: true, hops: state.hops.length } }
-        : reject(
-            SC_EFFECT_FOREIGN,
-            "shipment offer exists under a different client — refusing to claim or re-offer",
-          );
-    case "supply-chain.accept": {
-      const mark = by(state, "work_accept", seqFor(hopIndex!, "accept"));
-      if (!mark) return null;
-      return mine(mark)
-        ? { status: "DONE", result: { reconciled: true, accepted: hopIndex } }
-        : reject(SC_EFFECT_FOREIGN, `accept on hop ${hopIndex} was committed by another actor`);
-    }
-    case "supply-chain.handoff": {
-      if (!(hop && statusRank(hop.status) >= statusRank("handed_off"))) return null;
-      const mark = by(state, "handoff", seqFor(hopIndex!, "handoff"));
-      return mine(mark)
-        ? { status: "DONE", result: { reconciled: true, handedOff: hopIndex } }
-        : reject(SC_EFFECT_FOREIGN, `handoff on hop ${hopIndex} was committed by another actor`);
-    }
-    case "supply-chain.settle": {
-      if (!(hop && statusRank(hop.status) >= statusRank("paid"))) return null;
-      const mark = by(state, "pay", seqFor(hopIndex!, "pay"));
-      return mine(mark)
-        ? { status: "DONE", result: { reconciled: true, settled: hopIndex } }
-        : reject(SC_EFFECT_FOREIGN, `settle on hop ${hopIndex} was committed by another actor`);
-    }
-    case "supply-chain.verify": {
-      if (!(hop && statusRank(hop.status) >= statusRank("verified"))) return null;
-      const mark = by(state, "verify", seqFor(hopIndex!, "verify"));
-      return mine(mark)
-        ? { status: "DONE", result: { reconciled: true, verified: hopIndex } }
-        : reject(SC_EFFECT_FOREIGN, `verify on hop ${hopIndex} was committed by another actor`);
-    }
-  }
 }
 
 /** Expected hop count is pinned by the process definition version

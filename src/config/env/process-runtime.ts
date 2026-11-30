@@ -53,7 +53,10 @@ export function loadProcessRuntime(
       "PROCESS_RUNTIME_CHAIN_ID is required when PROCESS_RUNTIME_ENABLED=true (wallet identity pins eip155:<chainId>)",
     );
   } else {
-    chainId = Number(chainIdRaw);
+    // Decimal digits only (R4 M-10): Number() also accepts "0x1",
+    // "1e3", whitespace-padded — all would silently pin a different
+    // chain than the operator meant.
+    chainId = /^\d+$/.test(chainIdRaw) ? Number(chainIdRaw) : NaN;
     if (!Number.isInteger(chainId) || chainId <= 0) {
       errors.push(
         "Invalid PROCESS_RUNTIME_CHAIN_ID: expected positive integer chain id",

@@ -10,8 +10,10 @@
  * the same identity.
  */
 import type { ExecutionCommand } from "./commands";
+import { isSystemKind, parseExecutionCommand } from "./commands";
 import type { ProcessInstance } from "./instance";
 import type { ActorRef, ExternalReference, RuntimeProcessStep } from "./types";
+import type { JournalEntryView } from "./ports";
 import {
   CHECK_DENY,
   deny,
@@ -113,7 +115,10 @@ const DEFAULT_MONEY_PREFIXES: readonly string[] = ["supply-chain."];
  */
 export async function ownership(
   command: ExecutionCommand,
-  ctx: CheckContext,
+  ctx: Pick<
+    CheckContext,
+    "expectedActor" | "moneyStepPrefixes" | "runtimeChainId"
+  >,
   step: RuntimeProcessStep | undefined,
   instance: ProcessInstance | undefined,
 ): Promise<
@@ -176,4 +181,70 @@ export async function ownership(
     );
   }
   return m.matchedWallet ? { matchedWallet: m.matchedWallet } : {};
+}
+
+/**
+ * RetryStep re-derivation (R4 audit H-1): the executor must run the
+ * FAILED command's stored payload — a SYSTEM marker with an empty
+ * payload fails the adapter schema and carries no wallet, so the
+ * terminal money states were unreachable (unrecoverable). The
+ * stored command's actorRef was authenticated at its dispatch, so
+ * re-running the ownership leg AS that actor is the honest
+ * authority model: the operator authorized the retry at the route,
+ * the step executes as its original verified actor.
+ */
+export async function retryActorLeg(
+  command: ExecutionCommand,
+  ctx: Pick<
+    CheckContext,
+    "expectedActor" | "allowUnconstrainedActor" | "moneyStepPrefixes" | "runtimeChainId"
+  >,
+  step: RuntimeProcessStep,
+  instance: ProcessInstance,
+  history: JournalEntryView[],
+  failedSteps: ReadonlySet<string>,
+): Promise<
+  | { denied: CheckResult }
+  | {
+      executeAs: ExecutionCommand;
+      matchedWallet?: { namespace: string; value: string };
+    }
+> {
+  if (!failedSteps.has(command.stepId)) {
+    return {
+      denied: deny(
+        CHECK_DENY.RETRY_NOT_FAILED,
+        `step "${command.stepId}" is not FAILED on ${instance.id} — nothing to retry`,
+      ),
+    };
+  }
+  const lastFailed = [...history]
+    .reverse()
+    .find((h) => h.stepId === command.stepId && h.status === "FAILED");
+  const orig = lastFailed ? parseExecutionCommand(lastFailed.payload) : null;
+  if (!orig?.ok) {
+    return {
+      denied: deny(
+        CHECK_DENY.RETRY_SOURCE_MALFORMED,
+        `cannot re-derive actor for step "${command.stepId}" — stored command payload is malformed`,
+      ),
+    };
+  }
+  const original = orig.command;
+  // A failed sys command retries as SYSTEM — no actor ownership leg.
+  if (isSystemKind(original.kind)) return { executeAs: original };
+  if (!ctx.expectedActor && !ctx.allowUnconstrainedActor) {
+    return {
+      denied: deny(
+        CHECK_DENY.ACTOR_LOOKUP_UNCONFIGURED,
+        "no expectedActor lookup configured for a retried domain command",
+      ),
+    };
+  }
+  if (ctx.expectedActor) {
+    const own = await ownership(original, ctx, step, instance);
+    if ("denied" in own) return { denied: own.denied };
+    return { executeAs: original, matchedWallet: own.matchedWallet };
+  }
+  return { executeAs: original };
 }

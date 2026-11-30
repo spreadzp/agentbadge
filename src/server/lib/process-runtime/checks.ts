@@ -14,11 +14,18 @@
 import { isSystemKind, type ExecutionCommand } from "./commands";
 import { PROCESS_HISTORY_CAP } from "./instance";
 import type { ExecutorContext } from "./ports";
-import { matchActor, ownership, sameActor } from "./checks-actors";
+import {
+  matchActor,
+  ownership,
+  retryActorLeg,
+  sameActor,
+} from "./checks-actors";
 import {
   CHECK_DENY,
   deny,
+  defer,
   finish,
+  stepStateLeg,
   type CheckContext,
   type CheckResult,
 } from "./checks-legs";
@@ -204,38 +211,63 @@ export async function runSystemChecks(
       `instance ${instance.id} history exceeds ${PROCESS_HISTORY_CAP} rows — refusing to derive step state from a truncated window`,
     );
   }
-  const doneSteps = new Set(
-    history.filter((h) => h.status === "DONE").map((h) => h.stepId),
+  // Step-state derivation + terminal enforcement (R3 H-1/H-3) —
+  // checks-legs.stepStateLeg: failed/done sets + STEP_FAILED /
+  // STEP_ALREADY_DONE denials.
+  const ss = stepStateLeg(command, history, instance.id);
+  if ("denied" in ss) return ss.denied;
+  const { doneSteps, failedSteps } = ss;
+  // Step-level single-flight (R4 audit H-3): a RUNNING sibling row on
+  // the same step means another attempt may be mid-domain-call right
+  // now (orphaned cross-replica claim, zombie lease) — defer rather
+  // than let two commandIds execute the step. Our own claimed row is
+  // excluded by commandId. PENDING siblings are ignored: a queued row
+  // is definitionally not mid-effect, and count-down ordering settles
+  // whoever claims first (STEP_ALREADY_DONE catches the loser).
+  // Blocking on PENDING too would mutual-defer every dispatch race.
+  const sibling = history.find(
+    (h) =>
+      h.stepId === command.stepId &&
+      h.commandId !== command.commandId &&
+      h.status === "RUNNING",
   );
-  // FAILED counts only as the step's LATEST TERMINAL outcome (R3
-  // H-1): only a DONE can supersede it — a CANCELLED denial row or a
-  // RUNNING retry (incl. our own claimed row) must never mask the
-  // halt, or a FAILED step would be re-enterable through any fresh
-  // commandId / denial attempt.
-  const latestByStep = new Map<string, string>();
-  for (const h of history) {
-    if (h.status === "DONE" || h.status === "FAILED")
-      latestByStep.set(h.stepId, h.status);
-  }
-  const failedSteps = new Set(
-    [...latestByStep.entries()]
-      .filter(([s, st]) => st === "FAILED" && !doneSteps.has(s))
-      .map(([s]) => s),
-  );
-  // FAILED is terminal per step (audit H-3): a re-attempt rides a new
-  // commandId but the step already failed — only the runtime's own
-  // RetryStep (operator recovery) may re-enter.
-  if (failedSteps.has(command.stepId) && command.kind !== "RetryStep") {
-    return deny(
-      CHECK_DENY.STEP_FAILED,
-      `step "${command.stepId}" already FAILED on ${instance.id}`,
+  if (sibling) {
+    // The sibling lands terminal (or its lease dies and is recovered),
+    // then we re-check. The wake is jittered per-commandId so two
+    // rows that mutually deferred (cross-replica claim race) don't
+    // re-synchronize every round.
+    const jitter =
+      [...command.commandId].reduce((a, c) => a + c.charCodeAt(0), 0) %
+      15_000;
+    const leaseLeft =
+      sibling.leaseUntilMs !== null ? sibling.leaseUntilMs - ctx.now() : 0;
+    return defer(
+      CHECK_DENY.STEP_IN_FLIGHT,
+      `step "${command.stepId}" has in-flight sibling ${sibling.commandId} — single-flight`,
+      Math.min(Math.max(5_000, leaseLeft), 30_000) + jitter,
     );
   }
-  if (doneSteps.has(command.stepId)) {
-    return deny(
-      CHECK_DENY.STEP_ALREADY_DONE,
-      `step "${command.stepId}" already DONE on ${instance.id}`,
+  // RetryStep re-derivation (R4 audit H-1): the executor must run the
+  // FAILED command's stored payload — a SYSTEM marker with an empty
+  // payload fails the adapter schema and carries no wallet, so the
+  // terminal money states were unreachable (unrecoverable). The
+  // stored command's actorRef was authenticated at its dispatch, so
+  // re-running the ownership leg AS that actor is the honest
+  // authority model: the operator authorized the retry at the route,
+  // the step executes as its original verified actor.
+  let executeAs: ExecutionCommand | undefined;
+  if (command.kind === "RetryStep") {
+    const leg = await retryActorLeg(
+      command,
+      ctx,
+      step,
+      instance,
+      history,
+      failedSteps,
     );
+    if ("denied" in leg) return leg.denied;
+    executeAs = leg.executeAs;
+    matchedWallet = leg.matchedWallet ?? matchedWallet;
   }
   const missing = step.dependsOn.filter((d) => !doneSteps.has(d));
   if (missing.length > 0) {
@@ -260,5 +292,5 @@ export async function runSystemChecks(
     );
   }
 
-  return finish(command, ctx, execCtx, instance, step, matchedWallet);
+  return finish(command, ctx, execCtx, instance, step, matchedWallet, executeAs);
 }

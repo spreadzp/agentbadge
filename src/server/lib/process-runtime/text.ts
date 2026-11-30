@@ -36,7 +36,13 @@ export const sanitizeEcho = (s: string, n = 400): string =>
     .replace(BASIC_RE, "Basic [redacted]")
     .replace(PEM_RE, "[pem]")
     .replace(API_TOKEN_RE, "[token]")
-    .replace(CRED_RE, (m) => m.replace(/[^:=\s?&"']+$/, "[redacted]"))
+    // R4 audit M-6: redact the WHOLE value after the first separator —
+    // the old tail-anchored replace couldn't match values ending in
+    // "=" (base64 padding leaked verbatim) and mid-"=" values only
+    // redacted their tail ("secret=abc=def" → "secret=abc=[redacted]").
+    .replace(CRED_RE, (m) =>
+      m.replace(/([:=])\s*["']?[^\s,&"'}]*/, "$1[redacted]"),
+    )
     .replace(HEXKEY_RE, "[hex]")
     .slice(0, n);
 

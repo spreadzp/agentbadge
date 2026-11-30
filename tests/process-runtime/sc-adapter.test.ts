@@ -86,7 +86,8 @@ function mkDeps(over: Record<string, unknown> = {}) {
     now: () => T,
     // Multi-actor custody (R3 H-1): {any} = unconstrained but still
     // wallet-bound on money steps (sets matchedWallet for the actor).
-    expectedActor: () => ({ kind: "any" as const }),
+    // R4 M-10: {any} requires a documented reason.
+    expectedActor: () => ({ kind: "any" as const, reason: "multi-actor custody test" }),
     // R3 H-5: seam required — test posture trusts the asserted ref.
     authenticateActor: (raw: unknown) =>
       (raw as { actorRef: ActorRef }).actorRef,
@@ -111,11 +112,25 @@ async function boot(deps: SweeperDeps & ProcessRuntimeDeps) {
       version: SUPPLY_CHAIN_V1.version,
       initiator: actorOf(CLIENT),
       processInstanceId: "proc-1",
+      // R4 H-4: supply-chain steps require the bound shipment.
+      context: { shipmentId: SHIPMENT },
     },
     deps,
   );
   expect(r.ok).toBe(true);
 }
+
+/** Direct adapter calls bypass the kernel — carry the bound
+ *  instance explicitly (R4 H-4: boundShipmentId reads
+ *  ctx.instance.context.shipmentId). */
+const boundInstance = {
+  id: "proc-1",
+  workflowId: SUPPLY_CHAIN_V1.workflowId,
+  version: SUPPLY_CHAIN_V1.version,
+  currentSteps: [],
+  status: "ACTIVE" as const,
+  context: { shipmentId: SHIPMENT },
+};
 
 registerExecutor(supplyChainExecutorAdapter);
 
@@ -234,6 +249,7 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
         // actorRef fallback) — supply it to reach the executor check.
         matchedWallet: { namespace: "eip155:5042002", value: CLIENT },
         step: { stepId: "settle", stepType: "supply-chain.settle", dependsOn: [], policyRefs: [] },
+        instance: boundInstance,
       },
     );
     expect(out.status).toBe("FAILED");
@@ -257,6 +273,7 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
         now: () => T,
         deps: { shipment: { ledger, executor: new InMemoryHopExecutor() } },
         step: { stepId: "accept", stepType: "supply-chain.accept", dependsOn: [], policyRefs: [] },
+        instance: boundInstance,
       },
     );
     expect(out.status).toBe("REJECTED");
@@ -324,6 +341,7 @@ describe("SupplyChainExecutorAdapter (245-7)", () => {
           policyRefs: [],
           config: { hopIndex: 0 },
         },
+        instance: boundInstance,
       },
     );
     expect(domainRetry.status).toBe("DONE");

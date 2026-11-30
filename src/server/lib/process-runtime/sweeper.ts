@@ -182,6 +182,10 @@ export async function sweepOnce(deps: SweeperDeps): Promise<SweepResult> {
         backoffMs(row.attempt, deps.retryBaseMs, deps.retryCapMs);
       const r = await journal.recoverExpiredReschedule(row.commandId, {
         incrementAttempt: true,
+        // A recovered money row was RUNNING — the executor may have
+        // been invoked, so the cycle is effect-ambiguous and counts
+        // toward the reconcile cap (R4 audit M-1).
+        incrementEffectAttempt: money,
         scheduledAtMs: wake,
         lastError: money ? "NEEDS_RECONCILE: retry" : "lease_expired",
       }, observed);

@@ -21,6 +21,14 @@ const processLocks = new Map<string, Promise<void>>();
 /** Instance ids this async chain already holds — reentrancy sentinel. */
 const held = new AsyncLocalStorage<Set<string>>();
 
+/**
+ * Pids with a lock holder ACTIVELY executing right now (R4 audit
+ * M-11): queued waiters must not count — a busy instance with a deep
+ * queue would otherwise read as "locked" forever and the sweeper
+ * would never recover its expired leases.
+ */
+const activelyHeld = new Set<string>();
+
 export class ProcessLockReentrancyError extends Error {
   constructor(processInstanceId: string) {
     super(
@@ -31,9 +39,11 @@ export class ProcessLockReentrancyError extends Error {
   }
 }
 
-/** True while a holder (or queued waiters) occupies the instance lock. */
+/** True only while a holder EXECUTES on this instance — queued
+ *  waiters don't count (R4 M-11): the sweeper must still recover
+ *  expired leases on a busy pid. */
 export const isProcessLocked = (processInstanceId: string): boolean =>
-  processLocks.has(processInstanceId);
+  activelyHeld.has(processInstanceId);
 
 export async function withProcessLock<T>(
   processInstanceId: string,
@@ -63,9 +73,11 @@ async function withLockHeld<T>(
   const tail = prev.then(() => cur);
   processLocks.set(processInstanceId, tail);
   await prev;
+  activelyHeld.add(processInstanceId);
   try {
     return await fn();
   } finally {
+    activelyHeld.delete(processInstanceId);
     release();
     store.delete(processInstanceId);
     if (processLocks.get(processInstanceId) === tail) {

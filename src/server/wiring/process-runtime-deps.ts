@@ -11,6 +11,7 @@ import type { DispatchDeps } from "../lib/process-runtime/dispatch";
 import {
   journalInstancePort,
   type ProcessInstance,
+  type ProcessRuntimeDeps,
 } from "../lib/process-runtime/instance";
 import {
   ensureSupplyChainWorkflow,
@@ -22,18 +23,33 @@ import type { ExpectedActorLookup } from "../lib/process-runtime/ports-checks";
 import type { ActorRef } from "../lib/process-runtime/types";
 
 /**
- * The expected actor for any step is the instance initiator — the
- * recorded starter is the only authorized wallet set (v1
- * single-actor posture; per-step role binding lands with the 244
- * gate model). No initiator → "none" (fail-closed, nobody may act).
+ * Actor model (R4 audit M-10): binding the initiator to EVERY step
+ * made counterparties unable to act — a receiver could never drive
+ * their accept/settle, and a step the initiator doesn't own would
+ * still attest them as actor. Domain steps are `any`-verdict: any
+ * wallet-bearing actor may drive them, the kernel's ownership leg
+ * still requires a deployment-chain wallet on money steps and the
+ * DOMAIN attributes the effect to the checked actor. CancelProcess
+ * stays initiator-bound — the recorded starter is the cancel
+ * authority (the kernel's cancel leg re-verifies it too). Role-level
+ * binding (per-step expected actor) lands with the 244 gate model.
  */
 export const initiatorBoundExpectedActor: ExpectedActorLookup = (
-  _command,
+  command,
   ctx: { instance?: ProcessInstance },
-) =>
-  ctx.instance?.initiator
-    ? { kind: "actor", actor: ctx.instance.initiator }
-    : { kind: "none" };
+) => {
+  if (command.kind === "CancelProcess") {
+    return ctx.instance?.initiator
+      ? { kind: "actor", actor: ctx.instance.initiator }
+      : { kind: "none" };
+  }
+  return {
+    kind: "any",
+    reason:
+      "domain steps are open to any wallet-bearing actor — the domain " +
+      "attributes the effect to the checked actor (R4 audit M-10)",
+  };
+};
 
 /**
  * dispatch() is fail-closed until a real authenticated-caller
@@ -51,21 +67,37 @@ export const denyAllAuthenticateActor = (): ActorRef | undefined => undefined;
  * A hops value outside the bound throws RangeError — refuse instead
  * of crashing a read path.
  */
+// Resolved defs are immutable registry values — memoize the
+// id@version lookup (R4 audit M-9): ensureSupplyChainWorkflow
+// re-derives a per-hop def on every call otherwise. Bounded: a
+// flooded key space stops caching rather than growing unboundedly.
+const RESOLVE_CACHE_MAX = 512;
+const resolveCache = new Map<
+  string,
+  ReturnType<typeof getDefinition> | undefined
+>();
 export function resolveRuntimeWorkflow(
   workflowId: string,
   version: string,
 ) {
+  const key = `${workflowId}@${version}`;
+  const hit = resolveCache.get(key);
+  if (hit !== undefined || resolveCache.has(key)) return hit;
+  let def: ReturnType<typeof getDefinition> | undefined;
   if (workflowId === "supply-chain") {
     const m = /^1\.0\.0-h0*(\d+)$/.exec(version);
     if (m) {
       try {
-        return ensureSupplyChainWorkflow(Number(m[1]));
+        def = ensureSupplyChainWorkflow(Number(m[1]));
       } catch {
-        return undefined;
+        def = undefined;
       }
     }
+  } else {
+    def = getDefinition(workflowId, version);
   }
-  return getDefinition(workflowId, version);
+  if (resolveCache.size < RESOLVE_CACHE_MAX) resolveCache.set(key, def);
+  return def;
 }
 
 /**
@@ -93,6 +125,57 @@ export function buildRuntimeDispatchDeps(): DispatchDeps {
     // a domain adapter's surface.
     executorDeps: {
       shipment: { ledger: getDatabase().econLedger },
+    },
+  };
+}
+
+/**
+ * The start-path deps (R4 H-4): authorizeStart enforces the
+ * one-instance-per-binding invariant — supply-chain pids MUST be
+ * `sc:<context.shipmentId>` so a second start on the same shipment
+ * replays instead of forking a parallel instance. resolveStartVersion
+ * binds the shipped shape from context (supply-chain hop count).
+ */
+export function buildProcessRuntimeDeps(): ProcessRuntimeDeps {
+  const journal = getDatabase().processJournal as JournalPort;
+  return {
+    journal,
+    resolveWorkflow: resolveRuntimeWorkflow,
+    resolveStartVersion: (workflowId, context) => {
+      if (workflowId === "supply-chain") {
+        const n =
+          typeof context?.hopCount === "number"
+            ? context.hopCount
+            : Array.isArray(context?.hops)
+              ? context.hops.length
+              : undefined;
+        return typeof n === "number" && n >= 1 && n <= 50
+          ? `1.0.0-h${n}`
+          : undefined;
+      }
+      return getDefinition(workflowId, "1.0.0") ? "1.0.0" : undefined;
+    },
+    authorizeStart: (a) => {
+      // The initiator must carry a deployment-chain wallet — a
+      // wallet-less starter can never act on its own money steps and
+      // records a cancel authority nobody can exercise.
+      if (a.workflowId === "supply-chain") {
+        const shipmentId = a.context?.shipmentId;
+        const want =
+          typeof shipmentId === "string" && shipmentId.length > 0
+            ? `sc:${shipmentId}`
+            : undefined;
+        if (want === undefined || a.processInstanceId !== want) {
+          return {
+            ok: false as const,
+            code: "PID_BINDING_MISMATCH",
+            message:
+              `supply-chain instances bind pid to context.shipmentId ` +
+              `(expected ${want ?? "sc:<shipmentId>"}, got ${a.processInstanceId})`,
+          };
+        }
+      }
+      return { ok: true as const };
     },
   };
 }

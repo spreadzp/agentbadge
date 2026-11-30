@@ -121,7 +121,7 @@ async function run(
         }
         const rs = await readState(deps, bound.id, ctx.now);
         if ("deferred" in rs) return rs.deferred;
-        const r0 = reconciled(stepType, rs.state, actor);
+        const r0 = reconciled(stepType, rs.state, actor, undefined, expected);
         if (r0) return r0;
         if (ctx.signal?.aborted) return aborted();
         const r = await createShipment(

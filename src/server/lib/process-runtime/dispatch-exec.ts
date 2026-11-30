@@ -13,11 +13,12 @@ import { randomUUID } from "node:crypto";
 
 import type { ExecutionCommand } from "./commands";
 import { CHECK_DENY, runSystemChecks } from "./checks";
+import { claimCommandRow } from "./dispatch-claim";
 import { withProcessLock } from "./locks";
 import { sanitizeEcho } from "./text";
 import type { DispatchDeps, DispatchOutcome } from "./dispatch";
-import { applyOutcome, makeLeaseHelpers } from "./dispatch-outcome";
-import type { ExecutionOutcome, JournalEntryView } from "./ports";
+import { applyOutcome, effectAttemptsOf } from "./dispatch-outcome";
+import type { ExecutionOutcome } from "./ports";
 
 const DEFAULT_EXECUTOR_TIMEOUT_MS = 25_000;
 /** Checks+history+seam budget — the lease must outlive executor +
@@ -55,44 +56,36 @@ export async function executeClaimed(
       owner: `${deps.leaseOwner ?? "dispatch"}:${randomUUID()}`,
       untilMs: now() + leaseMs,
     };
-    let claimed: JournalEntryView | null = null;
+    // Claim + journal-truth verify (R3 H-3 / R4 M-4): see
+    // dispatch-claim.ts — null outcome branches already resolved the
+    // leg (IN_FLIGHT / terminal fail); on success we get the STORED
+    // command + the lease helpers.
+    const c = await claimCommandRow({ command, journal, lease, now });
+    if ("outcome" in c) return c.outcome;
+    command = c.command;
+    const { claimed, ls, lostLease, writeFailed, fail } = c;
     let instance: Awaited<ReturnType<DispatchDeps["instances"]["get"]>> = null;
     try {
-      claimed = await journal.claim(command.commandId, lease);
-      if (claimed) {
-        instance = await deps.instances.get(command.processInstanceId);
-      }
+      instance = await deps.instances.get(command.processInstanceId);
     } catch {
-      // Store/instance read threw — the row stays PENDING (claim
-      // failed) or RUNNING under our lease (instance read failed);
+      // Instance read threw — the row stays RUNNING under our lease;
       // the sweep legs recover it. Honest state, no strand (R2 M-3).
       return { commandId: command.commandId, status: "IN_FLIGHT", replayed: false };
     }
-    if (!claimed) {
-      // A sweeper or a racing dispatch holds the row — honest state.
-      return { commandId: command.commandId, status: "IN_FLIGHT", replayed: false };
-    }
-    // The claimed row must BE this command's row (R3 H-3): claim()
-    // resolves by commandId, but a squatter writing same-id fields
-    // could still land a row whose pid/step/kind differ — never
-    // execute someone else's payload under our lock.
-    if (
-      claimed.processInstanceId !== command.processInstanceId ||
-      claimed.stepId !== command.stepId ||
-      claimed.kind !== command.kind
-    ) {
-      return { commandId: command.commandId, status: "IN_FLIGHT", replayed: false };
-    }
-    const { ls, lostLease, writeFailed, fail } = makeLeaseHelpers({
-      commandId: command.commandId,
-      journal,
-      lease,
-    });
 
     // Single lookups under the lock: instance → workflow → checks.
     const workflow = instance
       ? deps.resolveWorkflow(instance.workflowId, instance.version)
       : undefined;
+    // Curated deps record shared by seams AND executors (R3 M-9,
+    // R4 M-5): caller's executorDeps plus kernel-owned fields — which
+    // spread LAST so wiring can't shadow them. Journal + auth seams
+    // never reach a domain seam's or executor's deps surface.
+    const sharedDeps = {
+      ...(deps.executorDeps ?? {}),
+      instances: deps.instances,
+      resolveWorkflow: deps.resolveWorkflow,
+    } as Record<string, unknown>;
 
     let check;
     try {
@@ -107,7 +100,7 @@ export async function executeClaimed(
         delegation: deps.delegation,
         consent: deps.consent,
         policy: deps.policy,
-        deps: deps as unknown as Record<string, unknown>,
+        deps: sharedDeps,
         now,
       });
     } catch (e) {
@@ -216,14 +209,18 @@ export async function executeClaimed(
       ...(deps.moneyStepPrefixes ?? []),
     ].some((p) => step.stepType.startsWith(p));
 
-    // Attempt cap on money paths (R3 H-2): after MONEY_ATTEMPT_MAX
-    // executor attempts the row lands FAILED NEEDS_RECONCILE — the
-    // domain call may or may not have committed, so reconcile is a
-    // human/system decision, never another blind retry.
-    if (money && (claimed.attempt ?? 1) > MONEY_ATTEMPT_MAX) {
+    // Effect-attempt cap on money paths (R3 H-2, R4 M-1): after
+    // MONEY_ATTEMPT_MAX executor-bound attempts the row lands FAILED
+    // NEEDS_RECONCILE — the domain call may or may not have
+    // committed, so reconcile is a human/system decision, never
+    // another blind retry. Infra requeues (check-error, deferral,
+    // lease recovery) don't burn the cap — only attempts whose
+    // outcome left effect state unknown count.
+    const effectAttempts = effectAttemptsOf(claimed.result);
+    if (money && effectAttempts >= MONEY_ATTEMPT_MAX) {
       return fail(
         "NEEDS_RECONCILE",
-        `money step "${step.stepType}" exceeded ${MONEY_ATTEMPT_MAX} attempts`,
+        `money step "${step.stepType}" reached ${MONEY_ATTEMPT_MAX} effect attempts`,
         "FAILED",
       );
     }
@@ -247,23 +244,23 @@ export async function executeClaimed(
     let execError: unknown;
     try {
       outcome = await Promise.race([
-        executor.execute(command, {
+        // RetryStep executes the ORIGINAL verified command (R4 H-1):
+        // its payload satisfies the adapter schema and its actorRef
+        // carries the actor authenticated at the original dispatch —
+        // a SYSTEM retry marker can never reach the adapter.
+        executor.execute(check.executeAs ?? command, {
           now,
-          // Executors see a CURATED record (R3 M-9): the caller's
-          // executorDeps plus kernel-owned fields — which spread LAST
-          // so wiring can't shadow the ports system.gate/timeout need.
-          // Journal + auth seams never reach a domain executor.
-          deps: {
-            ...(deps.executorDeps ?? {}),
-            instances: deps.instances,
-            resolveWorkflow: deps.resolveWorkflow,
-          } as Record<string, unknown>,
+          deps: sharedDeps,
           step,
           instance: instance ?? undefined,
           matchedWallet: check.matchedWallet,
           signal: ac.signal,
           attempt: claimed.attempt ?? 1,
           runtimeChainId: deps.runtimeChainId,
+          // Step-scoped idempotency key (R4 H-3): an executor reaching
+          // an external system dedups on this so a retried/orphaned
+          // attempt can't double-commit.
+          idempotencyKey: `${command.processInstanceId}:${command.stepId}`,
         }),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
@@ -288,7 +285,7 @@ export async function executeClaimed(
       money,
       moneyRetryBaseMs: 1_000,
       moneyMaxAttempts: MONEY_ATTEMPT_MAX,
-      attempt: claimed.attempt ?? 1,
+      effectAttempts,
       now,
       outcome,
       execError,

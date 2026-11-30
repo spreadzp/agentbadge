@@ -12,6 +12,7 @@ import type {
   DelegationPort,
   ExecutorContext,
   ExpectedActorLookup,
+  JournalEntryView,
   JournalPort,
   PolicyPort,
 } from "./ports";
@@ -50,6 +51,10 @@ export const CHECK_DENY = {
   HISTORY_TRUNCATED: "HISTORY_TRUNCATED",
   REPLAY_MISMATCH: "REPLAY_MISMATCH",
   SYSTEM_KIND_EXTERNAL: "SYSTEM_KIND_EXTERNAL",
+  RETRY_NOT_FAILED: "RETRY_NOT_FAILED",
+  RETRY_SOURCE_MALFORMED: "RETRY_SOURCE_MALFORMED",
+  STEP_IN_FLIGHT: "STEP_IN_FLIGHT",
+  COMMAND_ROW_MISMATCH: "COMMAND_ROW_MISMATCH",
   CHECK_ERROR: "CHECK_ERROR",
 } as const;
 export type CheckDenyCode = (typeof CHECK_DENY)[keyof typeof CHECK_DENY];
@@ -96,6 +101,14 @@ export type CheckResult =
       allowed: true;
       step: RuntimeProcessStep | null;
       matchedWallet?: { namespace: string; value: string };
+      /**
+       * RetryStep override (R4 audit H-1): the executor must run the
+       * ORIGINAL verified command re-derived from the failed journal
+       * row — its payload passes the adapter schema and its actorRef
+       * is the actor authenticated at the original dispatch, never a
+       * SYSTEM retry marker.
+       */
+      executeAs?: ExecutionCommand;
     }
   | { allowed: false; reasonCode: string; message: string }
   | { allowed: "defer"; reasonCode: string; message: string; deferMs: number };
@@ -116,6 +129,58 @@ export const defer = (
   deferMs,
 });
 
+/**
+ * Step-state leg: derive done/failed step sets from the bounded
+ * history and enforce terminal semantics.
+ *
+ * FAILED counts only as the step's LATEST TERMINAL outcome (R3
+ * H-1): only a DONE can supersede it — a CANCELLED denial row or a
+ * RUNNING retry (incl. our own claimed row) must never mask the
+ * halt, or a FAILED step would be re-enterable through any fresh
+ * commandId / denial attempt. FAILED is terminal per step (audit
+ * H-3): a re-attempt rides a new commandId but the step already
+ * failed — only the runtime's own RetryStep (operator recovery)
+ * may re-enter.
+ */
+export function stepStateLeg(
+  command: ExecutionCommand,
+  history: JournalEntryView[],
+  instanceId: string,
+):
+  | { denied: CheckResult }
+  | { doneSteps: Set<string>; failedSteps: Set<string> } {
+  const doneSteps = new Set(
+    history.filter((h) => h.status === "DONE").map((h) => h.stepId),
+  );
+  const latestByStep = new Map<string, string>();
+  for (const h of history) {
+    if (h.status === "DONE" || h.status === "FAILED")
+      latestByStep.set(h.stepId, h.status);
+  }
+  const failedSteps = new Set(
+    [...latestByStep.entries()]
+      .filter(([s, st]) => st === "FAILED" && !doneSteps.has(s))
+      .map(([s]) => s),
+  );
+  if (failedSteps.has(command.stepId) && command.kind !== "RetryStep") {
+    return {
+      denied: deny(
+        CHECK_DENY.STEP_FAILED,
+        `step "${command.stepId}" already FAILED on ${instanceId}`,
+      ),
+    };
+  }
+  if (doneSteps.has(command.stepId)) {
+    return {
+      denied: deny(
+        CHECK_DENY.STEP_ALREADY_DONE,
+        `step "${command.stepId}" already DONE on ${instanceId}`,
+      ),
+    };
+  }
+  return { doneSteps, failedSteps };
+}
+
 /** Tail of the ordered series — seams + policy (shared by cancel). */
 export async function finish(
   command: ExecutionCommand,
@@ -124,6 +189,7 @@ export async function finish(
   instance: ProcessInstance,
   step: RuntimeProcessStep | null,
   matchedWallet?: { namespace: string; value: string },
+  executeAs?: ExecutionCommand,
 ): Promise<CheckResult> {
   // ── 4. delegation seam (stub → 246) ──────────────────────────
   const del = ctx.delegation ? await ctx.delegation.check(command, execCtx) : undefined;
@@ -156,7 +222,10 @@ export async function finish(
     }
   }
 
-  return matchedWallet
-    ? { allowed: true, step, matchedWallet }
-    : { allowed: true, step };
+  return {
+    allowed: true,
+    step,
+    ...(matchedWallet ? { matchedWallet } : {}),
+    ...(executeAs ? { executeAs } : {}),
+  };
 }

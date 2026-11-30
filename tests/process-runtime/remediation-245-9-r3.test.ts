@@ -206,9 +206,13 @@ describe("R3 H-2: money retry cap", () => {
     },
   });
 
+  // The cap counts EFFECT attempts (R4 M-1) — carried in
+  // result.effectAttempts, bumped only by executor-bound requeues.
+  // Seed it the honest way: claim + reschedule cycles, the same
+  // mechanism the retry path uses.
   const seedMoneyRow = async (
     journal: InMemoryJournalStore,
-    attempt: number,
+    effectAttempts: number,
   ) => {
     const cmd = mkCmd({ stepId: "settle" });
     await journal.insert({
@@ -217,19 +221,28 @@ describe("R3 H-2: money retry cap", () => {
       stepId: cmd.stepId,
       kind: cmd.kind,
       payload: cmd,
-      attempt,
     });
+    for (let i = 0; i < effectAttempts; i += 1) {
+      const fence = { owner: `seed:${i}`, untilMs: 999_999 };
+      await journal.claim(cmd.commandId, fence);
+      await journal.reschedule(
+        cmd.commandId,
+        { incrementEffectAttempt: true },
+        fence,
+      );
+    }
     return cmd;
   };
 
-  it("attempt at cap + unknown outcome → FAILED NEEDS_RECONCILE (no requeue)", async () => {
+  it("effect attempts at cap−1 + unknown outcome → FAILED NEEDS_RECONCILE (no requeue)", async () => {
     const calls = { n: 0 };
     const { deps, journal, instances } = mkDeps({
       executor: malformedExecutor(calls),
       workflow: MONEY_WF,
     });
     instances.set("proc-1", mkInstance({ workflowId: "money-wf", currentSteps: ["settle"] }));
-    const cmd = await seedMoneyRow(journal as InMemoryJournalStore, 5);
+    // 4 unknown attempts already burned — the 5th lands the cap.
+    const cmd = await seedMoneyRow(journal as InMemoryJournalStore, 4);
     const r = await resumeCommand(cmd, deps);
     expect(calls.n).toBe(1); // executor ran once, then the cap landed
     expect(r.status).toBe("FAILED");
@@ -238,14 +251,14 @@ describe("R3 H-2: money retry cap", () => {
     expect(row?.status).toBe("FAILED"); // terminal — no PENDING requeue
   });
 
-  it("attempt past cap → NEEDS_RECONCILE before the executor runs", async () => {
+  it("effect attempts at cap → NEEDS_RECONCILE before the executor runs", async () => {
     const calls = { n: 0 };
     const { deps, journal, instances } = mkDeps({
       executor: malformedExecutor(calls),
       workflow: MONEY_WF,
     });
     instances.set("proc-1", mkInstance({ workflowId: "money-wf", currentSteps: ["settle"] }));
-    const cmd = await seedMoneyRow(journal as InMemoryJournalStore, 6);
+    const cmd = await seedMoneyRow(journal as InMemoryJournalStore, 5);
     const r = await resumeCommand(cmd, deps);
     expect(calls.n).toBe(0); // the cap guard precedes the domain call
     expect(r.status).toBe("FAILED");
@@ -389,11 +402,22 @@ describe("R3 M-4: reconcile attribution", () => {
       actorRef: walletActor(actor),
       payload: { shipmentId: SHIPMENT, hopIndex: 0, offerRef: "o" },
     });
+  // R4 H-4: supply-chain steps require an instance bound to the
+  // shipment — direct adapter calls carry it in ctx.instance.context.
+  const boundInstance = {
+    id: "proc-r3-sc",
+    workflowId: "supply-chain",
+    version: "1.0.0",
+    currentSteps: [],
+    status: "ACTIVE" as const,
+    context: { shipmentId: SHIPMENT },
+  };
   const ctxFor = (wallet: `0x${string}`, ledger: InMemoryEconLedgerStore) => ({
     now: () => 1_000_000,
     deps: { shipment: { ledger, executor: new InMemoryHopExecutor() } },
     matchedWallet: { namespace: `eip155:${CHAIN}`, value: wallet },
     step: acceptStep,
+    instance: boundInstance,
   });
 
   it("work_accept committed by another actor → REJECTED SC_EFFECT_FOREIGN", async () => {
@@ -418,6 +442,7 @@ describe("R3 M-4: reconcile attribution", () => {
           policyRefs: [],
           config: {},
         },
+        instance: boundInstance,
       },
     );
     const accepted = await supplyChainExecutorAdapter.execute(

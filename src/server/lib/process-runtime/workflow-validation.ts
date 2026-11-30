@@ -52,6 +52,25 @@ export const validateRuntimeWorkflow = (
   // denies non-array shapes anyway, but the author should learn at
   // deploy time, not on a denied command).
   for (const s of wf.steps) {
+    // R4 audit M-7: wait/timeout steps in a REGISTERED definition
+    // must pin their schedule in config — the executors' payload
+    // fallback exists for ad-hoc defs only; a shipped def that lets
+    // any caller pick the wake/deadline time delegates scheduling
+    // to the caller.
+    if (s.stepType === "system.wait" && s.config?.until === undefined) {
+      issues.push({
+        code: "WORKFLOW_BAD_CONFIG",
+        stepId: s.stepId,
+        message: `step "${s.stepId}" (system.wait) must pin config.until`,
+      });
+    }
+    if (s.stepType === "system.timeout" && s.config?.deadline === undefined) {
+      issues.push({
+        code: "WORKFLOW_BAD_CONFIG",
+        stepId: s.stepId,
+        message: `step "${s.stepId}" (system.timeout) must pin config.deadline`,
+      });
+    }
     const ak = s.config?.allowedKinds;
     if (ak === undefined) continue;
     if (

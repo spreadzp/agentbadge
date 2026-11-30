@@ -21,7 +21,12 @@ import {
 } from "./commands";
 import { CHECK_DENY } from "./checks";
 import { executeClaimed } from "./dispatch-exec";
-import { commandMatchesRow, denied, replay } from "./dispatch-replay";
+import {
+  commandMatchesRow,
+  denied,
+  preInsertAuthorize,
+  replay,
+} from "./dispatch-replay";
 import type {
   ConsentPort,
   DelegationPort,
@@ -158,13 +163,26 @@ export async function dispatch(
   // row and the journal becomes a pid-probing oracle. In prod the
   // journal-backed port can only resolve a pid with a landed init
   // row; the seam is the honest contract.
-  if (!(await deps.instances.get(command.processInstanceId))) {
+  const instance = await deps.instances.get(command.processInstanceId);
+  if (!instance) {
     return denied(
       id,
       CHECK_DENY.INSTANCE_NOT_FOUND,
       `no instance ${command.processInstanceId}`,
     );
   }
+  // Pre-insert authorization (R4 audit H-2): an actor that can never
+  // pass the ownership/cancel-authority leg is denied WITHOUT a
+  // journal row — foreign-pid denials can't flood the history window
+  // into HISTORY_TRUNCATED. The same verdict re-runs post-insert
+  // (TOCTOU between the two lookups is possible; the journalled row
+  // is then honest). System kinds take the internal path (verified
+  // deterministic id + operator auth at the route).
+  const gateStep = deps
+    .resolveWorkflow(instance.workflowId, instance.version)
+    ?.steps.find((s) => s.stepId === command.stepId);
+  const gate = await preInsertAuthorize(command, instance, deps, gateStep);
+  if (gate) return gate;
 
   // ── dedup gate (D-245-Q8): UNIQUE commandId — a replay resolves
   //    the recorded row BEFORE any lock or executor run.

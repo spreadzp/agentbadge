@@ -29,11 +29,12 @@ import {
   type ExecutionCommand,
 } from "../../lib/process-runtime/commands";
 import { dispatchSystem, type DispatchDeps } from "../../lib/process-runtime/dispatch";
+import { definitionHash } from "../../lib/process-runtime/workflows";
 import {
-  definitionHash,
-  getDefinition,
-} from "../../lib/process-runtime/workflows";
-import { buildRuntimeDispatchDeps } from "../../wiring/process-runtime-deps";
+  buildRuntimeDispatchDeps,
+  resolveRuntimeWorkflow,
+} from "../../wiring/process-runtime-deps";
+import { getPrincipal } from "../../middleware/operatorAuth";
 import type { JournalPort } from "../../lib/process-runtime/ports";
 import type { ActorRef } from "../../lib/process-runtime/types";
 
@@ -42,13 +43,16 @@ import type { ActorRef } from "../../lib/process-runtime/types";
 const STEP_ID_RE = /^[\w:.-]{1,64}$/;
 
 /** RetryStep rides the runtime SYSTEM actor — the route's operator
- *  credential IS the authorization, the command is runtime-issued. */
-const OPS_SYSTEM_ACTOR: ActorRef = {
+ *  credential IS the authorization, the command is runtime-issued.
+ *  The operator principal rides as an externalReference (R4 M-2) so
+ *  the journalled row records WHO authorized the retry. */
+const opsSystemActor = (principal: string): ActorRef => ({
   type: "SYSTEM",
   externalReferences: [
     { namespace: "runtime:process-ops", referenceType: "id", value: "ops-retry" },
+    { namespace: "ops", referenceType: "operator", value: principal },
   ],
-};
+});
 
 export interface ProcessOpsDeps {
   journal?: JournalPort;
@@ -113,7 +117,7 @@ export function createProcessOpsRoutes(deps: ProcessOpsDeps = {}): Hono {
       }
       const view = await getProcess(id, {
         journal: journal(),
-        resolveWorkflow: getDefinition,
+        resolveWorkflow: resolveRuntimeWorkflow,
       });
       if (!view) {
         return errorResponse(
@@ -130,7 +134,7 @@ export function createProcessOpsRoutes(deps: ProcessOpsDeps = {}): Hono {
       const p = view.instance;
       // R2 nit: drift = the def NOW registered under (id, version)
       // differs from the hash pinned into this instance's init row.
-      const def = getDefinition(p.workflowId, p.version);
+      const def = resolveRuntimeWorkflow(p.workflowId, p.version);
       const initHash = (view.history.find((e) => e.stepId === "$init")
         ?.payload as { definitionHash?: string } | undefined)
         ?.definitionHash;
@@ -216,7 +220,7 @@ export function createProcessOpsRoutes(deps: ProcessOpsDeps = {}): Hono {
       // "nothing to retry" answer.
       const view = await getProcess(id, {
         journal: journal(),
-        resolveWorkflow: getDefinition,
+        resolveWorkflow: resolveRuntimeWorkflow,
       });
       if (!view) {
         return errorResponse(
@@ -226,15 +230,29 @@ export function createProcessOpsRoutes(deps: ProcessOpsDeps = {}): Hono {
           "process instance not found",
         );
       }
-      const occurrence = Date.now();
+      // The FAILED row this retry targets + the deterministic
+      // occurrence (R4 M-2): prior RetryStep rows for this step count
+      // the retry index, so a re-issued request lands the SAME sys id
+      // and dedups instead of minting a second row per request.
+      const lastFailed = [...view.history]
+        .reverse()
+        .find((h) => h.stepId === stepId && h.status === "FAILED");
+      const occurrence = view.history.filter(
+        (h) => h.kind === "RetryStep" && h.stepId === stepId,
+      ).length;
       const command: ExecutionCommand = {
         commandId: systemCommandId("RetryStep", id, stepId, occurrence),
         processInstanceId: id,
         stepId,
         kind: "RetryStep",
-        payload: {},
-        actorRef: OPS_SYSTEM_ACTOR,
-        issuedAt: new Date(occurrence).toISOString(),
+        // The retry targets a specific failure — the stored commandId
+        // makes the row self-describing for audit.
+        payload: { retryOf: lastFailed?.commandId },
+        actorRef: opsSystemActor(getPrincipal(c)?.id ?? "unknown"),
+        // Deterministic per logical retry (the target failure's own
+        // timestamp) — a re-issued request is byte-identical and
+        // replays, never REPLAY_MISMATCH on a benign double-submit.
+        issuedAt: lastFailed?.createdAt ?? new Date(0).toISOString(),
       };
       const out = await dispatchSystem(command, runtimeDeps());
       const status =
