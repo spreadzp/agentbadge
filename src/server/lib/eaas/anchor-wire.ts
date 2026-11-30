@@ -21,6 +21,8 @@ export function wireAnchoring(deps: {
   opsAddress: `0x${string}`;
   send: SendAnchorFn;
   expectedEvaluator: `0x${string}`;
+  /** N-38: verdict artifact.chainId must match the signing chain. */
+  chainId?: number;
   retries: number;
   read: Parameters<typeof createFindAnchor>[0]["read"];
 }) {
@@ -33,6 +35,7 @@ export function wireAnchoring(deps: {
     retries: deps.retries,
     backoffMs: 5_000,
     expectedEvaluator: deps.expectedEvaluator,
+    ...(deps.chainId !== undefined ? { expectedChainId: deps.chainId } : {}),
     findAnchor: createFindAnchor({
       read: deps.read,
       memo: deps.memo,
@@ -40,6 +43,9 @@ export function wireAnchoring(deps: {
       mirrorLogs: createMirrorLogs(
         process.env.ARC_MIRROR_URL ?? "https://testnet.mirrornode.hedera.com",
       ),
+      // N-28: bound the RPC fallback — a mirror miss on a fresh anchor
+      // would otherwise scan genesis→head in 1k-block pages per attempt.
+      lookbackBlocks: 20_000n,
     }),
   });
 }

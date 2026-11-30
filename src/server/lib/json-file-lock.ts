@@ -11,17 +11,19 @@
  *
  * Semantics: advisory (all our writers cooperate; a hostile process
  * can still ignore it — same guarantee class as the file itself).
- * A lock is stale when older than STALE_MS OR its holder pid is dead;
- * breaking renames it aside atomically (N-23) so two stale-detectors
- * can't both unlink-and-create. Release unlinks only when the file
- * still carries OUR token — a stalled holder can't delete a successor.
+ * A lock is stale when older than STALE_MS — mtime is the ONLY signal:
+ * a pid probe is wrong across containers (N-31: a live holder in
+ * container A has ESRCH'd pid from B). Breaking serializes behind a
+ * `${path}.break` lock (N-30): the stale re-check + unlink happen
+ * inside it, so two waiters can't rename-swap each other's live
+ * locks. Release unlinks only when the file still carries OUR token —
+ * a stalled holder can't delete a successor.
  */
 import {
   closeSync,
   mkdirSync,
   openSync,
   readFileSync,
-  renameSync,
   statSync,
   unlinkSync,
   writeFileSync,
@@ -44,17 +46,45 @@ function spinSleep(ms: number): void {
 
 function stale(lockPath: string): boolean {
   try {
-    if (Date.now() - statSync(lockPath).mtimeMs > STALE_MS) return true;
-    const pid = Number(readFileSync(lockPath, "utf8").split(".")[0]);
-    if (!Number.isInteger(pid) || pid <= 0) return false;
-    try {
-      process.kill(pid, 0);
-      return false; // holder alive
-    } catch (e) {
-      return (e as NodeJS.ErrnoException).code !== "EPERM";
-    }
+    return Date.now() - statSync(lockPath).mtimeMs > STALE_MS;
   } catch {
     return false; // vanished between calls — the retry loop handles it
+  }
+}
+
+/** N-30: break the lock while holding `${lockPath}.break` — the
+ *  stale re-check and unlink are atomic wrt other breakers, so a
+ *  second waiter can't unlink a lock the first just created. */
+function breakLock(lockPath: string): void {
+  const brk = `${lockPath}.break`;
+  let bfd: number | undefined;
+  for (let i = 0; i < 2 && bfd === undefined; i++) {
+    try {
+      bfd = openSync(brk, "wx");
+    } catch {
+      // .break exists — if it's itself stale (crashed breaker) remove
+      // it once and retry; otherwise another breaker owns the decision.
+      if (stale(brk)) {
+        try {
+          unlinkSync(brk);
+        } catch {
+          /* raced */
+        }
+      } else {
+        return;
+      }
+    }
+  }
+  if (bfd === undefined) return;
+  try {
+    if (stale(lockPath)) unlinkSync(lockPath);
+  } finally {
+    closeSync(bfd);
+    try {
+      unlinkSync(brk);
+    } catch {
+      /* harmless */
+    }
   }
 }
 
@@ -70,14 +100,7 @@ export function withFileLock<T>(path: string, fn: () => T): T {
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
       if (stale(lockPath)) {
-        try {
-          renameSync(
-            lockPath,
-            `${lockPath}.${process.pid}.${Date.now()}.stale`,
-          );
-        } catch {
-          /* raced with another breaker — retry either way */
-        }
+        breakLock(lockPath);
         continue;
       }
       if (Date.now() > deadline) {
@@ -91,12 +114,21 @@ export function withFileLock<T>(path: string, fn: () => T): T {
     try {
       writeFileSync(fd, token);
       return fn();
+    } catch (e2) {
+      // If our token never landed (ENOSPC etc.), the empty lock would
+      // linger until STALE_MS — unlink unconditionally: we own this fd.
+      try {
+        if (readFileSync(lockPath, "utf8") !== token) unlinkSync(lockPath);
+      } catch {
+        /* already gone */
+      }
+      throw e2;
     } finally {
       closeSync(fd);
       try {
         if (readFileSync(lockPath, "utf8") === token) unlinkSync(lockPath);
       } catch {
-        /* already gone — a stale-break renamed it aside; harmless */
+        /* already gone — stale-broken; harmless */
       }
     }
   }

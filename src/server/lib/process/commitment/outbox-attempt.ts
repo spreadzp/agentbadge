@@ -1,9 +1,8 @@
 /**
- * 237-10: the anchor-attempt engine — split from anchor-outbox.ts
- * (300-line limit). Owns in-flight coalescing (H-6), timer generation
- * guards (F-19), heal paths (C-2, F-4), the pre-send integrity gate
- * (H-4/F-3), and consumer notify (F-10/F-11). The send is the ONLY
- * step whose failure reschedules.
+ * 237-10: the anchor-attempt engine (split from anchor-outbox.ts,
+ * 300-line limit). Owns in-flight coalescing, timer generation
+ * guards, heal paths, the pre-send integrity gate, consumer notify.
+ * The send is the ONLY step whose failure reschedules.
  */
 import type { Hex } from "viem";
 import { logger } from "@agentbadge/passport/logger";
@@ -109,7 +108,7 @@ export function createAttemptEngine(
       deps.store.patch(commitmentId, {
         attempts,
         lastError: `${what}: ${msg}`,
-        // D-237-Q3: terminal after N attempts — never endless pending.
+        // D-237-Q3: terminal after N attempts — no endless pending.
         status: attempts >= retries ? "failed_final" : "pending",
       });
     } catch (pe) {
@@ -123,12 +122,13 @@ export function createAttemptEngine(
       return;
     }
     if (attempts < retries) {
-      // F-9: free the in-flight slot BEFORE arming the next timer so a
-      // synchronous/microtask scheduler can't swallow the retry.
+      // F-9: free in-flight BEFORE re-arm — a sync scheduler can't
+      // swallow the retry.
       inflight.delete(commitmentId);
       armTimer(commitmentId, artifact, backoffMs * 2 ** (attempts - 1));
     } else {
-      chainGen.delete(commitmentId); // N-16: terminal — prune the map
+      // N-16/N-35: terminal — prune both maps
+      chainGen.delete(commitmentId); lookupFails.delete(commitmentId);
       notify(commitmentId); // N-11: failed_final reaches the projection
     }
   };
@@ -140,23 +140,21 @@ export function createAttemptEngine(
     const rec = deps.store.get(commitmentId);
     if (!rec || rec.status === "anchored") return;
 
-    // C-2 heal: row already carries a confirmed tx — finish the
-    // record, never resend (covers pre-fix pending+txHash rows).
+    // C-2 heal: row carries a confirmed tx — finish it, never resend.
     if (rec.txHash && rec.blockNumber) {
       deps.store.patch(commitmentId, {
         status: "anchored",
         lastError: undefined,
       });
-      chainGen.delete(commitmentId); // N-26: terminal — prune
+      chainGen.delete(commitmentId); lookupFails.delete(commitmentId); // N-26/N-35
       notify(commitmentId);
       return;
     }
 
-    // F-4 (N-1): EVERY attempt consults the chain first — post-confirm
-    // write failures, crashes, retry() resets all leave confirmed-
-    // but-unrecorded anchors. N-2: heal ONLY on senderMatch===true —
-    // a squatter emits the same memoId+memoData; healing to their tx
-    // would lock it via the F-5 immutability guard.
+    // F-4 (N-1): EVERY attempt consults the chain first — a confirmed-
+    // but-unrecorded anchor heals instead of a duplicate memo. N-2:
+    // heal ONLY on senderMatch===true — a squatter emits the same
+    // memoId+memoData; healing to their tx locks it via F-5.
     if (deps.findAnchor) {
       let hit: {
         txHash: Hex;
@@ -167,9 +165,9 @@ export function createAttemptEngine(
       try {
         hit = await deps.findAnchor(rec.memoId);
       } catch (e) {
-        // N-4/N-21: a down RPC must not blind-send (fail-closed), and a
-        // read outage must not burn send attempts — separate budget;
-        // LOOKUP_MAX consecutive misses still go terminal.
+        // N-4/N-21: a down RPC must not blind-send, and a read outage
+        // must not burn send attempts — separate budget; LOOKUP_MAX
+        // consecutive misses still go terminal.
         const n = (lookupFails.get(commitmentId) ?? 0) + 1;
         lookupFails.set(commitmentId, n);
         if (n >= LOOKUP_MAX) {
@@ -201,7 +199,8 @@ export function createAttemptEngine(
           blockNumber: hit.blockNumber.toString(), lastError: undefined });
         logger.info("commitment anchor healed from chain", {
           commitmentId, txHash: hit.txHash });
-        chainGen.delete(commitmentId); // N-26: terminal — prune
+        // N-26/N-35: terminal — prune both maps
+        chainGen.delete(commitmentId); lookupFails.delete(commitmentId);
         notify(commitmentId);
         return;
       }
@@ -211,8 +210,8 @@ export function createAttemptEngine(
       }
     }
 
-    // H-4 pre-send gate — never spend gas on a tampered artifact or a
-    // hash the row doesn't attest. Deterministic → failed_final.
+    // H-4 pre-send gate — never spend gas on a tampered artifact or
+    // an unattested hash. Deterministic → failed_final.
     const integrity = artifactIntegrityIssues(artifact, {
       expectedSigner: deps.expectedSigner,
       chainId: deps.chainId,
@@ -228,7 +227,7 @@ export function createAttemptEngine(
       deps.store.patch(commitmentId, {
         status: "failed_final",
         lastError: `artifact integrity: ${integrity.join("; ")}` });
-      chainGen.delete(commitmentId); // N-26: terminal — prune
+      chainGen.delete(commitmentId); lookupFails.delete(commitmentId); // N-26/N-35
       notify(commitmentId); // N-11: failed_final reaches the projection
       return;
     }
@@ -246,9 +245,8 @@ export function createAttemptEngine(
       return;
     }
 
-    // 2. confirmed onchain — the record write is NOT reschedulable.
-    //    A lost row is reconstructed via put; a still-failing store
-    //    surfaces loudly — never a resend.
+    // 2. confirmed onchain — the record write is NOT reschedulable;
+    //    a still-failing store surfaces loudly — never a resend.
     const anchored: CommitmentAnchorRecord = {
       ...rec,
       status: "anchored",
@@ -269,7 +267,8 @@ export function createAttemptEngine(
     }
     logger.info("commitment anchored", {
       commitmentId, txHash: sendRes.txHash });
-    chainGen.delete(commitmentId); // N-16: terminal — prune the map
+    // N-16/N-35: terminal — prune both maps
+    chainGen.delete(commitmentId); lookupFails.delete(commitmentId);
 
     // 3. consumer notification — fired, never awaited (F-11: a hung
     //    consumer can't stall this flight or a later retry()).
@@ -294,6 +293,7 @@ export function createAttemptEngine(
     armTimer,
     invalidate(commitmentId) {
       chainGen.set(commitmentId, (chainGen.get(commitmentId) ?? 0) + 1);
+      lookupFails.delete(commitmentId); // N-35: retry gets fresh budget
     },
     drainNotify: () => lastNotify,
   };

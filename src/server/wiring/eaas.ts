@@ -83,7 +83,7 @@ export function wireEaas(
     anchorer = wireAnchoring({
       anchorStore, verdicts: store, memo: net.memo,
       opsAddress: ops.account.address, send: eoaSend!,
-      expectedEvaluator: signer.address as `0x${string}`,
+      expectedEvaluator: signer.address as `0x${string}`, chainId,
       retries: cfg.anchorRetries, read: read as never });
     anchorer.resumePending();
   } else if (cfg.memoAnchor) {
@@ -108,6 +108,7 @@ export function wireEaas(
     ...(ops.account ? { expectedSender: ops.account.address } : {}),
     mirrorLogs: createMirrorLogs(
       process.env.ARC_MIRROR_URL ?? "https://testnet.mirrornode.hedera.com" ),
+    lookbackBlocks: 20_000n, // N-28: bound the RPC fallback
   });
 
   // ─── SLICE-154-5: billing tiers — CLASS_EAAS pass + quota store ─

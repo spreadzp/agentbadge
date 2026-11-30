@@ -42,6 +42,10 @@ export interface AnchorRecord {
 export interface AnchorStore {
   get(verdictId: Hex): AnchorRecord | undefined;
   put(r: AnchorRecord): void;
+  /** N-34: atomic insert-if-absent under the lock. Returns false when
+   *  the row already exists — enqueue must never reset an in-flight
+   *  or failed row via get→put. */
+  putIfAbsent?(r: AnchorRecord): boolean;
   /** merge patch — the only mutable update path. */
   patch(verdictId: Hex, patch: Partial<AnchorRecord>): void;
   list(): AnchorRecord[];
@@ -87,25 +91,27 @@ function loadJson(file: string): AnchorRecord[] {
     throw new Error(`anchor store ${file}: file present but malformed`);
   }
   // N-15/N-25: row-level validation — a garbage row fails closed at
-  // read time (a row without memoId would throw TypeError on every
-  // /verify getByMemoId; a bad row stops the store — deliberate).
-  for (const v of raw) {
-    const r = v as AnchorRecord;
-    if (
-      r === null ||
-      typeof r !== "object" ||
-      Array.isArray(r) ||
-      typeof r.verdictId !== "string" ||
-      !["pending", "anchored", "failed"].includes(r.status) ||
-      typeof r.attempts !== "number" ||
-      typeof r.memoId !== "string" ||
-      typeof r.artifactHash !== "string" ||
-      (r.status === "anchored" && (!r.txHash || !r.blockNumber))
-    ) {
-      throw new Error(`anchor store ${file}: malformed row`);
-    }
-  }
+  // read time; N-36: the SAME validator gates put/patch so a bad write
+  // can't brick the store for every later read.
+  for (const v of raw) assertRowShape(v as AnchorRecord);
   return raw;
+}
+
+function assertRowShape(r: AnchorRecord): void {
+  if (
+    r === null ||
+    typeof r !== "object" ||
+    Array.isArray(r) ||
+    typeof r.verdictId !== "string" ||
+    !["pending", "anchored", "failed"].includes(r.status) ||
+    typeof r.attempts !== "number" ||
+    typeof r.memoId !== "string" ||
+    typeof r.artifactHash !== "string" ||
+    (r.txHash !== undefined && typeof r.txHash !== "string")
+    // anchored-without-proof stays with assertAnchorable's error.
+  ) {
+    throw new Error(`anchor store: malformed row ${r?.verdictId ?? "?"}`);
+  }
 }
 
 function saveJson(file: string, rows: AnchorRecord[]): void {
@@ -135,6 +141,7 @@ export function createJsonAnchorStore(
   file = ".data/eaas-anchors.json",
 ): AnchorStore {
   const put = (rows: AnchorRecord[], r: AnchorRecord): AnchorRecord[] => {
+    assertRowShape(r); // N-36
     assertAnchorable(r);
     const cur = rows.find((x) => x.verdictId === r.verdictId);
     if (cur) assertNoAnchoredRegression(cur, r);
@@ -145,6 +152,13 @@ export function createJsonAnchorStore(
     put: (r) =>
       // N-8: read→mutate→write under the lock (cross-process writers).
       withFileLock(file, () => saveJson(file, put(loadJson(file), r))),
+    putIfAbsent: (r) =>
+      withFileLock(file, () => {
+        const rows = loadJson(file);
+        if (rows.some((x) => x.verdictId === r.verdictId)) return false;
+        saveJson(file, put(rows, r));
+        return true;
+      }),
     patch: (id, patch) =>
       withFileLock(file, () => {
         const rows = loadJson(file);
@@ -152,6 +166,7 @@ export function createJsonAnchorStore(
         if (!cur)
           throw new Error(`anchor record ${id}: patch on missing row`);
         const next = { ...cur, ...patch };
+        assertRowShape(next); // N-36
         assertAnchorable(next);
         assertNoAnchoredRegression(cur, next);
         saveJson(file, rows.map((r) => (r.verdictId === id ? next : r)));
@@ -159,7 +174,9 @@ export function createJsonAnchorStore(
     list: () => loadJson(file),
     getByTxHash: (txHash) => {
       const h = txHash.toLowerCase();
-      return loadJson(file).find((r) => r.txHash?.toLowerCase() === h);
+      return loadJson(file).find(
+        (r) => typeof r.txHash === "string" && r.txHash.toLowerCase() === h,
+      );
     },
     getByMemoId: (memoId) => {
       const h = memoId.toLowerCase();
@@ -180,12 +197,24 @@ export function createMemoryAnchorStore(): AnchorStore {
   return {
     get: (id) => map.get(id),
     put: (r) => {
+      assertRowShape(r);
       assertAnchorable(r);
       const cur = map.get(r.verdictId);
       if (cur) assertNoAnchoredRegression(cur, r);
       map.set(r.verdictId, { ...r });
     },
-    patch: (id, p) => map.set(id, merge(map.get(id), p)),
+    putIfAbsent: (r) => {
+      if (map.has(r.verdictId)) return false;
+      assertRowShape(r);
+      assertAnchorable(r);
+      map.set(r.verdictId, { ...r });
+      return true;
+    },
+    patch: (id, p) => {
+      const next = merge(map.get(id), p);
+      assertRowShape(next);
+      map.set(id, next);
+    },
     list: () => [...map.values()].map((r) => ({ ...r })),
     getByTxHash: (txHash) => {
       const h = txHash.toLowerCase();

@@ -96,6 +96,9 @@ export interface AnchorerDeps {
    *  signer to it; a re-signed forgery (store-writer's own key as
    *  evaluator) is refused, same threat model as F-3. */
   expectedEvaluator: `0x${string}`;
+  /** N-38: when set, the gate refuses a verdict signed for another
+   *  chain by the same key. */
+  expectedChainId?: number;
   /** 237-10 F-4 (N-1/N-2): EVERY attempt consults the chain first —
    *  a confirmed-but-unrecorded anchor heals instead of a duplicate
    *  memo. Heal requires senderMatch === true (squatter-proof); a
@@ -124,18 +127,27 @@ export function createAnchorer(deps: AnchorerDeps): VerdictAnchorer {
   return {
     enqueue(stored) {
       const verdictId = stored.artifact.verdictId;
-      // first-write-wins: an existing row owns the job — pending (in
-      // flight), anchored (done), or failed (terminal record).
-      if (deps.store.get(verdictId)) return;
+      // N-34: atomic insert-if-absent under the store lock — a racing
+      // enqueue must not reset an in-flight or failed row.
       const memoId = verdictMemoId(verdictId);
-      deps.store.put({
-        verdictId,
-        memoId,
-        artifactHash: artifactHashOf(stored.artifact),
-        status: "pending",
-        attempts: 0,
-      });
-      engine.armTimer(verdictId, stored, 0);
+      const fresh = deps.store.putIfAbsent
+        ? deps.store.putIfAbsent({
+            verdictId,
+            memoId,
+            artifactHash: artifactHashOf(stored.artifact),
+            status: "pending",
+            attempts: 0,
+          })
+        : !deps.store.get(verdictId) &&
+          (deps.store.put({
+            verdictId,
+            memoId,
+            artifactHash: artifactHashOf(stored.artifact),
+            status: "pending",
+            attempts: 0,
+          }),
+          true);
+      if (fresh) engine.armTimer(verdictId, stored, 0);
     },
     resumePending() {
       let n = 0;

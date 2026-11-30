@@ -1,7 +1,7 @@
 /** 237-10 round-4 hardening (N-17..N-26) — split from
  *  commitment-audit-hardening.test.ts under the token limit. */
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Hex } from "viem";
@@ -112,8 +112,10 @@ describe("237-10 round-4 hardening", () => {
         getLogs: async (a: { fromBlock?: bigint; toBlock?: bigint }) => {
           calls++;
           const span = (a.toBlock ?? 0n) - (a.fromBlock ?? 0n);
-          if (span > 999n) {
-            throw new Error("Exceeded maximum block range: 1000");
+          // Cap BELOW the 1000 default → the first request hits the
+          // clamp, w shrinks to 100 and stays learned across pages.
+          if (span > 99n) {
+            throw new Error("Exceeded maximum block range: 100");
           }
           return [];
         },
@@ -124,7 +126,8 @@ describe("237-10 round-4 hardening", () => {
       fromBlock: 2_000n,
     });
     expect(await findAnchor(TX)).toBeNull();
-    expect(calls).toBe(4); // 2500-block span ÷ default 1000 window
+    // 1 capped call + 3000-block span ÷ learned 100-block window = 32.
+    expect(calls).toBe(32);
   });
 
   it("N-17: first write into a non-existent directory works", () => {
@@ -142,8 +145,9 @@ describe("237-10 round-4 hardening", () => {
     const dir = mkdtempSync(join(tmpdir(), "n23-"));
     try {
       const f = join(dir, "store.json");
-      // A lock whose holder pid can't exist — stale by pid-death.
+      // A lock older than STALE_MS — the mtime rule breaks it.
       writeFileSync(`${f}.lock`, "4294967.0.deadbeef");
+      utimesSync(`${f}.lock`, new Date(0), new Date(0));
       const out = withFileLock(f, () => "acquired");
       expect(out).toBe("acquired");
     } finally {
@@ -191,6 +195,7 @@ describe("237-10 round-4 hardening", () => {
       };
       const legit = createVerdictSigner(TEST_KEY, CHAIN);
       let sends = 0;
+      const s = sched();
       const anchorer = createAnchorer({
         store: createMemoryAnchorStore(),
         verdicts: { get: () => forged as never },
@@ -203,13 +208,170 @@ describe("237-10 round-4 hardening", () => {
         },
         retries: 3,
         backoffMs: 1,
-        schedule: sched().schedule,
+        schedule: s.schedule,
       });
       anchorer.enqueue(forged as never);
-      await new Promise<void>((r) => setImmediate(r));
+      await s.flush(); // N-33: actually run the attempt
       expect(sends).toBe(0); // evaluator ≠ expected → refused before gas
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+  it("N-27: mirror DESC results — the LATEST sender-matching log wins", async () => {
+    const { encodeAbiParameters } = await import("viem");
+    const enc = (memo: Hex) =>
+      encodeAbiParameters(
+        [
+          { type: "bytes32" },
+          { type: "bytes" },
+          { type: "uint256" },
+        ],
+        [`0x${"00".repeat(32)}`, memo, 0n],
+      );
+    const OLD_WRONG = `0x${"aa".repeat(32)}` as Hex;
+    const NEW_RIGHT = `0x${"bb".repeat(32)}` as Hex;
+    // Mirror returns DESC: newest (correct) first, old (wrong) second.
+    const findAnchor = createFindAnchor({
+      read: {
+        getLogs: async () => [],
+        getBlock: async () => ({ timestamp: 0n }),
+        getBlockNumber: async () => 100n,
+      } as never,
+      memo: MEMO,
+      expectedSender: SELF,
+      mirrorLogs: async () => [
+        { transactionHash: TX, blockNumber: 90n, sender: SELF, data: enc(NEW_RIGHT) },
+        { transactionHash: TX, blockNumber: 50n, sender: SELF, data: enc(OLD_WRONG) },
+      ],
+    });
+    const hit = await findAnchor(TX);
+    expect(hit?.memoData).toBe(NEW_RIGHT); // newest wins, not oldest
+    expect(hit?.senderMatch).toBe(true);
+  });
+
+  it("N-32: squatter-only mirror hits fall through to the RPC scan", async () => {
+    const { encodeAbiParameters } = await import("viem");
+    const enc = (memo: Hex) =>
+      encodeAbiParameters(
+        [
+          { type: "bytes32" },
+          { type: "bytes" },
+          { type: "uint256" },
+        ],
+        [`0x${"00".repeat(32)}`, memo, 0n],
+      );
+    const SQUAT = `0x${"77".repeat(20)}` as `0x${string}`;
+    const OUR = `0x${"cc".repeat(32)}` as Hex;
+    let rpcCalls = 0;
+    const findAnchor = createFindAnchor({
+      read: {
+        getLogs: async () => {
+          rpcCalls++;
+          return rpcCalls === 1
+            ? [{
+                transactionHash: TX,
+                blockNumber: 42n,
+                args: { sender: SELF, memo: OUR },
+              }]
+            : [];
+        },
+        getBlock: async () => ({ timestamp: 0n }),
+        getBlockNumber: async () => 50n,
+      } as never,
+      memo: MEMO,
+      expectedSender: SELF,
+      lookbackBlocks: 100n,
+      mirrorLogs: async () => [
+        { transactionHash: TX, blockNumber: 10n, sender: SQUAT, data: enc(OUR) },
+      ],
+    });
+    const hit = await findAnchor(TX);
+    expect(rpcCalls).toBeGreaterThan(0); // squatter flood can't hide us
+    expect(hit?.memoData).toBe(OUR);
+    expect(hit?.senderMatch).toBe(true);
+  });
+
+  it("N-21: lookup errors run on their own budget before send retries burn", async () => {
+    const { createAnchorer, createMemoryAnchorStore } = await import(
+      "../../src/server/lib/eaas/anchor"
+    );
+    const { createVerdictSigner } = await import(
+      "../../src/server/lib/eaas/verdict"
+    );
+    const { issueVerdict } = await import("../../src/server/lib/eaas/index");
+    const { createJsonVerdictStore } = await import(
+      "../../src/server/lib/eaas/store"
+    );
+    const dir = mkdtempSync(join(tmpdir(), "n21-"));
+    try {
+      const signer = createVerdictSigner(TEST_KEY, CHAIN);
+      const stored = await issueVerdict(
+        { policy: "deliverable-present", deliverable: { data: { x: 1 } } },
+        { signer, store: createJsonVerdictStore(join(dir, "v.json")) },
+      );
+      const store = createMemoryAnchorStore();
+      const s = sched();
+      let sends = 0;
+      let lookups = 0;
+      const anchorer = createAnchorer({
+        store,
+        verdicts: { get: () => stored as never },
+        memo: `0x${"44".repeat(20)}`,
+        selfAddress: SELF,
+        expectedEvaluator: signer.address as `0x${string}`,
+        findAnchor: async () => {
+          lookups++;
+          throw new Error("rpc down");
+        },
+        send: async () => {
+          sends++;
+          return { txHash: TX, blockNumber: 5n };
+        },
+        retries: 3,
+        backoffMs: 1,
+        schedule: s.schedule,
+      });
+      anchorer.enqueue(stored as never);
+      const vid = stored.artifact.verdictId as Hex;
+      // flush() drains the whole retry chain to exhaustion: 25 lookups
+      // on their own budget, then the 3 send-retry escalations — with
+      // ZERO sends and ~27 lookups (not 3).
+      await s.flush();
+      expect(store.get(vid)?.status).toBe("failed");
+      expect(lookups).toBeGreaterThan(24);
+      expect(sends).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("N-24: putIfAbsent — a racing enqueue can't reset an existing row", () => {
+    const store = createMemoryCommitmentAnchorStore();
+    const row = {
+      commitmentId: "c1",
+      memoId: TX,
+      artifactHash: TX,
+      status: "pending" as const,
+      attempts: 2,
+    };
+    expect(store.putIfAbsent(row)).toBe(true);
+    expect(
+      store.putIfAbsent({ ...row, status: "pending", attempts: 0 }),
+    ).toBe(false);
+    expect(store.get("c1")?.attempts).toBe(2); // untouched
+  });
+
+  it("N-25: write-side validation — a malformed put can't brick the store", () => {
+    const store = createMemoryCommitmentAnchorStore();
+    expect(() =>
+      store.put({
+        commitmentId: "c2",
+        memoId: TX,
+        artifactHash: TX,
+        status: "bogus" as never,
+        attempts: 0,
+      }),
+    ).toThrow(/malformed/);
+    expect(store.list()).toHaveLength(0); // nothing persisted
   });
 });

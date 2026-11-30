@@ -63,6 +63,8 @@ export function createFindAnchor(deps: {
   mirrorLogs?: (a: {
     contract: `0x${string}`;
     memoId: Hex;
+    /** N-32: expected sender → topic1 filter server-side. */
+    sender?: `0x${string}`;
   }) => Promise<
     readonly {
       transactionHash: Hex;
@@ -99,19 +101,33 @@ export function createFindAnchor(deps: {
       event: MEMO_ABI[2],
       args: { memoId },
     };
-    // N-18: mirror node by topic — no block paging at all. A miss
-    // (unwired or empty) falls through to bounded RPC paging.
+    // N-18/N-32: mirror node by topic — no block paging. A miss
+    // (unwired, empty, or SQUATTER-ONLY hits when expectedSender is
+    // pinned — N-32) falls through to bounded RPC paging: an attacker
+    // flooding >25 Memo events must not hide our anchor.
     if (deps.mirrorLogs) {
       const hits = await deps.mirrorLogs({
         contract: deps.memo,
         memoId,
+        ...(deps.expectedSender !== undefined
+          ? { sender: deps.expectedSender }
+          : {}),
       }).catch(() => []); // mirror down → bounded RPC scan, not fail
-      if (hits.length > 0) {
-        return hits.map((h) => ({
-          transactionHash: h.transactionHash,
-          blockNumber: h.blockNumber,
-          args: { sender: h.sender, memo: decodeMemoData(h.data) },
-        }));
+      const expected = deps.expectedSender?.toLowerCase();
+      const ours = expected
+        ? hits.filter((h) => h.sender?.toLowerCase() === expected)
+        : hits;
+      const usable = expected !== undefined ? ours : hits;
+      if (usable.length > 0) {
+        // N-27: mirror returns DESC — normalize to ascending so the
+        // latest-wins selector behaves identically on both paths.
+        return usable
+          .map((h) => ({
+            transactionHash: h.transactionHash,
+            blockNumber: h.blockNumber,
+            args: { sender: h.sender, memo: decodeMemoData(h.data) },
+          }))
+          .sort((a, b) => (a.blockNumber < b.blockNumber ? -1 : 1));
       }
     }
     const head = deps.toBlock ?? (await deps.read.getBlockNumber());
@@ -125,33 +141,33 @@ export function createFindAnchor(deps: {
       blockNumber: bigint;
       args: unknown;
     }[] = [];
+    // N-29: the learned window is hoisted OUT of the page loop and
+    // only ever shrinks — a cap error citing a number ≥ w can't pin
+    // or grow it, and the clamp applies to every later page too.
+    let w = window0;
     for (let from = start; from <= head; ) {
-      let w = window0;
-      for (;;) {
-        const to = from + w - 1n > head ? head : from + w - 1n;
-        try {
-          all.push(
-            ...(await deps.read.getLogs({
-              ...base,
-              fromBlock: from,
-              toBlock: to,
-            })),
-          );
-          from = to + 1n;
-          break;
-        } catch (e) {
-          // N-18: adaptive halving on relay range caps ("Exceeded
-          // maximum block range: N" / "block range" errors); other
-          // errors propagate so failAttempt can reschedule (N-4).
-          if (w > 1n && /block range|range.*limit|too many blocks/i.test(
-            String(e),
-          )) {
-            const cap = /range:?\s*(\d+)/i.exec(String(e))?.[1];
-            w = cap ? BigInt(cap) : w / 2n;
-            continue;
-          }
-          throw e;
+      const to = from + w - 1n > head ? head : from + w - 1n;
+      try {
+        all.push(
+          ...(await deps.read.getLogs({
+            ...base,
+            fromBlock: from,
+            toBlock: to,
+          })),
+        );
+        from = to + 1n;
+      } catch (e) {
+        // N-18/N-29: strictly-decreasing adaptive halving on relay
+        // range caps; other errors propagate to failAttempt (N-4).
+        if (w > 1n && /block range|range.*limit|too many blocks/i.test(
+          String(e),
+        )) {
+          const cap = /range:?\s*(\d+)/i.exec(String(e))?.[1];
+          const c = cap !== undefined ? BigInt(cap) : 0n;
+          w = c > 0n && c < w ? c : w / 2n;
+          continue;
         }
+        throw e;
       }
     }
     return all;
@@ -166,9 +182,10 @@ export function createFindAnchor(deps: {
             expected,
         )
       : [];
-    // N-26: the LATEST sender-matching log wins — a sender that first
-    // emitted a wrong memoData then re-anchored correctly must surface.
-    const log = matching.at(-1) ?? logs[0];
+    // N-26/N-27: the LATEST log wins on both paths — a sender that
+    // first emitted a wrong memoData then re-anchored correctly must
+    // surface, and the squatter fallback takes the newest too.
+    const log = matching.at(-1) ?? logs.at(-1);
     if (!log) return null;
     const block = await deps.read
       .getBlock({ blockNumber: log.blockNumber })
@@ -212,9 +229,15 @@ export function createMirrorLogs(mirrorUrl: string) {
   return async (a: {
     contract: `0x${string}`;
     memoId: Hex;
+    sender?: `0x${string}`;
   }) => {
+    // N-32: topic1 = sender (left-padded to 32 bytes) — the ungated
+    // Memo contract can't flood our anchor out of the window.
+    const t1 = a.sender
+      ? `&topic1=0x${a.sender.slice(2).toLowerCase().padStart(64, "0")}`
+      : "";
     const res = await fetch(
-      `${mirrorUrl}/api/v1/contracts/${a.contract}/results/logs?topic0=${topic0}&topic3=${a.memoId}&order=desc&limit=25`,
+      `${mirrorUrl}/api/v1/contracts/${a.contract}/results/logs?topic0=${topic0}&topic3=${a.memoId}${t1}&order=desc&limit=25`,
     );
     if (!res.ok) throw new Error(`mirror node ${res.status}`);
     const body = (await res.json()) as {

@@ -117,6 +117,7 @@ export function createEaasAttemptEngine(
         lastError: undefined,
       });
       chainGen.delete(verdictId); // N-26: terminal — prune
+      lookupFails.delete(verdictId);
       return;
     }
 
@@ -178,6 +179,7 @@ export function createEaasAttemptEngine(
           txHash: hit.txHash,
         });
         chainGen.delete(verdictId); // N-26: terminal — prune
+        lookupFails.delete(verdictId);
         return;
       }
     }
@@ -194,16 +196,29 @@ export function createEaasAttemptEngine(
     }
     // N-20: the gate is NOT self-referential — evaluator must be the
     // expected signer AND the signature must recover to it; a
-    // re-signed forgery fails the first leg.
+    // re-signed forgery fails the first leg. N-35: a malformed
+    // artifact fails the gate, not the attempt (which would leave the
+    // row pending with no timer).
     if (
+      typeof stored.artifact.evaluator !== "string" ||
       stored.artifact.evaluator.toLowerCase() !==
-      deps.expectedEvaluator.toLowerCase()
+        deps.expectedEvaluator.toLowerCase()
     ) {
       issues.push(
         `evaluator ${stored.artifact.evaluator} ≠ expected ${deps.expectedEvaluator}`,
       );
     } else if (!verifyVerdictSignature(stored.artifact)) {
       issues.push("verdict signature does not recover");
+    }
+    // N-38: bind the chain — a verdict signed for another chain by the
+    // same key must not anchor here.
+    if (
+      deps.expectedChainId !== undefined &&
+      stored.artifact.chainId !== deps.expectedChainId
+    ) {
+      issues.push(
+        `chainId ${stored.artifact.chainId} ≠ expected ${deps.expectedChainId}`,
+      );
     }
     if (issues.length > 0) {
       logger.error("eaas anchor refused: artifact integrity", {
@@ -215,6 +230,7 @@ export function createEaasAttemptEngine(
         lastError: `artifact integrity: ${issues.join("; ")}`,
       });
       chainGen.delete(verdictId); // N-26: terminal — prune
+      lookupFails.delete(verdictId);
       return;
     }
 
@@ -255,6 +271,7 @@ export function createEaasAttemptEngine(
     }
     logger.info("eaas verdict anchored", { verdictId, txHash: res.txHash });
     chainGen.delete(verdictId); // N-16: terminal — prune the map
+    lookupFails.delete(verdictId);
   };
 
   const attempt = (verdictId: Hex, stored: StoredVerdict): Promise<void> => {
