@@ -7,6 +7,9 @@
 import { describe, expect, it } from "vitest";
 import { mountMap, mountPackage } from "../lib/mount-package";
 import { getRegisteredPackage } from "../registry/maps";
+import { resolveAdapter } from "../lib/adapter-registry";
+import { runAdapter } from "../lib/adapter";
+import { SceneModelSchema } from "../lib/scene-model";
 import { PACKAGE_MAX_BYTES } from "../lib/package-limits";
 import { validPackage } from "./fixtures/package";
 import type { ExplorerMapDescriptor } from "../lib/contract";
@@ -173,5 +176,88 @@ describe("mountMap — registry-first unified entry", () => {
     const r = await mountMap("ghost", { fetchDescriptor: fetchNever });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.reason).toBe("MAP_NOT_FOUND");
+  });
+});
+
+describe("reference package E2E (SLICE-268-07, G58)", () => {
+  it("mounts through the FULL pipeline and emits a real scene", async () => {
+    const r = await mountMap("reference-map", {
+      fetchDescriptor: fetchNever,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+
+    // Mandatory marking propagates to the mounted manifest — the
+    // surface renders the permanent REFERENCE strip from these.
+    expect(r.manifest.mapType).toBe("REFERENCE");
+    expect(r.manifest.visibility).toBe("INTERNAL");
+    expect(r.manifest.dataOrigin).toBe("FIXTURE");
+
+    // The mounted adapter resolves in the trusted registry and emits
+    // a schema-valid scene (4 nodes / 3 edges / 1 asset authored).
+    const adapter = resolveAdapter(r.adapterId);
+    expect(adapter?.adapterId).toBe("builtin:fixture");
+    const run = runAdapter(adapter!, { kind: "process-cards", cards: [] }, {
+      viewMode: "LIVE",
+      reality: "PHYSICAL",
+      environment: "TESTNET",
+      operatingMode: "LIVE",
+    });
+    expect(run.ok).toBe(true);
+    if (!run.ok) return;
+    expect(SceneModelSchema.safeParse(run.model).success).toBe(true);
+    expect(run.model.nodes).toHaveLength(4);
+    expect(run.model.edges).toHaveLength(3);
+    expect(run.model.assets).toHaveLength(1);
+    // Every entity honestly back-pointers to the fixture origin.
+    for (const e of [
+      ...run.model.nodes,
+      ...run.model.edges,
+      ...run.model.assets,
+    ]) {
+      expect(e.sourceRef.type).toBe("fixture");
+    }
+    // Curated slots exist for the fixture bindingKeys.
+    const slotIds = new Set(
+      (r.scene?.positions ?? []).map((p) => p.slotId),
+    );
+    for (const n of run.model.nodes) {
+      expect(n.bindingKey && slotIds.has(n.bindingKey)).toBe(true);
+    }
+  });
+
+  it("REFERENCE without INTERNAL+FIXTURE → INVALID_PACKAGE", () => {
+    const r = mountPackage(
+      validPackage({ manifest: { mapType: "REFERENCE" } }),
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.reason).toBe("INVALID_PACKAGE");
+      expect(r.message).toContain("REFERENCE");
+    }
+  });
+
+  it("FIXTURE data without REFERENCE marking → INVALID_PACKAGE", () => {
+    const r = mountPackage(
+      validPackage({ manifest: { dataOrigin: "FIXTURE" } }),
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toBe("INVALID_PACKAGE");
+  });
+
+  it("fixture adapter output is viewMode-independent — deterministic", () => {
+    const a = resolveAdapter("builtin:fixture")!;
+    const ctx = {
+      viewMode: "RECORDED" as const,
+      reality: "VIRTUAL" as const,
+      environment: "LOCAL" as const,
+      operatingMode: "SIMULATION" as const,
+    };
+    const run1 = runAdapter(a, { kind: "process-cards", cards: [] }, ctx);
+    const run2 = runAdapter(a, { kind: "process-cards", cards: [] }, ctx);
+    expect(run1.ok && run2.ok).toBe(true);
+    if (run1.ok && run2.ok) {
+      expect(run1.model).toEqual(run2.model);
+    }
   });
 });

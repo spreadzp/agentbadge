@@ -9,6 +9,7 @@
  */
 import type { MapAdapter, DomainProjection } from "../adapter";
 import { expectCards } from "../adapter";
+import { fixtureAdapter } from "./fixture";
 import type { SceneModel, SceneNode } from "../scene-model";
 
 const cardToNode = (card: {
@@ -49,4 +50,5 @@ const processDemoTaskAdapter: MapAdapter = {
 export const BUILTIN_ADAPTERS: readonly MapAdapter[] = [
   shipmentAdapter,
   processDemoTaskAdapter,
+  fixtureAdapter,
 ];

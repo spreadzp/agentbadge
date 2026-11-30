@@ -97,6 +97,15 @@ export function mountPackage(pkg: unknown): MountResult {
         contentInterpretation: pack.coordinateSpace.contentInterpretation,
       },
       servedSourceTypes: [pack.bindings.projectionType],
+      ...(pack.manifest.mapType
+        ? { mapType: pack.manifest.mapType }
+        : {}),
+      ...(pack.manifest.visibility
+        ? { visibility: pack.manifest.visibility }
+        : {}),
+      ...(pack.manifest.dataOrigin
+        ? { dataOrigin: pack.manifest.dataOrigin }
+        : {}),
     },
     adapterId: pack.bindings.adapterId,
     compat,

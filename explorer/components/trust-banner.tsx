@@ -56,6 +56,11 @@ export function TrustBanner({
           — {line.headline}
         </span>
       </div>
+      {axes.dataOrigin === "FIXTURE" ? (
+        <div className="mt-1.5 border-t border-warn/30 pt-1.5 font-mono text-[11px] font-semibold tracking-[0.08em] text-warn">
+          REFERENCE / TEST DATA — NOT A LIVE PROCESS
+        </div>
+      ) : null}
       {trust ? (
         <div className="mt-1.5 font-mono text-[10px] text-faint">
           {objectTrustLine(trust)} · per-object, not aggregated

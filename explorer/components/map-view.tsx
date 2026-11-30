@@ -370,7 +370,17 @@ export function MountedPackageView({
   const scene = useSceneModel(mount, context, []);
   return (
     <ViewContextProvider context={context}>
-      <TrustBanner axes={context} />
+      {/* Fixture data always carries the reference strip — the banner
+          itself renders "REFERENCE / TEST DATA" when dataOrigin is
+          FIXTURE (268-07, mandatory marking). */}
+      <TrustBanner
+        axes={{
+          ...context,
+          ...(mount.manifest.dataOrigin
+            ? { dataOrigin: mount.manifest.dataOrigin }
+            : {}),
+        }}
+      />
       <div className="mb-4">
         <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-dim">
           registered package

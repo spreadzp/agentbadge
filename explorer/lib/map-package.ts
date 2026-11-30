@@ -42,14 +42,45 @@ const styleKey = z.string().min(1).max(64);
 
 // ─── manifest — same identity fields as the contract MapRef ────────
 
-export const MapManifestSchema = z.strictObject({
-  mapId: z.string().min(1).max(64),
-  version: z.string().min(1).max(32),
-  shellApiVersion: z.string().min(1).max(32),
-  schemaVersion: z.string().min(1).max(32),
-  title: z.string().min(1).max(128),
-  description: z.string().min(1).max(512).optional(),
-});
+export const MapManifestSchema = z
+  .strictObject({
+    mapId: z.string().min(1).max(64),
+    version: z.string().min(1).max(32),
+    shellApiVersion: z.string().min(1).max(32),
+    schemaVersion: z.string().min(1).max(32),
+    title: z.string().min(1).max(128),
+    description: z.string().min(1).max(512).optional(),
+    /** Reference marking (268-07): test packages must declare all
+     *  three so the shell can mark them permanently; consistency is
+     *  enforced below — REFERENCE ⇒ INTERNAL+FIXTURE, FIXTURE data ⇒
+     *  REFERENCE map. A public map simply omits the fields. */
+    mapType: z.enum(["PUBLIC", "REFERENCE"]).optional(),
+    visibility: z.enum(["PUBLIC", "INTERNAL"]).optional(),
+    dataOrigin: z.enum(["LIVE", "FIXTURE"]).optional(),
+  })
+  .superRefine((m, ctx) => {
+    if (
+      m.mapType === "REFERENCE" &&
+      (m.visibility !== "INTERNAL" || m.dataOrigin !== "FIXTURE")
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["mapType"],
+        message:
+          "REFERENCE maps must declare visibility:INTERNAL and " +
+          "dataOrigin:FIXTURE — mandatory test-data marking",
+      });
+    }
+    if (m.dataOrigin === "FIXTURE" && m.mapType !== "REFERENCE") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dataOrigin"],
+        message:
+          "FIXTURE data must be marked mapType:REFERENCE — fixture " +
+          "content can never wear a live-process surface",
+      });
+    }
+  });
 export type MapManifest = z.infer<typeof MapManifestSchema>;
 
 // ─── coordinate space (interpretation inside, per slice shape) ─────

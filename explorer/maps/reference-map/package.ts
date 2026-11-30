@@ -1,11 +1,15 @@
 /**
- * EPIC-268 / SLICE-268-02 — minimal valid internal package.
+ * EPIC-268 / SLICE-268-07 — the reference map package (test artifact,
+ * r4 Q6): a REAL minimal package that mounts through the FULL
+ * pipeline — manifest → limits → schema → compat → adapter-resolve —
+ * and renders through the real renderer via builtin:fixture's
+ * authored scene (4 nodes / 3 edges / 1 asset).
  *
- * REFERENCE/TEST DATA: proves the real mount pipeline end-to-end
- * (268-02 AC) and seeds the reference artifact 268-07 grows into a
- * full renderer fixture. Not a public map and not a showcase —
- * authored content is deliberately small; honestyPolicy wishes are
- * cosmetic only (trust chrome stays the shell's job).
+ * Mandatory marking (enforced by MapManifestSchema): mapType
+ * REFERENCE + visibility INTERNAL + dataOrigin FIXTURE. Not a public
+ * map, not a showcase, never served to a world — the registry is
+ * code-controlled so this package physically cannot reach the
+ * public catalog (G59). All labels read TEST DATA.
  */
 import type { MapPackage } from "../../lib/map-package";
 
@@ -17,8 +21,12 @@ export const referenceMapPackage: MapPackage = {
     schemaVersion: "explorer.v1",
     title: "Reference Map — TEST DATA",
     description:
-      "Minimal internal package used to prove the mount pipeline. " +
-      "Not a public map; labels are test data.",
+      "Internal reference package exercising the mount pipeline and " +
+      "renderer end-to-end. Not a public map; all data is authored " +
+      "fixture content.",
+    mapType: "REFERENCE",
+    visibility: "INTERNAL",
+    dataOrigin: "FIXTURE",
   },
   coordinateSpace: {
     id: "reference-schematic",
@@ -43,7 +51,7 @@ export const referenceMapPackage: MapPackage = {
   bindings: {
     projectionType: "shipment",
     supportedReality: ["PHYSICAL"],
-    adapterId: "builtin:shipment",
+    adapterId: "builtin:fixture",
   },
   presentation: {
     nodeLabels: {

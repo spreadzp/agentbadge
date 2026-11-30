@@ -26,6 +26,9 @@ export interface TrustAxes {
   environment: ExplorerEnvironment;
   operatingMode: ExplorerOperatingMode;
   viewMode?: ExplorerViewMode;
+  /** Package-declared data origin (268-07): FIXTURE wins every other
+   *  axis — a fixture surface reads "test data", never "real". */
+  dataOrigin?: "LIVE" | "FIXTURE";
 }
 
 export interface TrustLine {
@@ -49,10 +52,14 @@ const REALITY_WORD: Record<ExplorerReality, string> = {
  *  non-live headline — the combination is never allowed to read
  *  "real-time live data". */
 export function trustLine(axes: TrustAxes): TrustLine {
+  const fixture = axes.dataOrigin === "FIXTURE";
   const recorded =
-    axes.viewMode === "RECORDED" || axes.operatingMode !== "LIVE";
+    fixture ||
+    axes.viewMode === "RECORDED" ||
+    axes.operatingMode !== "LIVE";
 
   const chips: TrustLine["chips"] = [
+    ...(fixture ? [{ label: "FIXTURE DATA", tone: "warn" as const }] : []),
     {
       label: axes.reality,
       tone: axes.reality === "PHYSICAL" ? "ok" : "warn",
@@ -74,7 +81,10 @@ export function trustLine(axes: TrustAxes): TrustLine {
   }
 
   let headline: string;
-  if (axes.operatingMode === "SIMULATION") {
+  if (fixture) {
+    headline =
+      "reference fixture — authored test data, not a live process";
+  } else if (axes.operatingMode === "SIMULATION") {
     headline =
       "recorded demonstration — simulated operations, not real activity";
   } else if (axes.operatingMode === "SHADOW") {

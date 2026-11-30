@@ -50,6 +50,12 @@ export interface MountedManifest {
   /** Canonical projections this mount serves (descriptor's
    *  servedSourceTypes, or [bindings.projectionType] for packages). */
   servedSourceTypes: string[];
+  /** Package-only reference marking (268-07) — INTERNAL+FIXTURE
+   *  packages carry all three; the surface renders a permanent
+   *  REFERENCE strip. Absent for API-descriptor mounts. */
+  mapType?: "PUBLIC" | "REFERENCE";
+  visibility?: "PUBLIC" | "INTERNAL";
+  dataOrigin?: "LIVE" | "FIXTURE";
 }
 
 export type MountResult =
