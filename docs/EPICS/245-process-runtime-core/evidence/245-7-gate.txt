@@ -1,0 +1,16 @@
+=== SLICE-245-7 gate 2026-11-30T07:27:38Z ===
+
+## vitest tests/process-runtime/ + tests/supply-chain/ + tests/ops/process-route.test.ts
+   ✓ supply-chain-dogfood --live (config seam for 216-4) > --live AND --dry-run is a hard conflict (216-3 H-9) 649ms
+   ✓ supply-chain-dogfood --live (config seam for 216-4) > fails fast with a config error when keys are missing — never touches chain 698ms
+   ✓ supply-chain-dogfood --live (config seam for 216-4) > rejects an over-cap hop amount before any run (216-3 H-9) 617ms
+   ✓ supply-chain-dogfood --live (config seam for 216-4) > rejects a zero hop amount before any run (216-3 H-9) 602ms
+
+ Test Files  18 passed (18)
+      Tests  194 passed (194)
+   Start at  09:27:38
+   Duration  10.57s (transform 1.39s, setup 432ms, collect 34.14s, tests 7.80s, environment 6ms, prepare 2.26s)
+
+
+## tsc --noEmit: clean
+## eslint: clean

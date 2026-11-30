@@ -21,9 +21,10 @@ import { startBoardOutboxDispatcher } from "../lib/board/dispatch";
 import { startProcessSweeper } from "../lib/process-runtime/sweeper";
 import { journalInstancePort } from "../lib/process-runtime/instance";
 import { getDefinition } from "../lib/process-runtime/workflows";
-import { resolveExecutor } from "../lib/process-runtime/executors";
+import { resolveExecutor, registerExecutor } from "../lib/process-runtime/executors";
 import type { JournalPort } from "../lib/process-runtime/ports";
 import "../lib/process-runtime/steps"; // 245-6: registers system.* executors
+import { supplyChainExecutorAdapter } from "../lib/process-runtime/adapters/supply-chain";
 import { startAiWorker } from "../lib/ai/worker-service";
 import { startWebhookWorker } from "../lib/webhooks/worker";
 import { wireAiIntake } from "../lib/ai/intake";
@@ -97,7 +98,11 @@ export function startBackgroundJobs(): void {
   const processRuntime = getConfig().processRuntime;
   if (processRuntime?.enabled) {
     const journal = getDatabase().processJournal as JournalPort;
-    startProcessSweeper({
+    // 245-7: SC adapter registers supply-chain.* — HopJobExecutor
+    // (chain impl) lands with the e2e slice; settle fails bounded
+    // SC_EXECUTOR_UNCONFIGURED until then, never silently.
+    registerExecutor(supplyChainExecutorAdapter);
+    const sweeperDeps = {
       journal,
       instances: journalInstancePort(journal, getDefinition),
       resolveWorkflow: getDefinition,
@@ -106,7 +111,11 @@ export function startBackgroundJobs(): void {
       resolveExecutor,
       leaseOwner: "sweeper",
       intervalMs: processRuntime.sweepIntervalMs,
-    });
+      // ShipmentDeps: ledger now, chain executor when wired — domain
+      // deps ride the open deps record (adapters narrow at boundary).
+      shipment: { ledger: getDatabase().econLedger },
+    };
+    startProcessSweeper(sweeperDeps);
   }
 
   // 232-1 D-232-8: AiJob outbox worker — drains queued LLM jobs into

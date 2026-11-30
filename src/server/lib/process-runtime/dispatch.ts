@@ -229,6 +229,7 @@ async function executeClaimed(
       outcome = await executor.execute(command, {
         now,
         deps: deps as unknown as Record<string, unknown>,
+        step: check.step,
       });
     } catch (e) {
       const msg = bound(e instanceof Error ? e.message : String(e));

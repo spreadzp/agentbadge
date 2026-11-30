@@ -1,0 +1,374 @@
+import { describe, expect, it } from "vitest";
+import {
+  InMemoryEconLedgerStore,
+  InMemoryJournalStore,
+} from "@agentbadge/database";
+import { randomUUID } from "node:crypto";
+
+import type {
+  ActorRef,
+  ExecutionCommand,
+  RuntimeWorkflowDefinition,
+} from "../../src/server/lib/process-runtime/index.js";
+import { dispatch } from "../../src/server/lib/process-runtime/dispatch.js";
+import { sweepOnce, type SweeperDeps } from "../../src/server/lib/process-runtime/sweeper.js";
+import {
+  getProcess,
+  journalInstancePort,
+  startProcess,
+} from "../../src/server/lib/process-runtime/instance.js";
+import {
+  registerExecutor,
+  resolveExecutor,
+} from "../../src/server/lib/process-runtime/executors.js";
+import "../../src/server/lib/process-runtime/steps/index.js";
+import {
+  supplyChainExecutorAdapter,
+  SC_ACTOR_UNRESOLVED,
+  SC_EXECUTOR_UNCONFIGURED,
+  SC_INVALID_PAYLOAD,
+  SC_ORDER_GUARD,
+} from "../../src/server/lib/process-runtime/adapters/supply-chain.js";
+import { shipmentState } from "../../src/server/lib/econ-ledger/supply-chain/shipment.js";
+import { InMemoryHopExecutor } from "../../src/server/lib/econ-ledger/supply-chain/executor.js";
+import { SUPPLY_CHAIN_V1 } from "../../src/server/lib/process-runtime/workflows/supply-chain.v1.js";
+import type { GatePort } from "../../src/server/lib/process-runtime/ports.js";
+
+const CLIENT = ("0x" + "aa".repeat(20)) as `0x${string}`;
+const R1 = ("0x" + "bb".repeat(20)) as `0x${string}`;
+
+/** ActorRef carrying the caller's onchain identity (adapter contract). */
+const actorOf = (addr: `0x${string}`): ActorRef => ({
+  type: "AI_AGENT",
+  externalReferences: [
+    { namespace: "sc:actors", referenceType: "evm-address", value: addr },
+  ],
+});
+
+let T = 1_000_000;
+const SHIPMENT = "shp-adapter-1";
+
+function mkCmd(over: Partial<ExecutionCommand> = {}): ExecutionCommand {
+  return {
+    commandId: randomUUID(),
+    processInstanceId: "proc-1",
+    stepId: "offer",
+    kind: "CompleteStep",
+    payload: {},
+    actorRef: actorOf(CLIENT),
+    issuedAt: new Date(T).toISOString(),
+    ...over,
+  };
+}
+
+const releaseGate: GatePort = {
+  async evaluate() {
+    return { verdict: "RELEASE" };
+  },
+};
+
+function mkDeps(over: Record<string, unknown> = {}) {
+  const journal = new InMemoryJournalStore();
+  const ledger = new InMemoryEconLedgerStore();
+  const executor = new InMemoryHopExecutor();
+  const wf = SUPPLY_CHAIN_V1;
+  const resolveWorkflow = (
+    id: string,
+    v: string,
+  ): RuntimeWorkflowDefinition | undefined =>
+    id === wf.workflowId && v === wf.version ? wf : undefined;
+  const deps = {
+    journal,
+    instances: journalInstancePort(journal, resolveWorkflow),
+    resolveWorkflow,
+    resolveExecutor,
+    now: () => T,
+    shipment: { ledger, executor },
+    gatePort: releaseGate,
+    ...over,
+  } as unknown as SweeperDeps;
+  return { deps, journal, ledger, executor };
+}
+
+async function boot(deps: SweeperDeps) {
+  const r = await startProcess(
+    {
+      workflowId: SUPPLY_CHAIN_V1.workflowId,
+      version: SUPPLY_CHAIN_V1.version,
+      processInstanceId: "proc-1",
+    },
+    deps,
+  );
+  expect(r.ok).toBe(true);
+}
+
+registerExecutor(supplyChainExecutorAdapter);
+
+const OFFER = {
+  shipmentId: SHIPMENT,
+  client: CLIENT,
+  hops: [{ receiver: R1, amountUsdc: "10" }],
+};
+
+describe("SupplyChainExecutorAdapter (245-7)", () => {
+  it("full 1-hop lifecycle through real dispatch → ledger events land in order", async () => {
+    T = 1_000_000;
+    const { deps, ledger } = mkDeps();
+    await boot(deps);
+
+    const offer = await dispatch(mkCmd({ stepId: "offer", payload: OFFER }), deps);
+    expect(offer.status).toBe("DONE");
+    expect((offer.result as { jobs?: unknown[] }).jobs).toHaveLength(1);
+
+    const accept = await dispatch(
+      mkCmd({
+        stepId: "accept",
+        actorRef: actorOf(R1),
+        payload: { shipmentId: SHIPMENT, hopIndex: 0, offerRef: "offer-1" },
+      }),
+      deps,
+    );
+    expect(accept.status).toBe("DONE");
+
+    const handoff = await dispatch(
+      mkCmd({
+        stepId: "handoff",
+        actorRef: actorOf(CLIENT),
+        payload: {
+          shipmentId: SHIPMENT,
+          hopIndex: 0,
+          counterparty: R1,
+          proofOfDelivery: "pod-1",
+        },
+      }),
+      deps,
+    );
+    expect(handoff.status).toBe("DONE");
+
+    const gate = await dispatch(mkCmd({ stepId: "gate" }), deps);
+    expect(gate.status).toBe("DONE");
+
+    const settle = await dispatch(
+      mkCmd({
+        stepId: "settle",
+        actorRef: actorOf(CLIENT),
+        payload: {
+          shipmentId: SHIPMENT,
+          hopIndex: 0,
+          amountUsdc: "10",
+          receiver: R1,
+          rail: "escrow",
+        },
+      }),
+      deps,
+    );
+    expect(settle.status).toBe("DONE");
+
+    const verify = await dispatch(
+      mkCmd({
+        stepId: "verify",
+        actorRef: actorOf(CLIENT), // last hop evaluator = client
+        payload: {
+          shipmentId: SHIPMENT,
+          hopIndex: 0,
+          outcome: "pass",
+          counterparty: R1,
+          score: 1,
+        },
+      }),
+      deps,
+    );
+    expect(verify.status).toBe("DONE");
+
+    const state = await shipmentState(ledger, SHIPMENT, { light: true });
+    expect(state.events.map((e) => e.kind)).toEqual([
+      "work_offer",
+      "work_accept",
+      "handoff",
+      "pay",
+      "verify",
+    ]);
+    const view = await getProcess("proc-1", deps);
+    expect(view?.instance.status).toBe("COMPLETED");
+  });
+
+  it("accept by the wrong 0x actor → FAILED SC_ORDER_GUARD, reason journalled", async () => {
+    const { deps, journal } = mkDeps();
+    await boot(deps);
+    await dispatch(mkCmd({ stepId: "offer", payload: OFFER }), deps);
+    const bad = mkCmd({
+      stepId: "accept",
+      actorRef: actorOf(CLIENT), // client is not the hop receiver
+      payload: { shipmentId: SHIPMENT, hopIndex: 0, offerRef: "o" },
+    });
+    const out = await dispatch(bad, deps);
+    expect(out.status).toBe("FAILED");
+    expect(out.reasonCode).toBe(SC_ORDER_GUARD);
+    const row = await journal.getByCommandId(bad.commandId);
+    expect(row?.status).toBe("FAILED");
+    expect(row?.lastError).toMatch(/≠ plan receiver/);
+  });
+
+  it("settle without executor → FAILED SC_EXECUTOR_UNCONFIGURED", async () => {
+    // Adapter-level error path — direct execute (dispatch would deny
+    // earlier: a non-current step never reaches the executor).
+    const ledger = new InMemoryEconLedgerStore();
+    const out = await supplyChainExecutorAdapter.execute(
+      mkCmd({
+        stepId: "settle",
+        payload: {
+          shipmentId: SHIPMENT,
+          hopIndex: 0,
+          amountUsdc: "10",
+          receiver: R1,
+        },
+      }),
+      {
+        now: () => T,
+        deps: { shipment: { ledger } },
+        step: { stepId: "settle", stepType: "supply-chain.settle", dependsOn: [], policyRefs: [] },
+      },
+    );
+    expect(out.status).toBe("FAILED");
+    expect((out as { reasonCode?: string }).reasonCode).toBe(SC_EXECUTOR_UNCONFIGURED);
+  });
+
+  it("actorRef without a 0x reference → FAILED SC_ACTOR_UNRESOLVED", async () => {
+    const ledger = new InMemoryEconLedgerStore();
+    const out = await supplyChainExecutorAdapter.execute(
+      mkCmd({
+        stepId: "accept",
+        actorRef: {
+          type: "AI_AGENT",
+          externalReferences: [
+            { namespace: "sc:actors", referenceType: "id", value: "r1" },
+          ],
+        },
+        payload: { shipmentId: SHIPMENT, hopIndex: 0, offerRef: "o" },
+      }),
+      {
+        now: () => T,
+        deps: { shipment: { ledger, executor: new InMemoryHopExecutor() } },
+        step: { stepId: "accept", stepType: "supply-chain.accept", dependsOn: [], policyRefs: [] },
+      },
+    );
+    expect(out.status).toBe("FAILED");
+    expect((out as { reasonCode?: string }).reasonCode).toBe(SC_ACTOR_UNRESOLVED);
+  });
+
+  it("invalid payload → FAILED SC_INVALID_PAYLOAD (bounded)", async () => {
+    const { deps } = mkDeps();
+    await boot(deps);
+    const out = await dispatch(
+      mkCmd({ stepId: "offer", payload: { shipmentId: SHIPMENT } }),
+      deps,
+    );
+    expect(out.status).toBe("FAILED");
+    expect(out.reasonCode).toBe(SC_INVALID_PAYLOAD);
+  });
+
+  it("seqFor parity: replayed + duplicate-accept never double the ledger event", async () => {
+    const { deps, ledger } = mkDeps();
+    await boot(deps);
+    await dispatch(mkCmd({ stepId: "offer", payload: OFFER }), deps);
+    const acceptCmd = mkCmd({
+      stepId: "accept",
+      actorRef: actorOf(R1),
+      payload: { shipmentId: SHIPMENT, hopIndex: 0, offerRef: "o" },
+    });
+    await dispatch(acceptCmd, deps);
+    // Layer 1 — same commandId → journal replay, domain never re-entered.
+    const replayed = await dispatch(acceptCmd, deps);
+    expect(replayed.replayed).toBe(true);
+    // Layer 2 — a NEW command on a DONE step → kernel STEP_ALREADY_DONE.
+    const dup = await dispatch(
+      mkCmd({
+        stepId: "accept",
+        actorRef: actorOf(R1),
+        payload: { shipmentId: SHIPMENT, hopIndex: 0, offerRef: "o" },
+      }),
+      deps,
+    );
+    expect(dup.status).toBe("DENIED");
+    expect(dup.reasonCode).toBe("STEP_ALREADY_DONE");
+    // Layer 3 — a zombie-lease retry re-entering the DOMAIN directly:
+    // the ledger's own guard refuses (seqFor slot is single-use).
+    const domainRetry = await supplyChainExecutorAdapter.execute(
+      mkCmd({
+        stepId: "accept",
+        actorRef: actorOf(R1),
+        payload: { shipmentId: SHIPMENT, hopIndex: 0, offerRef: "o" },
+      }),
+      {
+        now: () => T,
+        deps: { shipment: { ledger, executor: new InMemoryHopExecutor() } },
+        step: { stepId: "accept", stepType: "supply-chain.accept", dependsOn: [], policyRefs: [] },
+      },
+    );
+    expect(domainRetry.status).toBe("FAILED");
+    expect((domainRetry as { reasonCode?: string }).reasonCode).toBe(SC_ORDER_GUARD);
+    const state = await shipmentState(ledger, SHIPMENT, { light: true });
+    expect(state.events.filter((e) => e.kind === "work_accept")).toHaveLength(1);
+  });
+
+  it("registry resolves supply-chain.* once registered", () => {
+    expect(resolveExecutor("supply-chain.offer")).toBe(supplyChainExecutorAdapter);
+    expect(resolveExecutor("supply-chain.verify")).toBe(supplyChainExecutorAdapter);
+  });
+
+  it("settle retry after lease crash: domain idempotent leg, sweep re-drives", async () => {
+    T = 1_000_000;
+    const { deps, journal } = mkDeps();
+    await boot(deps);
+    await dispatch(mkCmd({ stepId: "offer", payload: OFFER }), deps);
+    await dispatch(
+      mkCmd({
+        stepId: "accept",
+        actorRef: actorOf(R1),
+        payload: { shipmentId: SHIPMENT, hopIndex: 0, offerRef: "o" },
+      }),
+      deps,
+    );
+    await dispatch(
+      mkCmd({
+        stepId: "handoff",
+        actorRef: actorOf(CLIENT),
+        payload: { shipmentId: SHIPMENT, hopIndex: 0, counterparty: R1 },
+      }),
+      deps,
+    );
+    await dispatch(mkCmd({ stepId: "gate" }), deps);
+    const settleCmd = mkCmd({
+      stepId: "settle",
+      actorRef: actorOf(CLIENT),
+      payload: {
+        shipmentId: SHIPMENT,
+        hopIndex: 0,
+        amountUsdc: "10",
+        receiver: R1,
+      },
+    });
+    // Crash emulation: insert + claim with an already-expired lease —
+    // the row is a RUNNING zombie (ledger may or may not have the pay).
+    await journal.insert({
+      commandId: settleCmd.commandId,
+      processInstanceId: settleCmd.processInstanceId,
+      stepId: settleCmd.stepId,
+      kind: settleCmd.kind,
+      payload: settleCmd,
+    });
+    await journal.claim(settleCmd.commandId, { owner: "dead", untilMs: T - 1 });
+    const res = await sweepOnce(deps);
+    expect(res.recovered).toBe(1); // rescheduled, not executed
+    T += 6_000; // past backoff
+    await sweepOnce(deps);
+    const row = await journal.getByCommandId(settleCmd.commandId);
+    expect(row?.status).toBe("DONE");
+    const state = await shipmentState(
+      (deps as unknown as { shipment: { ledger: InMemoryEconLedgerStore } }).shipment.ledger,
+      SHIPMENT,
+      { light: true },
+    );
+    expect(state.events.filter((e) => e.kind === "pay")).toHaveLength(1);
+  });
+});

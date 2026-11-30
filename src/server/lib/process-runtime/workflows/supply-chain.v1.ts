@@ -1,9 +1,11 @@
 /**
- * SLICE-245-4 (EPIC-245, D-245-Q5/Q10): first registered workflow —
- * supply-chain linear lifecycle. Steps map to the existing
- * econ-ledger functions via the wrap adapter (245-7):
- *   offer   → createShipment + acceptShipment
+ * SLICE-245-4/245-7 (EPIC-245, D-245-Q5/Q10): first registered
+ * workflow — supply-chain linear lifecycle. Steps map to the
+ * existing econ-ledger functions via the wrap adapter (245-7):
+ *   offer   → createShipment
+ *   accept  → acceptShipment
  *   handoff → handoffHop
+ *   gate    → system.gate seam (stub — real gate model with 244)
  *   settle  → settleHop
  *   verify  → verifyHop
  * Per-hop iterations arrive as per-hop commands against these step
@@ -24,15 +26,30 @@ export const SUPPLY_CHAIN_V1: RuntimeWorkflowDefinition = {
       policyRefs: [],
     },
     {
+      stepId: "accept",
+      stepType: "supply-chain.accept",
+      dependsOn: ["offer"],
+      policyRefs: [],
+    },
+    {
       stepId: "handoff",
       stepType: "supply-chain.handoff",
-      dependsOn: ["offer"],
+      dependsOn: ["accept"],
+      policyRefs: [],
+    },
+    {
+      // 244 gate-model seam — a stub step today (provider absent →
+      // fail-closed GATE_PROVIDER_UNCONFIGURED); the real quality-gate
+      // plugs in as a GatePort without a workflow change.
+      stepId: "gate",
+      stepType: "system.gate",
+      dependsOn: ["handoff"],
       policyRefs: [],
     },
     {
       stepId: "settle",
       stepType: "supply-chain.settle",
-      dependsOn: ["handoff"],
+      dependsOn: ["gate"],
       policyRefs: [],
     },
     {
