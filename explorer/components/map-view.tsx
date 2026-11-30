@@ -3,22 +3,25 @@
 /**
  * Mounted map view — the shell's mounted surface. ViewContext through
  * the tree, snapshot-versioned polling of the map's published process
- * cards, scene region showing real mount data: coordinate space,
- * interpretation, package scene config, and the adapter's SceneModel
- * (268-03 — the transform runs here on every poll refresh). The
- * canvas renderer lands in 268-04 — declared as pending, never faked.
+ * cards, scene region = real canvas (268-04): Pixi renders the
+ * adapter's SceneModel with bounded camera + selection + display-only
+ * filters; an entity list under it is the accessible alternative
+ * (G44) — same model, no canvas needed.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import { useSnapshotPoll } from "./poll";
 import { ViewContextProvider, useViewContext } from "./view-context";
 import { SnapshotStamp } from "./snapshot-stamp";
 import { ProcessCard } from "./process-card";
 import { EmptyStateScreen, ErrorStateScreen } from "./state-screen";
+import { SceneCanvas, type SceneEntityRef } from "./scene-canvas";
 import type { MountResult } from "@/lib/mount";
 import { resolveAdapter } from "@/lib/adapter-registry";
 import { runAdapter, type AdapterRun } from "@/lib/adapter";
+import { filterModel, layoutNodes } from "@/lib/iso";
 import type { ExplorerProcess } from "@/lib/contract";
+import { SCENE_NODE_TYPES, type SceneNodeType } from "@/lib/scene-model";
 import {
   ExplorerProcessSchema,
   type ExplorerEnvelope,
@@ -36,10 +39,9 @@ type ProcessesData = z.infer<typeof processesSchema>;
 
 type Mounted = Extract<MountResult, { ok: true }>;
 
-/** Scene region — honest mount surface. Mount data, package scene
- *  config, and the adapter's transform output are real; the canvas
- *  renderer is pending (268-04). Adapter failures render as an
- *  honest error inside the region — never a silent empty scene. */
+/** Scene region — canvas + filters + accessible entity list.
+ *  Adapter failures render as an honest error inside the region —
+ *  never a silent empty scene. */
 function SceneRegion({
   mount,
   scene,
@@ -48,10 +50,35 @@ function SceneRegion({
   scene?: AdapterRun;
 }) {
   const ctx = useViewContext();
+  const [selected, setSelected] = useState<SceneEntityRef | null>(null);
+  const [typeFilter, setTypeFilter] = useState<ReadonlySet<SceneNodeType>>(
+    new Set(),
+  );
+  const [query, setQuery] = useState("");
+
+  const model = scene?.ok ? scene.model : undefined;
+  const filtered = useMemo(
+    () =>
+      model ? filterModel(model, { nodeTypes: typeFilter, query }) : undefined,
+    [model, typeFilter, query],
+  );
+  const layout = useMemo(
+    () => (filtered ? layoutNodes(filtered.nodes, mount.scene?.positions) : new Map()),
+    [filtered, mount.scene],
+  );
+
+  const presentTypes = useMemo(
+    () =>
+      new Set(
+        (model?.nodes ?? []).map((n) => n.nodeType as SceneNodeType),
+      ),
+    [model],
+  );
+
   return (
     <section
       aria-label="Map scene"
-      className="rounded-xl border border-dashed border-line bg-panel/50 p-6"
+      className="rounded-xl border border-line bg-panel/50 p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-dim">
@@ -62,41 +89,147 @@ function SceneRegion({
           {mount.manifest.coordinateSpace.contentInterpretation}
         </span>
       </div>
-      <p className="mt-4 text-sm leading-relaxed text-dim">
-        Map mounted via{" "}
-        <code className="text-link">{mount.via}</code> — adapter{" "}
-        <code className="text-link">{mount.adapterId}</code>, shell api{" "}
-        <code className="text-link">{mount.compat.shellApiVersion}</code>,
-        schema <code className="text-link">{mount.compat.schemaVersion}</code>.
-        The canvas renderer arrives in 268-04.
-      </p>
-      {mount.scene ? (
-        <div className="mt-3 font-mono text-[11px] text-faint">
-          package scene · camera {mount.scene.camera.preset} · theme{" "}
-          {mount.scene.visualTheme} · {mount.scene.positions.length}{" "}
-          curated slots
-        </div>
-      ) : null}
+
       {scene === undefined ? (
-        <div className="mt-3 font-mono text-[11px] text-warn">
+        <div className="mt-4 rounded-lg border border-warn/40 bg-warn-soft p-4 font-mono text-[11px] text-warn">
           no adapter registered for {mount.adapterId} — scene withheld,
           processes below are canonical
         </div>
-      ) : scene.ok ? (
-        <div className="mt-3 font-mono text-[11px] text-faint">
-          scene model · {scene.model.nodes.length} nodes ·{" "}
-          {scene.model.edges.length} edges · {scene.model.assets.length}{" "}
-          assets — all sourceRef-bound to canonical ids
-        </div>
-      ) : (
-        <div className="mt-3 font-mono text-[11px] text-warn">
+      ) : !scene.ok ? (
+        <div className="mt-4 rounded-lg border border-warn/40 bg-warn-soft p-4 font-mono text-[11px] text-warn">
           adapter {mount.adapterId} refused: {scene.error.code} —{" "}
           {scene.error.message}. Scene withheld; processes below are
           canonical.
         </div>
+      ) : (
+        <>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {SCENE_NODE_TYPES.filter((t) => presentTypes.has(t)).map(
+              (t) => {
+                const active = typeFilter.size === 0 || typeFilter.has(t);
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-pressed={typeFilter.has(t)}
+                    onClick={() =>
+                      setTypeFilter((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(t)) next.delete(t);
+                        else next.add(t);
+                        return next;
+                      })
+                    }
+                    className={`rounded-full border px-2 py-0.5 font-mono text-[10px] ${
+                      active
+                        ? "border-line text-dim"
+                        : "border-line/50 text-faint line-through"
+                    }`}
+                  >
+                    {t}
+                  </button>
+                );
+              },
+            )}
+            {presentTypes.size > 0 ? (
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="filter entities…"
+                aria-label="Filter scene entities"
+                className="ml-auto w-44 rounded border border-line bg-panel px-2 py-0.5 font-mono text-[11px] text-ink placeholder:text-faint"
+              />
+            ) : null}
+          </div>
+
+          <div className="mt-3">
+            <SceneCanvas
+              model={filtered!}
+              layout={layout}
+              {...(mount.scene ? { scene: mount.scene } : {})}
+              {...(mount.presentation
+                ? { presentation: mount.presentation }
+                : {})}
+              selected={selected}
+              onSelect={setSelected}
+            />
+          </div>
+
+          {selected ? (
+            <div className="mt-3 flex items-center justify-between rounded-lg border border-line bg-bg px-3 py-2">
+              <div className="font-mono text-[11px] text-dim">
+                {selected.kind}{" "}
+                <span className="text-ink">{selected.label}</span> ·{" "}
+                <span className="text-faint">
+                  {selected.sourceRef.type}:{selected.sourceRef.id}
+                </span>{" "}
+                — detail surface lands in 268-05
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                className="font-mono text-[10px] text-faint hover:text-ink"
+              >
+                deselect
+              </button>
+            </div>
+          ) : null}
+
+          {/* Accessible alternative (G44) — same scene model, list form */}
+          <details className="mt-3">
+            <summary className="cursor-pointer font-mono text-[11px] text-faint hover:text-dim">
+              {filtered!.nodes.length} nodes · {filtered!.edges.length}{" "}
+              edges · {filtered!.assets.length} assets — accessible
+              entity list
+            </summary>
+            <ul className="mt-2 space-y-1 font-mono text-[11px] text-dim">
+              {filtered!.nodes.map((n) => (
+                <li key={n.nodeId}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelected({
+                        kind: "node",
+                        id: n.nodeId,
+                        label: n.label,
+                        sourceRef: n.sourceRef,
+                      })
+                    }
+                    className="hover:text-ink"
+                  >
+                    {n.nodeType} · {n.label} ·{" "}
+                    {n.sourceRef.type}:{n.sourceRef.id}
+                  </button>
+                </li>
+              ))}
+              {filtered!.edges.map((e) => (
+                <li key={e.edgeId} className="text-faint">
+                  edge · {e.kind} · {e.from} → {e.to}
+                </li>
+              ))}
+              {filtered!.assets.map((a) => (
+                <li key={a.assetId} className="text-faint">
+                  asset · {a.kind} · {a.label} ·{" "}
+                  {a.sourceRef.type}:{a.sourceRef.id}
+                </li>
+              ))}
+              {filtered!.nodes.length === 0 &&
+              filtered!.edges.length === 0 &&
+              filtered!.assets.length === 0 ? (
+                <li className="text-faint">
+                  scene model is empty — the adapter returned no
+                  entities for this snapshot
+                </li>
+              ) : null}
+            </ul>
+          </details>
+        </>
       )}
+
       <div className="mt-3 font-mono text-[11px] text-faint">
-        view {ctx.viewMode} · reality {ctx.reality} · env {ctx.environment} ·
+        mounted via {mount.via} · adapter {mount.adapterId} · view{" "}
+        {ctx.viewMode} · reality {ctx.reality} · env {ctx.environment} ·
         mode {ctx.operatingMode}
       </div>
     </section>

@@ -25,6 +25,7 @@ export const SCENE_NODE_TYPES = [
   "hub",
   "asset",
 ] as const;
+export type SceneNodeType = (typeof SCENE_NODE_TYPES)[number];
 
 export const SceneNodeSchema = z.strictObject({
   nodeId: entityId,
