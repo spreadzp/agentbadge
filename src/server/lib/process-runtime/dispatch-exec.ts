@@ -249,14 +249,14 @@ export async function executeClaimed(
       outcome = await Promise.race([
         executor.execute(command, {
           now,
-          // Executors see a CURATED record (R3 M-9): kernel-owned
-          // fields (instances, resolveWorkflow — system.gate/timeout
-          // resolve their own defs) plus the caller's executorDeps.
+          // Executors see a CURATED record (R3 M-9): the caller's
+          // executorDeps plus kernel-owned fields — which spread LAST
+          // so wiring can't shadow the ports system.gate/timeout need.
           // Journal + auth seams never reach a domain executor.
           deps: {
+            ...(deps.executorDeps ?? {}),
             instances: deps.instances,
             resolveWorkflow: deps.resolveWorkflow,
-            ...(deps.executorDeps ?? {}),
           } as Record<string, unknown>,
           step,
           instance: instance ?? undefined,
