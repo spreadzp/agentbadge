@@ -298,22 +298,31 @@ async function cmdPayVerdict() {
   const url = `${BASE}/api/eaas/verdicts`;
   const body = '{"policy":"deliverable-present","deliverable":{"data":{"dogfood":"DEVIN-TEST-282-7","ok":1}}}';
   const timestamp = Math.floor(Date.now() / 1000);
-  const challenge = [
-    "agentbadge-pay:v1",
-    `wallet:${account.address.toLowerCase()}`,
-    "method:POST",
-    "path:/api/eaas/verdicts",
-    `payref:${txHash.toLowerCase()}`,
-    `timestamp:${timestamp}`,
-  ].join("\n");
-  const sig = await account.signMessage({ message: challenge });
+  // /api/eaas/verdicts has no payerBinding middleware — X-Sig there is
+  // read by the quota gate as agentbadge-access:v2 → invalid sig = 401.
+  // PAY_NO_SIG=1 sends the bare x402 payment (anonymous pay-per-call).
+  const noSig = process.env.PAY_NO_SIG === "1";
+  const sigHeaders: Record<string, string> = noSig
+    ? {}
+    : {
+        "x-wallet": account.address,
+        "x-sig": await account.signMessage({
+          message: [
+            "agentbadge-pay:v1",
+            `wallet:${account.address.toLowerCase()}`,
+            "method:POST",
+            "path:/api/eaas/verdicts",
+            `payref:${txHash.toLowerCase()}`,
+            `timestamp:${timestamp}`,
+          ].join("\n"),
+        }),
+        "x-timestamp": String(timestamp),
+      };
   const res = await fetch(url, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      "x-wallet": account.address,
-      "x-sig": sig,
-      "x-timestamp": String(timestamp),
+      ...sigHeaders,
       "payment-signature": encB64url({
         x402Version: 2,
         scheme: "eip3009-client-broadcast",
