@@ -23,6 +23,7 @@ import {
   reportSettleFailure,
 } from "./x402-settle-seam-effects.js";
 import { extractNonce } from "./x402-settle-seam-verified.js";
+import { RECEIPT_PULL_LINK } from "./x402-gateway/protocol.js";
 
 export {
   createSettleSeamTwoPhase,
@@ -138,6 +139,8 @@ export async function verifyPhase(
         ...(opts.extensions ? { extensions: opts.extensions } : {}),
       }),
     );
+    // x402receipt1 §3: seam-authored 402s advertise the pull too.
+    c.header("Link", RECEIPT_PULL_LINK);
   };
 
   const header = c.req.header("payment-signature");

@@ -152,6 +152,10 @@ describe("createSettleSeamTwoPhase", () => {
     const res = await post(appWith("commit", { router }));
     expect(res.status).toBe(402);
     expect(res.headers.get("PAYMENT-REQUIRED")).toBeTruthy();
+    // x402receipt1 §3: seam-authored 402s advertise the pull (282-5).
+    expect(res.headers.get("Link")).toBe(
+      '</.well-known/x402-receipt>; rel="x402-receipt"',
+    );
     expect(calls).toEqual({ verify: 0, settle: 0 });
   });
 
