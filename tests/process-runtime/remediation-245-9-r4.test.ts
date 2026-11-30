@@ -331,7 +331,7 @@ describe("R4 H-3: step-level single-flight", () => {
     expect(row).toBeNull(); // never journalled
   });
 
-  it("PENDING sibling does NOT block — queued rows aren't mid-effect", async () => {
+  it("PENDING sibling BLOCKS — a queued attempt is the step's next run (R6 H-2)", async () => {
     const cap: Capture = {};
     const { deps, journal, instances } = mkDeps({
       executor: captureExecutor(cap),
@@ -345,9 +345,13 @@ describe("R4 H-3: step-level single-flight", () => {
       payload: mkCmd(),
       scheduledAtMs: 9_999_999, // queued far out
     });
+    // R6 H-2: the queued row IS the step's next attempt — a second
+    // command must not stack another PENDING row (the `any`-verdict
+    // flood bound; the pre-R6 contract let each request land one).
     const r = await dispatch(mkCmd({ stepId: "a" }), deps);
-    expect(r.status).toBe("DONE");
-    expect(cap.command?.stepId).toBe("a");
+    expect(r.status).toBe("DENIED");
+    expect(r.reasonCode).toBe("STEP_IN_FLIGHT");
+    expect(await journal.listByInstance("proc-1", { limit: 10 })).toHaveLength(1);
   });
 });
 

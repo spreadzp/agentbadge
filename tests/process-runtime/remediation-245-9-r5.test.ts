@@ -39,6 +39,7 @@ import {
   parseExecutionCommand,
   systemCommandId,
 } from "../../src/server/lib/process-runtime/commands.js";
+import { orphanLiveUntil } from "../../src/server/lib/process-runtime/orphans.js";
 import { sanitizeEcho } from "../../src/server/lib/process-runtime/text.js";
 import { startProcess } from "../../src/server/lib/process-runtime/instance.js";
 import { roleBoundExpectedActor } from "../../src/server/wiring/sc-actors.js";
@@ -296,7 +297,7 @@ describe("R5 H-4: seams evaluate executeAs", () => {
 });
 
 describe("R5 H-5: money-timeout orphan single-flight", () => {
-  it("a timed-out attempt leaves the orphan live → second dispatch DEFERRED", async () => {
+  it("a timed-out attempt leaves the orphan live → second dispatch DENIED, mark stands", async () => {
     const hanging: ExecutorPort = {
       stepTypes: ["supply-chain.settle"],
       allowsVolatileJournal: true,
@@ -312,13 +313,18 @@ describe("R5 H-5: money-timeout orphan single-flight", () => {
     instances.set("proc-1", mkInstance());
     const first = await dispatch(mkCmd(), deps);
     expect(first.status).toBe("PENDING"); // money retry — effect unknown
-    // The orphaned domain call may still commit — a second live call
-    // on the same step is exactly the double-commit single-flight
-    // exists to stop (the first row requeued PENDING, so journal
-    // single-flight doesn't see it).
+    // R6 H-2: the requeued row is a PENDING sibling — a fresh command
+    // can't stack another row (pre-R6 it landed one and deferred
+    // in-exec). The orphan mark still stands: when the queued row
+    // resumes, ORPHAN_EFFECT_LIVE defers it — assert liveness directly.
     const second = await dispatch(mkCmd(), deps);
-    expect(second.status).toBe("DEFERRED");
-    expect(second.reasonCode).toBe("ORPHAN_EFFECT_LIVE");
+    expect(second.status).toBe("DENIED");
+    expect(second.reasonCode).toBe("STEP_IN_FLIGHT");
+    // The mark is stamped on the runtime's (frozen) clock — re-marked
+    // at the TIMEOUT moment so grace counts from abandonment (R6 M-5).
+    const until = orphanLiveUntil("proc-1", "settle", 1_000_000);
+    expect(until).not.toBeNull();
+    expect(until!).toBeGreaterThan(1_000_000);
   });
 });
 
@@ -357,16 +363,32 @@ describe("R5 H-6: role-bound expectedActor", () => {
     expect(walletOf(r)).toBe(R1);
   });
 
-  it("offer is unconstrained — the first caller BECOMES the client", async () => {
+  it("offer is initiator-bound (R6 H-3) — no initiator → none, initiator → actor", async () => {
     const { lookup, instance } = await seeded();
-    const r = await lookup(
-      mkCmd({ stepId: "offer", payload: { shipmentId: "shp-r5", hops: [] } }),
-      {
-        step: { ...MONEY_WF.steps[0], stepId: "offer", stepType: "supply-chain.offer" },
-        instance,
-      },
-    );
-    expect((r as { kind: string }).kind).toBe("any");
+    const step = {
+      ...MONEY_WF.steps[0],
+      stepId: "offer",
+      stepType: "supply-chain.offer",
+    };
+    const cmd = mkCmd({
+      stepId: "offer",
+      payload: { shipmentId: "shp-r5", hops: [] },
+    });
+    // No recorded initiator → fail-closed.
+    const r0 = await lookup(cmd, { step, instance });
+    expect((r0 as { kind: string }).kind).toBe("none");
+    // The recorded initiator is the only allowed offer caller — a
+    // stranger can no longer squat the client role (R6 H-3).
+    const init = walletActor(CLIENT);
+    const r1 = await lookup(cmd, {
+      step,
+      instance: { ...instance, initiator: init },
+    });
+    expect((r1 as { kind: string }).kind).toBe("actor");
+    expect(
+      (r1 as { actor?: { externalReferences: { value: string }[] } }).actor
+        ?.externalReferences[0]?.value,
+    ).toBe(CLIENT);
   });
 
   it("an unbound instance → none (fail-closed)", async () => {
@@ -382,6 +404,7 @@ describe("R5 H-6: role-bound expectedActor", () => {
     const deps = buildProcessRuntimeDeps();
     const r = deps.authorizeStart!({
       workflowId: "test-wf",
+      version: "1.0.0",
       processInstanceId: "sc:shp-x",
       initiator: walletActor(CLIENT),
     });
@@ -393,6 +416,7 @@ describe("R5 H-6: role-bound expectedActor", () => {
     const deps = buildProcessRuntimeDeps();
     const r = deps.authorizeStart!({
       workflowId: "supply-chain",
+      version: "1.0.0-h1",
       processInstanceId: "sc:shp-r5",
       context: { shipmentId: "shp-r5" },
       initiator: AGENT_A, // no wallet refs

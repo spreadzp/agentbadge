@@ -23,40 +23,15 @@ import {
   lazyOperatorAuth,
 } from "../../middleware/operator-gate";
 import { getProcess } from "../../lib/process-runtime/instance";
-import {
-  PROCESS_INSTANCE_ID_RE,
-  systemCommandId,
-  type ExecutionCommand,
-} from "../../lib/process-runtime/commands";
-import { STEP_ID_RE } from "../../lib/process-runtime/types";
-import { dispatchSystem, type DispatchDeps } from "../../lib/process-runtime/dispatch";
+import { PROCESS_INSTANCE_ID_RE } from "../../lib/process-runtime/commands";
+import type { DispatchDeps } from "../../lib/process-runtime/dispatch";
 import { definitionHash } from "../../lib/process-runtime/workflows";
 import {
   buildRuntimeDispatchDeps,
   resolveRuntimeWorkflow,
 } from "../../wiring/process-runtime-deps";
-import { getPrincipal } from "../../middleware/operatorAuth";
+import { retryStepHandler } from "./process-retry";
 import type { JournalPort } from "../../lib/process-runtime/ports";
-import type { ActorRef } from "../../lib/process-runtime/types";
-
-// R3 M-1: the real pid shape is `[\w:.-]{1,128}` (`proc:<uuid>`,
-// `sc:<shipmentId>`) — the old /^proc_/ regex 404'd every live id.
-// The stepId gate mirrors the command schema's own STEP_ID_RE (R5
-// nit): a stepId this route admits must also parse as a command.
-
-/** RetryStep rides the runtime SYSTEM actor — the route's operator
- *  credential IS the authorization, the command is runtime-issued.
- *  The operator principal rides as an externalReference (R4 M-2) so
- *  the journalled row records WHO authorized the retry.
- *  R5 H-1: namespaces must be `ns:sub` shape (NAMESPACE_RE) — a bare
- *  "ops" failed ActorRefSchema and denied every retry at parse. */
-const opsSystemActor = (principal: string): ActorRef => ({
-  type: "SYSTEM",
-  externalReferences: [
-    { namespace: "runtime:process-ops", referenceType: "id", value: "ops-retry" },
-    { namespace: "ops:operator", referenceType: "id", value: principal.slice(0, 512) },
-  ],
-});
 
 export interface ProcessOpsDeps {
   journal?: JournalPort;
@@ -212,76 +187,7 @@ export function createProcessOpsRoutes(deps: ProcessOpsDeps = {}): Hono {
     },
     auth,
     capabilityGate(),
-    async (c) => {
-      const id = c.req.param("id");
-      const stepId = c.req.param("stepId");
-      if (!PROCESS_INSTANCE_ID_RE.test(id) || !STEP_ID_RE.test(stepId)) {
-        return errorResponse(
-          c,
-          404,
-          ErrorCodes.REQUEST_NOT_FOUND,
-          "process instance not found",
-        );
-      }
-      // The instance must exist before a retry command is minted —
-      // dispatch re-proves it anyway, but a 404 here is the honest
-      // "nothing to retry" answer.
-      const view = await getProcess(id, {
-        journal: journal(),
-        resolveWorkflow: resolveRuntimeWorkflow,
-      });
-      if (!view) {
-        return errorResponse(
-          c,
-          404,
-          ErrorCodes.REQUEST_NOT_FOUND,
-          "process instance not found",
-        );
-      }
-      // The FAILED row this retry targets + the deterministic
-      // occurrence (R4 M-2, R5 M-2): retries of THIS failure count —
-      // a re-issued request lands the SAME sys id and dedups, while a
-      // retry of a LATER failure mints a new id. Counting all
-      // RetryStep rows let a denied/double-clicked request consume
-      // ordinals the next failure's retry then skipped.
-      const lastFailed = [...view.history]
-        .reverse()
-        .find((h) => h.stepId === stepId && h.status === "FAILED");
-      const occurrence = view.history.filter(
-        (h) =>
-          h.kind === "RetryStep" &&
-          h.stepId === stepId &&
-          (h.payload as { retryOf?: unknown } | null)?.retryOf ===
-            lastFailed?.commandId,
-      ).length;
-      const command: ExecutionCommand = {
-        commandId: systemCommandId("RetryStep", id, stepId, occurrence),
-        processInstanceId: id,
-        stepId,
-        kind: "RetryStep",
-        // The retry targets a specific failure — the stored commandId
-        // makes the row self-describing for audit.
-        payload: { retryOf: lastFailed?.commandId },
-        actorRef: opsSystemActor(getPrincipal(c)?.id ?? "unknown"),
-        // Deterministic per logical retry (the target failure's own
-        // timestamp) — a re-issued request is byte-identical and
-        // replays, never REPLAY_MISMATCH on a benign double-submit.
-        issuedAt: lastFailed?.createdAt ?? new Date(0).toISOString(),
-      };
-      const out = await dispatchSystem(command, runtimeDeps());
-      const status =
-        out.status === "DENIED" || out.status === "FAILED" ? 422 : 200;
-      return c.json(
-        {
-          commandId: out.commandId,
-          status: out.status,
-          reasonCode: out.reasonCode,
-          message: out.message,
-          replayed: out.replayed,
-        },
-        status,
-      );
-    },
+    retryStepHandler(journal, runtimeDeps),
   );
   return routes;
 }

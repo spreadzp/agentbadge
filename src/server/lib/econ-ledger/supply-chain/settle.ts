@@ -28,7 +28,14 @@ export async function settleHop(
   payer: `0x${string}`,
   receiver: `0x${string}`,
   deps: ShipmentDeps & { executor: HopJobExecutor },
-  opts?: { rail?: "x402" | "escrow" | "gateway" | "direct" | "other"; chainId?: number },
+  opts?: {
+    rail?: "x402" | "escrow" | "gateway" | "direct" | "other";
+    chainId?: number;
+    /** Operation identity forwarded to the chain executor (245-9 R6
+     *  H-4): the kernel's `pid:stepId` — stable across retries so an
+     *  orphan-vs-retry pair reads as ONE operation. */
+    idempotencyKey?: string;
+  },
 ): Promise<void> {
   assertShipmentId(shipmentId);
   assertHopIndex(hopIndex);
@@ -106,7 +113,13 @@ export async function settleHop(
       // M-5: never let an unresolvable id reach the chain executor.
       throw new ShipmentOrderError(`hop ${hopIndex} has no jobId — cannot settle`);
     }
-    const { txHash } = await deps.executor.settle(hop.jobId, amountUsdc);
+    const { txHash } = await deps.executor.settle(
+      hop.jobId,
+      amountUsdc,
+      opts?.idempotencyKey !== undefined
+        ? { idempotencyKey: opts.idempotencyKey }
+        : undefined,
+    );
     // M-6: the chain write already happened — retry the ledger write;
     // on total failure surface txHash so ops can reconcile by backfill.
     try {

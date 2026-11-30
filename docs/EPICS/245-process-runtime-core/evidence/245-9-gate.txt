@@ -356,3 +356,86 @@ R5 gate results:
       vitest.setup afterEach resetOrphansForTests (module-scoped
       registry can't leak marks between cases).
   Pending: R6 delta re-audit to confirm R5 closure.
+
+=== R6 delta re-audit — REQUEST CHANGES (0C/4H/10M, all reproduced by auditor) ===
+Theme: R5 kernel fixes are real but leaky at the route/adjacent layers.
+
+R6 findings triage (all real except M-10 table-name — migration
+  20261129T2242_execution_journal confirms "executionJournalEntry" is correct):
+  R6-H-1 route retry occurrence: a failed retry becomes lastFailed →
+      next POST mints the same sys id → REPLAY_MISMATCH. Fixed: route
+      walks retryOf to the ROOT non-system row (≤8 hops), counts
+      retries of the root — occurrence is a real ordinal, depth ≤1.
+  R6-H-2 system.gate steps in sc: pids resolved {any} → walletless
+      caller flooded 1,999 PENDING rows → HISTORY_TRUNCATED. Fixed:
+      non-supply-chain.* step types in sc: pids are initiator-bound;
+      PLUS preInsertAuthorize treats a PENDING sibling like RUNNING
+      (STEP_IN_FLIGHT) so `any`-verdict callers can't stack rows.
+  R6-H-3 offer first-caller-wins → stranger became client. Fixed:
+      offer is initiator-bound; caller added to StartProcessArgs/
+      authorizeStart with matchActor equality (caller ≡ initiator);
+      pid derived from LOWERCASED shipmentId + boundShipmentId
+      case-insensitive compare (context stored verbatim — case is
+      domain-legit).
+  R6-H-4 double-settle window is cross-process only (withHopLock is
+      per-process; prod executor dedups onchain already). Fixed:
+      optional idempotencyKey threaded ctx.idempotencyKey → adapter →
+      settleHop → HopJobExecutor.settle(jobId, amount, opts?); both
+      impls accept opts (dedup anchor remains hop.jobId).
+  R6-M-1 deferredRead fires pre-domain-call but marker burned →
+      reschedule now honours decrementEffectAttempt (db 0.6.76) —
+      DEFERRED un-burns the cap.
+  R6-M-2 sc-actors .catch(()=>null) swallowed infra errors as
+      STEP_LOCKED — now propagates → CHECK_ERROR.
+  R6-M-3 system-root retry without retryOf → MALFORMED. Fixed:
+      resolveRetrySource treats a non-RetryStep root as its own source.
+  R6-M-4 no FAILED precondition → each POST minted a fresh sys id →
+      flood. Fixed: 409 CONFLICT when no FAILED row; 404 when step not
+      in the pinned def; issuedAt ISO-normalized (pg codec emits
+      non-ISO "YYYY-MM-DD HH:mm:ss+TZ" — z.iso.datetime rejects).
+  R6-M-5 orphan grace measured from entry not abandonment → re-mark
+      at abandonment + timeoutMs clamped under ORPHAN_GRACE_MS.
+  R6-M-6 sanitizeEcho hex-label: `h` alternative + no \b → "with /
+      path /length" end-matched as labels → \b boundary added.
+  R6-M-7 role map keyed caller's payload hopIndex → step.config.
+      hopIndex is authoritative now; expected refs built from
+      runtimeChainId.
+  R6-M-8 per-command getProcess reads → bounded TTL plan cache in
+      sc-actors.
+  R6-M-9 sys-id overflow (colon-heavy pid encodes >250) → encoded-pid
+      bound 160 at startProcess (PID_INVALID); JSON.stringify guarded
+      (CONTEXT_UNSERIALIZABLE); sweeper corrupt row lands CANCELLED
+      (consistent with claim path).
+  R6-M-10 raw-SQL sweep lists exercised in the PG-backed package suite;
+      createdAt/updatedAt ISO-normalized in rowToJournalRecord +
+      rawToJournalRecord (db 0.6.76).
+
+Nits: jitter >>>0; endBounded races a real promise (was Timeout
+  object — resolved instantly, end() floated); matchedWallet frozen
+  into ctx; resolveStartVersion aligned to HOPS_MAX; dead exports
+  removed (initiatorBoundExpectedActor); ops route split
+  (process-retry.ts); instance-start.ts split; RUNNING+PENDING
+  sibling checks merged into one find.
+
+R6 Phase A — @agentbadge/database@0.6.76 published:
+  JournalReschedule.decrementEffectAttempt?: boolean + withEffectAttempt
+      decrement helper; InMemory + Postgres impls; createdAt/updatedAt
+      ISO-normalized; regression test; journal suite 52/52 on real PG.
+      Package repo commit (nested): 51b8144.
+
+R6 gate results:
+  bunx vitest run tests/process-runtime → 202/202 green
+    (22 r6 regressions: root-retry sys id, envelope-to-root walk,
+     system.gate initiator-bound in sc:, PENDING-sibling bound,
+     offer→initiator, caller≡initiator mismatch, case-variant pid
+     replay, idempotencyKey to chain seam, DEFERRED un-burn,
+     lookup-throw→CHECK_ERROR, sys-root retry, 404/409 route
+     preconditions, orphan re-stamp at abandonment, timeout clamp,
+     \b hex labels, config hopIndex authoritative, plan TTL cache,
+     PID_INVALID colon-heavy, CONTEXT_UNSERIALIZABLE, sweeper
+     corrupt→CANCELLED, ISO createdAt)
+  bunx tsc --noEmit → clean
+  bunx eslint → clean; all src files ≤300
+    (new splits: instance-start.ts, routes/ops/process-retry.ts;
+     adapter SC_PLAN_UNRESOLVED helper dedupe)
+  Pending: R7 delta re-audit to confirm R6 closure.

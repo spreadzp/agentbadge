@@ -142,8 +142,16 @@ export class Erc8183HopExecutor implements HopJobExecutor {
 
   /** settle = evaluator completes the job → escrow pays the receiver.
    *  C-2: amountUsdc is cross-checked against the onchain budget — a
-   *  divergent figure aborts instead of paying blind. */
-  async settle(jobId: string, amountUsdc: string): Promise<{ txHash?: string }> {
+   *  divergent figure aborts instead of paying blind.
+   *  `opts.idempotencyKey` is accepted per the HopJobExecutor contract
+   *  (R6 H-4) — this executor already dedups on the onchain job
+   *  status, so the key is advisory here. */
+  async settle(
+    jobId: string,
+    amountUsdc: string,
+    opts?: { idempotencyKey?: string },
+  ): Promise<{ txHash?: string }> {
+    void opts;
     if (!DECIMAL_USDC_RE.test(amountUsdc)) {
       throw new ShipmentOrderError(`invalid amountUsdc: ${amountUsdc}`);
     }
@@ -227,7 +235,12 @@ export class InMemoryHopExecutor implements HopJobExecutor {
     return { jobId: `job-${spec.shipmentId}-${spec.hopIndex}` };
   }
 
-  async settle(jobId: string, amountUsdc: string): Promise<{ txHash?: string }> {
+  async settle(
+    jobId: string,
+    amountUsdc: string,
+    opts?: { idempotencyKey?: string },
+  ): Promise<{ txHash?: string }> {
+    void opts; // jobId dedup already covers the idempotency contract
     // 216-3 (audit C-2): idempotent like the chain executor — a
     // re-settle of an already-settled job is a no-op, not a dup row.
     if (this.settledIds.has(jobId)) return {};

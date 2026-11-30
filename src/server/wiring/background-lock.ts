@@ -13,11 +13,16 @@ const RUNNER_LOCK_KEY = 0x245_001;
 const RUNNER_LOCK_CLASS = Math.floor(RUNNER_LOCK_KEY / 2 ** 32);
 const RUNNER_LOCK_OBJ = RUNNER_LOCK_KEY % 2 ** 32;
 
-/** client.end can hang on a half-dead socket — bound it (R5 M-6). */
+/** client.end can hang on a half-dead socket — bound it (R5 M-6).
+ *  The timeout must be a real Promise (R6 nit): racing against a
+ *  bare Timeout object resolved instantly and let end() float
+ *  unawaited. */
 const endBounded = (client: { end: () => Promise<void> }): Promise<void> => {
-  const t = setTimeout(() => undefined, 5_000);
-  if (typeof t.unref === "function") t.unref();
-  return Promise.race([client.end(), t]).then(
+  const t = new Promise<"timeout">((r) => {
+    const h = setTimeout(() => r("timeout"), 5_000);
+    if (typeof h.unref === "function") h.unref();
+  });
+  return Promise.race([client.end().then(() => "ended" as const), t]).then(
     () => undefined,
     () => undefined,
   );

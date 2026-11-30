@@ -24,6 +24,9 @@ export interface ExecLease {
     lastError?: string;
     incrementAttempt?: boolean;
     incrementEffectAttempt?: boolean;
+    /** Honest deferral (R6 M-1): un-burns the pre-call marker when
+     *  the executor declares no domain call happened (DEFERRED). */
+    decrementEffectAttempt?: boolean;
   }) => Promise<JournalEntryView | null>;
 }
 

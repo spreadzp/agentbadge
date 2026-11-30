@@ -239,8 +239,9 @@ export async function runSystemChecks(
     // every round, and a constant per-id jitter re-collides on every
     // retry — folding the attempt count re-randomizes each wake.
     const jitter =
-      ([...command.commandId].reduce((a, c) => a + c.charCodeAt(0), 0) ^
-        ((row.attempt ?? 0) * 0x9e3779b1)) %
+      (([...command.commandId].reduce((a, c) => a + c.charCodeAt(0), 0) ^
+        ((row.attempt ?? 0) * 0x9e3779b1)) >>>
+        0) %
       15_000;
     const leaseLeft =
       sibling.leaseUntilMs !== null ? sibling.leaseUntilMs - ctx.now() : 0;

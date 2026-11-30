@@ -11,6 +11,7 @@ import type { DispatchDeps } from "../lib/process-runtime/dispatch";
 import {
   journalInstancePort,
   SHIPMENT_PID_PREFIX,
+  shipmentProcessInstanceId,
   type ProcessRuntimeDeps,
 } from "../lib/process-runtime/instance";
 import {
@@ -19,13 +20,13 @@ import {
 } from "../lib/process-runtime/workflows";
 import { resolveExecutor } from "../lib/process-runtime/executors";
 import type { JournalPort } from "../lib/process-runtime/ports";
-import { walletRefsOf } from "../lib/process-runtime/checks-actors";
+import { matchActor, walletRefsOf } from "../lib/process-runtime/checks-actors";
 import { roleBoundExpectedActor } from "./sc-actors";
 import type { ActorRef } from "../lib/process-runtime/types";
 
 // Actor map lives in sc-actors.ts (max-lines split) — re-exports keep
 // the import surface unchanged (ops route imports the deprecated name).
-export { initiatorBoundExpectedActor, roleBoundExpectedActor } from "./sc-actors";
+export { roleBoundExpectedActor } from "./sc-actors";
 
 /**
  * dispatch() is fail-closed until a real authenticated-caller
@@ -103,6 +104,7 @@ export function buildRuntimeDispatchDeps(): DispatchDeps {
     // is no longer a pass-through to the domain's guards.
     expectedActor: roleBoundExpectedActor({
       ledger: getDatabase().econLedger,
+      chainId: processRuntime?.chainId,
     }),
     authenticateActor: denyAllAuthenticateActor,
     // Executors see ONLY this record (R3 M-9): ShipmentDeps rides
@@ -134,13 +136,27 @@ export function buildProcessRuntimeDeps(): ProcessRuntimeDeps {
             : Array.isArray(context?.hops)
               ? context.hops.length
               : undefined;
-        return typeof n === "number" && n >= 1 && n <= 50
+        return typeof n === "number" && n >= 1 && n <= 51
           ? `1.0.0-h${n}`
           : undefined;
       }
       return getDefinition(workflowId, "1.0.0") ? "1.0.0" : undefined;
     },
     authorizeStart: (a) => {
+      // An authenticated caller may only start AS itself (R6 H-3):
+      // caller ≡ initiator under the deployment chain — a route can't
+      // register a victim's wallet as the recorded cancel authority.
+      if (a.caller !== undefined && a.initiator) {
+        const chainId = getConfig().processRuntime?.chainId;
+        if (!matchActor(a.initiator, a.caller, chainId).ok) {
+          return {
+            ok: false as const,
+            code: "CALLER_INITIATOR_MISMATCH",
+            message:
+              "the authenticated caller must equal the recorded initiator",
+          };
+        }
+      }
       // The sc: pid namespace is reserved for supply-chain bindings
       // (R5 M-7): a non-supply-chain start claiming `sc:*` would
       // squat a shipment's binding slot.
@@ -167,7 +183,7 @@ export function buildProcessRuntimeDeps(): ProcessRuntimeDeps {
         const shipmentId = a.context?.shipmentId;
         const want =
           typeof shipmentId === "string" && shipmentId.length > 0
-            ? `sc:${shipmentId}`
+            ? shipmentProcessInstanceId(shipmentId)
             : undefined;
         if (want === undefined || a.processInstanceId !== want) {
           return {

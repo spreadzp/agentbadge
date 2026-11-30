@@ -18,11 +18,13 @@ const BEARER_RE = /bearer\s+[\w.~+/=-]+/gi;
 // JWT compact form + bare 64-hex secrets (private keys leak in RPC errors).
 const JWT_RE = /eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{4,}/g;
 const HEXKEY_RE = /\b(?:0x)?[0-9a-fA-F]{64}\b/g;
-// R5 M-12: a LABELED 64-hex blob is a tx/block hash — an
+// R5 M-12, R6 M-6: a LABELED 64-hex blob is a tx/block hash — an
 // operator-readable anchor, not a secret. Only unlabeled blobs
-// redact (private-key risk dominates there).
+// redact (private-key risk dominates there). Labels must be whole
+// words (\b boundaries, no one-letter label): without them "with ",
+// "path ", "length ", "matrix " counted as labels and leaked keys.
 const HEX_LABEL_RE =
-  /(?:txid|txhash|txn|tx|transaction|hash|blockhash|block|digest|receipt|keccak|logid|log|h)\s*[:=#]?\s*["'(\[]?\s*$/i;
+  /\b(?:txid|txhash|txn|tx|transaction|hash|blockhash|block|digest|receipt|keccak|logid|log)\b\s*[:=#]?\s*["'(\[]?\s*$/i;
 const redactHexKey = (m: string, offset: number, whole: string): string => {
   const pre = whole.slice(Math.max(0, offset - 40), offset);
   return HEX_LABEL_RE.test(pre) ? m : "[hex]";

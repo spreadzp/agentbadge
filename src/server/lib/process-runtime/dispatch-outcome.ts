@@ -10,7 +10,7 @@
  * commit; the re-run reconciles against the ledger first.
  */
 import { CHECK_DENY } from "./checks";
-import { clearOrphanLive } from "./orphans";
+import { clearOrphanLive, markOrphanLive } from "./orphans";
 import { capJson, sanitizeEcho } from "./text";
 import type { DispatchOutcome } from "./dispatch";
 import type { ExecLease } from "./dispatch-lease";
@@ -81,12 +81,18 @@ const annotate = (
 export async function applyOutcome(a: ApplyArgs): Promise<DispatchOutcome> {
   const { commandId, ls, lostLease, writeFailed, fail, money } = a;
 
-  // Orphan bookkeeping (R5 H-5): the attempt was marked live at
-  // executor entry. Any resolved outcome — or a non-timeout throw —
+  // Orphan bookkeeping (R5 H-5, R6 M-5): the attempt was marked live
+  // at executor entry. Any resolved outcome — or a non-timeout throw —
   // means the call is dead; only a timeout leaves the mark standing
-  // (the domain call may still commit).
-  if (a.orphanKey && !a.isTimeout) {
-    clearOrphanLive(a.orphanKey.pid, a.orphanKey.stepId);
+  // (the domain call may still commit). On timeout the grace
+  // re-stamps from ABANDONMENT — the entry stamp could expire mid-call
+  // when executorTimeoutMs nears the grace window.
+  if (a.orphanKey) {
+    if (a.isTimeout) {
+      markOrphanLive(a.orphanKey.pid, a.orphanKey.stepId, a.now());
+    } else {
+      clearOrphanLive(a.orphanKey.pid, a.orphanKey.stepId);
+    }
   }
 
   const moneyRetry = async (
@@ -238,6 +244,12 @@ export async function applyOutcome(a: ApplyArgs): Promise<DispatchOutcome> {
           // Each defer-wake cycle is an attempt (R2 nit): lets a
           // deferring executor bound its own loop via ctx.attempt.
           incrementAttempt: true,
+          // Honest deferral (R6 M-1): DEFERRED is the executor's
+          // contract for "no domain call happened" — the pre-call
+          // markEffectBound bump un-burns so a ledger-read outage
+          // can't exhaust the money-attempt cap without ever
+          // touching the domain. Only money rows carry the mark.
+          decrementEffectAttempt: money,
         });
         if (!landed) return lostLease();
         return {

@@ -96,7 +96,13 @@ export function boundShipmentId(
       ),
     };
   }
-  if (payloadId !== undefined && payloadId !== bound) {
+  // Case-insensitive like the pid derivation (R6 H-3): the binding is
+  // one business id — `Order`/`ORDER` must not route around it. The
+  // domain call still sees the recorded casing.
+  if (
+    payloadId !== undefined &&
+    payloadId.toLowerCase() !== bound.toLowerCase()
+  ) {
     return {
       denied: reject(
         SC_SHIPMENT_MISMATCH,

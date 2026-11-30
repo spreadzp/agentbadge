@@ -199,7 +199,10 @@ describe("sweeper leg 1: due PENDING drain (245-5)", () => {
     const res = await sweepOnce(deps);
     expect(res).toMatchObject({ due: 1, failed: 1 });
     const row = await journal.getByCommandId("bad-1");
-    expect(row?.status).toBe("FAILED");
+    // R6 M-9: corrupt rows land CANCELLED like the claim path — a
+    // corrupt row is not a step failure and must not become a
+    // malformed retry source.
+    expect(row?.status).toBe("CANCELLED");
     expect(row?.lastError).toMatch(/COMMAND_UNPARSABLE/);
     const res2 = await sweepOnce(deps);
     expect(res2.due).toBe(0);

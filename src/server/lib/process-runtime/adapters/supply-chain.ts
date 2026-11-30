@@ -16,8 +16,7 @@
  * domain (sc-state.ts holds the helpers). Boundary errors + domain
  * guard refusals (ShipmentOrderError) → REJECTED — a refusal, never
  * a failure mark; only unknown state stays FAILED (R2 H-4).
- * (adapters/ is exempt from the kernel purity scan — it may import
- * the domain + @agentbadge/database types.)
+ * (adapters/ is exempt from the kernel purity scan — domain imports OK.)
  */
 import {
   acceptShipment,
@@ -48,6 +47,7 @@ import {
   reconciled,
   rejectOutcome,
   SC_INVALID_PAYLOAD,
+  SC_PLAN_UNRESOLVED,
   type ScStepType,
 } from "./sc-state";
 import type {
@@ -80,6 +80,12 @@ export {
   SC_SHIPMENT_UNBOUND,
 } from "./sc-state";
 
+const planUnresolved = (hopIndex: number, what: string) =>
+  rejectOutcome(
+    SC_PLAN_UNRESOLVED,
+    `hop ${hopIndex} ${what} not derivable from the plan`,
+  );
+
 async function run(
   stepType: ScStepType,
   command: ExecutionCommand,
@@ -92,8 +98,7 @@ async function run(
       "deps.shipment.ledger is not configured",
     );
   }
-  // Acting identity = the CHECKED wallet ONLY (R3 H-4 — no
-  // actorRef fallback: satisfy-with-A spend-as-B is closed).
+  // Acting identity = the CHECKED wallet ONLY (R3 H-4 — no actorRef fallback).
   const actor = evmAddressOf(command.actorRef, ctx);
   if (!actor) {
     return rejectOutcome(
@@ -168,12 +173,7 @@ async function run(
         const r0 = reconciled(stepType, rs.state, actor, p.data.hopIndex);
         if (r0) return r0;
         const hop = rs.state?.hops.find((h) => h.hopIndex === p.data.hopIndex);
-        if (!hop?.receiver) {
-          return rejectOutcome(
-            "SC_PLAN_UNRESOLVED",
-            `hop ${p.data.hopIndex} receiver not derivable from the plan`,
-          );
-        }
+        if (!hop?.receiver) return planUnresolved(p.data.hopIndex, "receiver");
         if (ctx.signal?.aborted) return aborted();
         await handoffHop(
           bound.id,
@@ -215,10 +215,7 @@ async function run(
         if (r0) return r0;
         const hop = rs.state?.hops.find((h) => h.hopIndex === p.data.hopIndex);
         if (!hop?.receiver || !hop.planAmountUsdc) {
-          return rejectOutcome(
-            "SC_PLAN_UNRESOLVED",
-            `hop ${p.data.hopIndex} receiver/amount not derivable from the plan`,
-          );
+          return planUnresolved(p.data.hopIndex, "receiver/amount");
         }
         if (ctx.signal?.aborted) return aborted();
         await settleHop(
@@ -230,7 +227,11 @@ async function run(
           deps as ShipmentDeps & {
             executor: NonNullable<ShipmentDeps["executor"]>;
           },
-          { ...(p.data.rail ? { rail: p.data.rail } : {}) },
+          {
+            ...(p.data.rail ? { rail: p.data.rail } : {}),
+            // R6 H-4: step op identity — chain executor dedups orphan-vs-retry on it.
+            ...(ctx.idempotencyKey ? { idempotencyKey: ctx.idempotencyKey } : {}),
+          },
         );
         return { status: "DONE", result: { settled: p.data.hopIndex } };
       }
@@ -246,12 +247,7 @@ async function run(
         const r0 = reconciled(stepType, rs.state, actor, p.data.hopIndex);
         if (r0) return r0;
         const hop = rs.state?.hops.find((h) => h.hopIndex === p.data.hopIndex);
-        if (!hop?.receiver) {
-          return rejectOutcome(
-            "SC_PLAN_UNRESOLVED",
-            `hop ${p.data.hopIndex} receiver not derivable from the plan`,
-          );
-        }
+        if (!hop?.receiver) return planUnresolved(p.data.hopIndex, "receiver");
         if (ctx.signal?.aborted) return aborted();
         const { outcome: _o, shipmentId: _s, hopIndex: _h, ...extra } = p.data;
         await verifyHop(

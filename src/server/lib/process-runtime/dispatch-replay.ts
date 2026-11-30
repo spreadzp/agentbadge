@@ -248,21 +248,24 @@ export async function preInsertAuthorize(
         ss.denied.message,
       );
     }
-    // Single-flight (R4 H-3): a RUNNING sibling may be mid-domain-
-    // call right now. Post-insert this is a DEFER (reschedule);
-    // pre-insert there is no row to reschedule — the honest outcome
-    // is a DENIED verdict the caller can re-issue after.
+    // Single-flight (R4 H-3 + R6 H-2): a RUNNING sibling may be
+    // mid-domain-call; a PENDING sibling is already the step's next
+    // attempt — a fresh row on top of either is flood (a walletless
+    // caller stacked 1,999 PENDING rows through the system.* `any`
+    // pocket; the initiator binding is the fix, this is the belt).
+    // Post-insert this is a DEFER; pre-insert there is no row to
+    // reschedule — DENIED is the honest verdict the caller re-issues.
     const sibling = history.find(
       (h) =>
         h.stepId === command.stepId &&
         h.commandId !== command.commandId &&
-        h.status === "RUNNING",
+        (h.status === "RUNNING" || h.status === "PENDING"),
     );
     if (sibling) {
       return denied(
         command.commandId,
         CHECK_DENY.STEP_IN_FLIGHT,
-        `step "${command.stepId}" has in-flight sibling ${sibling.commandId} — single-flight`,
+        `step "${command.stepId}" has ${sibling.status} sibling ${sibling.commandId} — single-flight`,
       );
     }
     const missing = step.dependsOn.filter((d) => !ss.doneSteps.has(d));

@@ -47,8 +47,17 @@ export interface HopJobExecutor {
    * client. Returns the onchain job id + optional creation txHash.
    */
   createJob(hop: HopJobSpec): Promise<HopJobRef>;
-  /** Settle the hop's job (pays the receiver). Returns settle txHash. */
-  settle(jobId: string, amountUsdc: string): Promise<{ txHash?: string }>;
+  /** Settle the hop's job (pays the receiver). Returns settle txHash.
+   *  `idempotencyKey` is the caller's operation identity (kernel:
+   *  `pid:stepId`) — implementations that buffer/broadcast may dedup
+   *  on it; the contract is that a dedup layer must return the
+   *  COMMITTED result only, never a provably-uncommitted attempt
+   *  (245-9 R6 H-4). */
+  settle(
+    jobId: string,
+    amountUsdc: string,
+    opts?: { idempotencyKey?: string },
+  ): Promise<{ txHash?: string }>;
 }
 
 /** What a hop job must carry — evaluator = next hop's receiver. */

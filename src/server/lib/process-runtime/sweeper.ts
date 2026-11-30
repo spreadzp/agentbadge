@@ -115,8 +115,11 @@ export async function sweepOnce(deps: SweeperDeps): Promise<SweepResult> {
         parsed.command.stepId !== row.stepId ||
         parsed.command.kind !== row.kind;
       if (corrupt) {
-        // A row that can never re-parse would re-loop forever — fail
-        // it terminally. Claim under the instance lock so the pass
+        // A row that can never re-parse would re-loop forever — land
+        // CANCELLED, matching the claim path's COMMAND_ROW_MISMATCH
+        // (R6 M-9): a corrupt row is not a step FAILURE — FAILED
+        // would halt the step and become a malformed retry source,
+        // stranding it. Claim under the instance lock so the pass
         // can't race a live dispatch on the same pid (M-11).
         const reasonCode = !parsed.ok
           ? "COMMAND_UNPARSABLE"
@@ -128,7 +131,7 @@ export async function sweepOnce(deps: SweeperDeps): Promise<SweepResult> {
           const lease = { owner: "sweeper", untilMs: now() + (deps.leaseMs ?? 30_000) };
           if (await journal.claim(row.commandId, lease)) {
             await journal.complete(row.commandId, {
-              status: "FAILED",
+              status: "CANCELLED",
               result: { reasonCode, message },
               lastError: `${reasonCode}: ${bound(message)}`,
             }, lease);

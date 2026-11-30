@@ -17,8 +17,11 @@
  * rather than blocking the step forever on an unbounded guess.
  */
 
-/** Bounded grace after which an orphan is assumed settled (R5 H-5). */
-const ORPHAN_GRACE_MS = 300_000;
+/** Bounded grace after which an orphan is assumed settled (R5 H-5).
+ *  Exported so dispatch-exec can clamp the executor timeout BELOW it —
+ *  a timeout longer than the grace would let the mark expire mid-call
+ *  (R6 M-5). */
+export const ORPHAN_GRACE_MS = 300_000;
 
 /** key `pid:stepId` → live-until (ms epoch). */
 const ORPHANS = new Map<string, number>();

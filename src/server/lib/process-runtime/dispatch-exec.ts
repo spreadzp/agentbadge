@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import type { ExecutionCommand } from "./commands";
 import { claimCommandRow } from "./dispatch-claim";
 import { withProcessLock } from "./locks";
-import { markOrphanLive, orphanLiveUntil } from "./orphans";
+import { markOrphanLive, ORPHAN_GRACE_MS, orphanLiveUntil } from "./orphans";
 import { CHECK_BUDGET_MS, MONEY_ATTEMPT_MAX, preExecLeg } from "./dispatch-preexec";
 import { deepFreeze } from "./workflows/registry";
 import type { DispatchDeps, DispatchOutcome } from "./dispatch";
@@ -30,7 +30,13 @@ export async function executeClaimed(
 ): Promise<DispatchOutcome> {
   const now = deps.now ?? Date.now;
   const journal = deps.journal;
-  const timeoutMs = deps.executorTimeoutMs ?? DEFAULT_EXECUTOR_TIMEOUT_MS;
+  // The timeout must stay below the orphan grace (R6 M-5): the
+  // entry-stamped mark would otherwise expire mid-call and a
+  // requeued row could re-enter while the orphan still runs.
+  const timeoutMs = Math.min(
+    deps.executorTimeoutMs ?? DEFAULT_EXECUTOR_TIMEOUT_MS,
+    ORPHAN_GRACE_MS - 1_000,
+  );
   // leaseMs derives from the timeout + check budget (R2 H-5): a caller
   // pinning leaseMs below that margin is a config bug — fail fast.
   const leaseMs = deps.leaseMs ?? timeoutMs + CHECK_BUDGET_MS;
@@ -188,7 +194,10 @@ export async function executeClaimed(
           deps: sharedDeps,
           step,
           instance: instance ?? undefined,
-          matchedWallet: check.matchedWallet,
+          // Frozen (R6 nit): the same object is re-read post-call for
+          // the executedWallet annotation — an executor mutating it
+          // must not rewrite which wallet actually executed.
+          matchedWallet: deepFreeze(check.matchedWallet),
           signal: ac.signal,
           attempt: claimed.attempt ?? 1,
           runtimeChainId: deps.runtimeChainId,

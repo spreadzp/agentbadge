@@ -16,25 +16,12 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { PROCESS_INSTANCE_ID_RE } from "./commands";
 import type { InstancePort, JournalPort } from "./ports";
-import {
-  ActorRefSchema,
-  type ActorRef,
-  type RuntimeWorkflowDefinition,
-} from "./types";
-import { canonicalJson, definitionHash } from "./workflows/registry";
-import {
-  getProcess,
-  initCommandId,
-  PROCESS_INIT_KIND,
-  PROCESS_INIT_STEP_ID,
-  reconstructInstance,
-  type ProcessInitPayload,
-} from "./instance-project";
+import type { ActorRef, RuntimeWorkflowDefinition } from "./types";
+import { getProcess } from "./instance-project";
 
-// Moved to instance-project.ts for the max-lines limit (same
-// module — re-export keeps the import surface unchanged).
+// Moved to instance-project.ts / instance-start.ts for the max-lines
+// limit (same module — re-export keeps the import surface unchanged).
 export {
   getProcess,
   HISTORY_READ_LIMIT,
@@ -45,6 +32,13 @@ export {
   type ProcessInitPayload,
   type ProcessView,
 } from "./instance-project";
+export {
+  SHIPMENT_PID_PREFIX,
+  shipmentProcessInstanceId,
+  startProcess,
+  type StartProcessArgs,
+  type StartProcessResult,
+} from "./instance-start";
 
 export type ProcessStatus = "ACTIVE" | "COMPLETED" | "FAILED" | "CANCELLED";
 
@@ -78,6 +72,14 @@ export interface ProcessRuntimeDeps {
    */
   authorizeStart: (args: {
     initiator?: ActorRef;
+    /**
+     * The authenticated caller when the entry point has one (R6 H-3):
+     * wiring requires caller ≡ initiator — a route must not be able to
+     * register a VICTIM's wallet as initiator/cancel authority on a
+     * pid it squatted. Callers without auth (tests, internal jobs)
+     * omit it and keep the initiator-shape-only checks.
+     */
+    caller?: ActorRef;
     workflowId: string;
     version: string;
     context?: Record<string, unknown>;
@@ -102,180 +104,6 @@ export interface ProcessRuntimeDeps {
 }
 
 export const newProcessInstanceId = (): string => `proc:${randomUUID()}`;
-
-export interface StartProcessArgs {
-  workflowId: string;
-  version: string;
-  context?: Record<string, unknown>;
-  /** REQUIRED (R3 H-5): the recorded starter is the cancel
-   *  authority — an initiator-less instance can never be cancelled
-   *  (wiring returns `none`, fail-closed). */
-  initiator: ActorRef;
-  /**
-   * Caller-chosen id for idempotent start (e.g. shipment-bound —
-   * see deriveProcessInstanceId). Default: generated `proc:<uuid>`.
-   */
-  processInstanceId?: string;
-}
-
-/**
- * One-instance-per-binding (R3 H-5): a domain can bind the pid to a
- * business id — `sc:<shipmentId>` makes a second start on the same
- * shipment a replay/REPLAY_MISMATCH, never a second instance. Ids
- * stay inside PROCESS_INSTANCE_ID_RE ([\w:.-]).
- */
-export const SHIPMENT_PID_PREFIX = "sc:";
-export const shipmentProcessInstanceId = (shipmentId: string): string =>
-  `${SHIPMENT_PID_PREFIX}${shipmentId}`;
-export type StartProcessResult =
-  | { ok: true; instance: ProcessInstance; replayed: boolean }
-  | {
-      ok: false;
-      rejection: { code: string; message: string };
-    };
-
-/**
- * startProcess — create an instance: validate the definition exists,
- * then journal the deterministic init row (commandId init:<pid> —
- * UNIQUE, so a repeated start replays, never double-creates).
- */
-export async function startProcess(
-  args: StartProcessArgs,
-  deps: ProcessRuntimeDeps,
-): Promise<StartProcessResult> {
-  // version "auto" → wiring derives the definition version from the
-  // start context (R2 H-3) — the caller can't pin a weaker shape.
-  const version =
-    args.version === "auto" && deps.resolveStartVersion
-      ? deps.resolveStartVersion(args.workflowId, args.context)
-      : args.version;
-  if (version === undefined) {
-    return {
-      ok: false,
-      rejection: {
-        code: "VERSION_UNRESOLVED",
-        message: `version "auto" for ${args.workflowId} did not resolve from context`,
-      },
-    };
-  }
-  const def = deps.resolveWorkflow(args.workflowId, version);
-  if (!def) {
-    return {
-      ok: false,
-      rejection: {
-        code: "WORKFLOW_NOT_FOUND",
-        message: `no definition ${args.workflowId}@${version}`,
-      },
-    };
-  }
-  // R4 audit M-10: the recorded initiator is a journal-trusted
-  // ActorRef — schema-validate it like every boundary value, or a
-  // malformed caller shape lands on the init row as cancel authority.
-  const initiator = ActorRefSchema.safeParse(args.initiator);
-  if (!initiator.success) {
-    return {
-      ok: false,
-      rejection: {
-        code: "INITIATOR_INVALID",
-        message: "initiator is not a valid ActorRef",
-      },
-    };
-  }
-  // Bounded start context (R4 M-10): it lands inside the 64KB journal
-  // payload — an unbounded blob could starve the init row or bloat
-  // every history read.
-  const contextBytes = JSON.stringify(args.context ?? null).length;
-  if (contextBytes > 8_192) {
-    return {
-      ok: false,
-      rejection: {
-        code: "CONTEXT_TOO_LARGE",
-        message: `start context is ${contextBytes}B — exceeds 8192B bound`,
-      },
-    };
-  }
-  const pid = args.processInstanceId ?? deps.genInstanceId?.() ?? newProcessInstanceId();
-  // The pid must parse as a command's processInstanceId (R5 M-7):
-  // a caller-chosen id outside PROCESS_INSTANCE_ID_RE would journal
-  // an init row whose every later command DENIES at parse — the
-  // instance is unreachable forever (e.g. sc: + a 128-char
-  // shipmentId overflows the 128-char pid bound).
-  if (!PROCESS_INSTANCE_ID_RE.test(pid)) {
-    return {
-      ok: false,
-      rejection: {
-        code: "PID_INVALID",
-        message: `processInstanceId does not match ${PROCESS_INSTANCE_ID_RE}`,
-      },
-    };
-  }
-  const authz = deps.authorizeStart({
-    initiator: initiator.data,
-    workflowId: args.workflowId,
-    version,
-    context: args.context,
-    // The pid must be known at authorization time (R4 H-4): wiring
-    // binds it to the business id in context (one-instance-per-binding).
-    processInstanceId: pid,
-  });
-  if (!authz.ok) {
-    return {
-      ok: false,
-      rejection: { code: authz.code, message: authz.message },
-    };
-  }
-  // The pid becomes a journal key — it must re-parse everywhere
-  // (commands, sweeper, ops route); reject ids outside the contract.
-  if (!PROCESS_INSTANCE_ID_RE.test(pid)) {
-    return {
-      ok: false,
-      rejection: {
-        code: "INVALID_INSTANCE_ID",
-        message: `processInstanceId "${pid.slice(0, 64)}" is not a valid id`,
-      },
-    };
-  }
-  const payload: ProcessInitPayload = {
-    workflowId: args.workflowId,
-    version,
-    definitionHash: definitionHash(def),
-    ...(args.context ? { context: args.context } : {}),
-    initiator: initiator.data,
-  };
-  const ins = await deps.journal.insert({
-    commandId: initCommandId(pid),
-    processInstanceId: pid,
-    stepId: PROCESS_INIT_STEP_ID,
-    kind: PROCESS_INIT_KIND,
-    status: "DONE",
-    payload,
-  });
-  // A duplicate is a replay ONLY for an identical request (audit
-  // M-5): a same-pid start with different workflow/context is a
-  // conflict — the recorded init row wins and the caller is told.
-  if (ins.duplicate) {
-    const recorded = ins.entry.payload as ProcessInitPayload;
-    const same =
-      canonicalJson({ ...recorded, definitionHash: undefined }) ===
-      canonicalJson({ ...payload, definitionHash: undefined });
-    if (!same) {
-      return {
-        ok: false,
-        rejection: {
-          code: "REPLAY_MISMATCH",
-          message: `instance ${pid} exists with different start parameters`,
-        },
-      };
-    }
-  }
-  const view = await getProcess(pid, deps);
-  return {
-    ok: true,
-    instance: view?.instance ??
-      reconstructInstance(pid, [], def, payload),
-    replayed: ins.duplicate,
-  };
-}
 
 /**
  * journalInstancePort — the InstancePort backed by journal-derived

@@ -74,8 +74,12 @@ export function resolveRetrySource(
       );
     }
     if (!isSystemKind(c.kind)) return { command: c };
-    // The source is a system envelope (a failed retry) — follow its
-    // retryOf to the root domain command.
+    // A non-retry system kind with no retryOf link IS the root — a
+    // failed TimeoutStep/WakeStep retries as itself, as SYSTEM
+    // (R6 M-3: refusing here made system commands un-retryable).
+    if (c.kind !== "RetryStep") return { command: c };
+    // The source is a retry envelope (a failed retry) — follow its
+    // retryOf to the root command.
     const next = (c.payload as { retryOf?: unknown }).retryOf;
     if (typeof next !== "string") {
       return malformed(
