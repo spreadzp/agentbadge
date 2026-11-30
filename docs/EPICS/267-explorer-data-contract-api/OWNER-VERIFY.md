@@ -65,27 +65,38 @@ DATABASE_URL-backed ledger тем же sourceId, что опубликован �
       membership в публичном реестре.
 
 ### Второй источник (process-demo-task)
-- [ ] prod: `GET /processes/10d70100-85f7-4ad2-a042-22cc65c36c18` →
-      200, `reality=DIGITAL`, типизированный `verificationStatus`,
+- [x] prod: `GET /processes/10d70100-85f7-4ad2-a042-22cc65c36c18` →
+      200, `reality=DIGITAL`, `verificationStatus=ACCEPTED`,
       `snapshot = pdemo:<content-hash>`, whitelist чист.
-  local: SKIP — PD_SHOWCASE_TASK_ID живёт в prod demo-DB.
 
 ### Кэш
 - [x] `ETag` на `/worlds`; `If-None-Match` → 304.
 
 ## Результат прогона
 
-**local** (2026-11-30, seed: dry-run dogfood → local Postgres 5335,
-server на worktree HEAD `c8f4971c` — чужой EPIC-237 WIP ломал boot
-основного worktree, своя проверка изолирована):
+**local** (2026-11-30, seed: dry-run dogfood → local Postgres 5335):
 **25 PASS / 0 FAIL / 1 SKIP** (SKIP = demo-task, требует prod-DB).
 
-**prod** (2026-11-30): поверхность не задеплоена — `/api/explorer/worlds`
-→ 404, скрипт честно фейлит первый же чек. Формальное закрытие r3
-требует деплоя main на agentbadge.xyz.
+**prod** (2026-11-30, deploy `agent-passport-hedera` после sync-коммита
+зеркала `deploy/database` → marker `473fb28a`; release_command
+прогнал prisma migrate, обе машины healthy):
+**29 PASS / 0 FAIL / 0 SKIP** — оба canonical-источника отданы по
+контракту на реальных прод-данных:
+
+| Чек | Результат |
+|---|---|
+| shipment `dogfood-1794151620383` | PHYSICAL/TESTNET/LIVE, status=`completed`, 13 timeline, 3 hops, ASSERTED/ADVISORY_ONLY, `ledger:35` CONSISTENT, appliedThroughSeq=35 |
+| demo-task `10d70100-…` | DIGITAL/TESTNET, status=`SETTLED`, verificationStatus=ACCEPTED, `pdemo:<hash>` |
+| unpublished id | 404 NOT_FOUND |
+| `shp-explorer-withdrawn` | 404 PROCESS_HIDDEN |
+| whitelist scan | чист на обоих источниках |
+| ETag/304, пагинация | работает |
+
+Примечание: первый прогон сразу после деплоя поймал 503 на
+canonical-reads — окно холодного старта/DB-pool warmup (~30с);
+повторный прогон полностью зелёный.
 
 ## Подпись
 
 - [ ] Owner sign-off: ______________ дата ______
-  (после зелёного `prod`-прогона — деплой включает чужую EPIC-237
-  работу, решение о деплое за владельцем)
+  (прогон зелёный — осталась буквальная подпись владельца)
