@@ -11,3 +11,7 @@ lighthouserc.cjs
 *.md
 .windsurf/
 dist/
+
+# Explorer is a separate Next.js app — never copied into the server
+# image, but its node_modules/.next balloon the build context (~845MB).
+explorer/
