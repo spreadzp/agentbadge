@@ -7,7 +7,9 @@
  * Asset rows stay identity-only — quantities live exclusively on edges.
  */
 import { canonicalJson } from "./canonical-json";
+import { lineageCycleRejection } from "./constraints";
 import { decimalEquals, sumDecimalStrings } from "./decimal";
+import { ensureAssets } from "./registry";
 import {
   ASSET_OPERATION_ERROR,
   MergeAssetsInputSchema,
@@ -17,7 +19,6 @@ import {
   type AssetOperationResult,
   type AssetQuantityInput,
   type MergeAssetsInput,
-  type RegisteredAsset,
   type SplitAssetInput,
 } from "./types";
 
@@ -83,50 +84,6 @@ function conservationRejection(
   return null;
 }
 
-async function ensureAsset(
-  store: AssetLineageStorePort,
-  tenant: string | undefined,
-  input: AssetQuantityInput,
-): Promise<{ asset: RegisteredAsset } | { rejection: AssetOperationRejection }> {
-  const asset = await store.registerAsset({
-    tenant,
-    domain: input.assetRef.domain,
-    assetType: input.assetRef.assetType,
-    externalReferences: input.assetRef.externalReferences.map((r) => ({
-      namespace: r.namespace,
-      referenceType: r.referenceType,
-      value: r.value,
-    })),
-  });
-  if (
-    asset.domain !== input.assetRef.domain ||
-    asset.assetType !== input.assetRef.assetType
-  ) {
-    return {
-      rejection: {
-        code: ASSET_OPERATION_ERROR.IDENTITY_MISMATCH,
-        message: "external reference resolves to an asset with different domain/assetType",
-        field: "assetRef",
-      },
-    };
-  }
-  return { asset };
-}
-
-async function ensureAssets(
-  store: AssetLineageStorePort,
-  tenant: string | undefined,
-  inputs: readonly AssetQuantityInput[],
-): Promise<{ assets: RegisteredAsset[] } | { rejection: AssetOperationRejection }> {
-  const assets: RegisteredAsset[] = [];
-  for (const input of inputs) {
-    const ensured = await ensureAsset(store, tenant, input);
-    if ("rejection" in ensured) return ensured;
-    assets.push(ensured.asset);
-  }
-  return { assets };
-}
-
 function duplicateParticipant(
   ids: readonly string[],
   field: string,
@@ -153,9 +110,8 @@ async function operationAlreadyExists(
   );
 }
 
-/** Per-process mutex for the check→write duplicate window. Cross-process
- *  atomicity needs a persistence constraint/batch operation; that hardening
- *  belongs to 239-4 and the 239-6 audit rather than this domain layer. */
+/** Per-process operation mutex; cross-process write serialization is supplied
+ *  by AssetStore.withAssetWriteTransaction in the persistence adapter. */
 const inFlightOperations = new Map<string, Promise<unknown>>();
 async function serializedOperation(
   operationEventRef: unknown,
@@ -194,6 +150,10 @@ async function splitBody(
   const existing = await store.childrenOf(parentId);
   if (await operationAlreadyExists(existing, "SPLIT_FROM", operationKey)) {
     return reject(ASSET_OPERATION_ERROR.OPERATION_DUPLICATE, "split operationEventRef already exists");
+  }
+  for (const childId of childIds) {
+    const cycle = await lineageCycleRejection(store, parentId, childId);
+    if (cycle) return { ok: false, rejection: cycle };
   }
 
   const relationships = [];
@@ -238,6 +198,10 @@ async function mergeBody(
   if (await operationAlreadyExists(existing, "MERGED_FROM", operationKey)) {
     return reject(ASSET_OPERATION_ERROR.OPERATION_DUPLICATE, "merge operationEventRef already exists");
   }
+  for (const parentId of parentIds) {
+    const cycle = await lineageCycleRejection(store, parentId, child.id);
+    if (cycle) return { ok: false, rejection: cycle };
+  }
 
   const relationships = [];
   for (const [index, parentInput] of input.parents.entries()) {
@@ -258,6 +222,31 @@ async function mergeBody(
   };
 }
 
+/** Domain rejections are deliberate non-writes: throw through the transaction
+ *  boundary so lazy registrations are rolled back too, then restore the
+ *  structured rejection outside the persistence adapter. */
+class AssetOperationRollback extends Error {
+  constructor(readonly result: AssetOperationResult) {
+    super("asset operation rejected");
+  }
+}
+
+async function transactionalOperation(
+  store: AssetLineageStorePort,
+  body: (tx: AssetLineageStorePort) => Promise<AssetOperationResult>,
+): Promise<AssetOperationResult> {
+  try {
+    return await store.withAssetWriteTransaction(async (tx) => {
+      const result = await body(tx);
+      if (!result.ok) throw new AssetOperationRollback(result);
+      return result;
+    });
+  } catch (err) {
+    if (err instanceof AssetOperationRollback) return err.result;
+    throw err;
+  }
+}
+
 export async function splitAsset(
   input: SplitAssetInput,
   store: AssetLineageStorePort,
@@ -268,7 +257,9 @@ export async function splitAsset(
     }
     const parsed = SplitAssetInputSchema.safeParse(input);
     if (!parsed.success) return zodRejection(parsed.error.issues);
-    return await serializedOperation(parsed.data.operationEventRef, () => splitBody(parsed.data, store));
+    return await serializedOperation(parsed.data.operationEventRef, () =>
+      transactionalOperation(store, (tx) => splitBody(parsed.data, tx)),
+    );
   } catch (err) {
     return storeFailure(err);
   }
@@ -284,7 +275,9 @@ export async function mergeAssets(
     }
     const parsed = MergeAssetsInputSchema.safeParse(input);
     if (!parsed.success) return zodRejection(parsed.error.issues);
-    return await serializedOperation(parsed.data.operationEventRef, () => mergeBody(parsed.data, store));
+    return await serializedOperation(parsed.data.operationEventRef, () =>
+      transactionalOperation(store, (tx) => mergeBody(parsed.data, tx)),
+    );
   } catch (err) {
     return storeFailure(err);
   }

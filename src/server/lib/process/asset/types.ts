@@ -93,6 +93,7 @@ export interface RegisteredAsset {
   tenant: string;
   domain: string;
   assetType: string;
+  externalReferences: AssetStoreReference[];
 }
 
 export interface AssetRelationshipEdge {
@@ -114,6 +115,10 @@ export interface AssetLineageStorePort {
     externalReferences: AssetStoreReference[];
   }): Promise<RegisteredAsset>;
   findByRef(ref: AssetStoreReference & { tenant?: string }): Promise<RegisteredAsset | null>;
+  getById(assetId: string): Promise<RegisteredAsset | null>;
+  withAssetWriteTransaction<T>(
+    fn: (store: AssetLineageStorePort) => Promise<T>,
+  ): Promise<T>;
   addRelationship(input: {
     parentAssetId: string;
     childAssetId: string;
@@ -133,6 +138,8 @@ export const ASSET_OPERATION_ERROR = {
   UNIT_MISMATCH: "ASSET_UNIT_MISMATCH",
   OPERATION_DUPLICATE: "ASSET_OPERATION_DUPLICATE",
   IDENTITY_MISMATCH: "ASSET_IDENTITY_MISMATCH",
+  CYCLE_DETECTED: "ASSET_CYCLE_DETECTED",
+  CYCLE_CHECK_TRUNCATED: "ASSET_CYCLE_CHECK_TRUNCATED",
   STORE_ERROR: "ASSET_STORE_ERROR",
 } as const;
 export type AssetOperationErrorCode =
