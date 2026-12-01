@@ -222,6 +222,8 @@ export interface CacheEnvConfig {
 
 export type { ProcessRuntimeEnvConfig } from "./process-runtime-types";
 import type { ProcessRuntimeEnvConfig } from "./process-runtime-types";
+export type { PolicyEngineEnvConfig } from "./policy-engine-types";
+import type { PolicyEngineEnvConfig } from "./policy-engine-types";
 export interface AppConfig {
   chainMode: ChainMode;
   hederaOperatorId: string;
@@ -264,4 +266,6 @@ export interface AppConfig {
   ai?: AiEnvConfig;
   /** EPIC-245 — present only when PROCESS_RUNTIME_ENABLED=true. */
   processRuntime?: ProcessRuntimeEnvConfig;
+  /** EPIC-246 — present only when POLICY_ENGINE_ENABLED=true. */
+  policyEngine?: PolicyEngineEnvConfig;
 }
