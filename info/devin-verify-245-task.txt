@@ -1,0 +1,34 @@
+# Cloud-Devin verification: EPIC-245 process-runtime — production feature checklist
+
+You are an INDEPENDENT VERIFIER of a production dogfood. READ-ONLY task — **no code changes, no commits, no PRs**. Your output is a verification report posted as your final session message.
+
+## Context
+
+EPIC-245 shipped a durable process runtime (execution journal, dispatch, sweeper, system steps, supply-chain executor adapter) to production at https://agentbadge.xyz (repo: spreadzp/agentbadge, hackathon/server). On 2026-12-01 a live 1-hop supply-chain process ran end-to-end on arc-testnet (chainId 5042002) driven from inside the prod machine:
+
+- shipmentId: `shp-dogfood245-2` — instance pid `sc:shp-dogfood245-2`, status COMPLETED
+- ledger events: work_offer, work_accept, handoff, pay, verify
+- settle tx: https://testnet.arcscan.app/tx/0x96dc77bbf7bb318ab8eb4e8b07ee99e507ad4c115b296feeb74707cbed4a52eb (jobId 70 on ERC-8183 ref contract 0x0049e5362736c933055e502b3cf3ba90cc0bf6a0)
+- an earlier contour bug artefact: jobId 69 (unfunded) exists from tx 0x3891eb2a8d5627753b75ec6c400f0b89ee776701f31069a787fde3b67d82096b
+
+## Checklist — verify each item, output PASS/FAIL/SKIP per line with evidence
+
+1. **Onchain escrow truth**: settle tx 0x96dc77bb… is status=success on arc-testnet; the ref contract's job 70 is in Completed state; budget was 0.01 USDC (10000 micro-USDC); provider 0x0566F874e6F4C5D7A1C4271DEfeEe27DbE900938 received the payout. Use public RPC https://rpc.blockdaemon.testnet.arc.io or the explorer.
+2. **Payment conservation**: provider EOA gained the hop amount minus only gas; client (0xc9fA59e889c25b7f0b9494ed5c6bC62fe7EcCC56) funded the escrow. No third-party funds involved.
+3. **Contour isolation**: the job lives ONLY on testnet — the same contract address family on mainnet must not show job 70 as a dogfood artefact (check what you can read; note if unverifiable).
+4. **Code review spot-checks** (clone the repo, branch main):
+   a. `src/server/wiring/sc-executor-wire.ts` — confirm: executor wiring throws when roles share an EOA; evaluator signs via explicit SC key, never venue role keys.
+   b. `src/config/env/process-runtime.ts` — confirm: PROCESS_SC_EXECUTOR requires chainId 5042002, both SC keys, and never inherits ARC_RPC_URL.
+   c. `src/server/lib/venue/chain.ts` — confirm: resolveVenueNetwork("testnet") ignores ARC_RPC_URL when override is explicit.
+   d. `src/server/lib/process-runtime/adapters/supply-chain.ts` — confirm: money fields never come from caller payload (plan-derived), SC_EXECUTOR_UNCONFIGURED fail-closed when executor absent.
+5. **Feature-flag bypass**: with PROCESS_RUNTIME_ENABLED unset, the process runtime is fully bypassed — grep evidence that consumers gate on config.processRuntime?.enabled (cite file:line).
+6. **Journal durability contract**: `packages/database` execution-journal — confirm occurrences are monotonic per pid and payload capped (cite the migration or store code).
+7. **Production health**: https://agentbadge.xyz/health returns 200; agent card at /.well-known/agent-card.json serves JSON.
+8. **Ops route auth**: the process ops route (find it in src/server/routes/ops/) — confirm it requires operator credential (cite the auth check) and is not publicly reachable without it (you may probe https://agentbadge.xyz — expect 401/403/404, do not brute force).
+
+## Rules
+
+- READ ONLY: no code changes, no writes to any chain, no sign-ups, no spam. Public reads + repo reading only.
+- For anything you cannot access (prod DB, machine env), mark SKIP with what evidence would be needed.
+- If you need docs/secrets context, ask in the session and wait — the local operator watches this session (LOCAL-QUERY protocol).
+- Final message format: numbered checklist with PASS/FAIL/SKIP + one-line evidence each, then a verdict line `VERDICT: PASS` only if no FAIL items, else `VERDICT: FAIL`.
