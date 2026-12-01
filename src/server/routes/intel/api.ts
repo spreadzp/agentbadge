@@ -20,6 +20,7 @@ import { registerEntitlementAdminRoutes } from "./entitlement-admin";
 import { registerBillingRoutes } from "./billing";
 import { registerTransferRoutes } from "./transfer";
 import { registerSiteStatusRoute } from "./site-status";
+import { registerSelfserveRoutes } from "./selfserve";
 import { INTEL_KEY_MISSING, type IntelRouteDeps } from "./index";
 
 const DAY_MS = 86_400_000;
@@ -229,6 +230,7 @@ export function createIntelApiRoutes(deps: IntelRouteDeps): Hono {
   registerBillingRoutes(app, deps);
   registerTransferRoutes(app, deps);
   registerSiteStatusRoute(app, deps);
+  registerSelfserveRoutes(app, deps);
 
   return app;
 }
