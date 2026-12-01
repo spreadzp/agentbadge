@@ -157,8 +157,11 @@ Notes:
 - plugin: php lint+phpstan clean, 52/52 unit, e2e 16/16
 
 ### Operational debts (not caused by this slice, need owner attention)
-- prisma migration divergence in deploy/database blocks release_command —
-  deployed with release_command temporarily disabled (fly.toml restored, never committed)
+- ~~prisma migration divergence in deploy/database~~ **RESOLVED 2026-12-01** —
+  transient two-branch-tips graph state from parallel-worktree mirror syncs,
+  linearized by 9009d6cd + main merges; release_command path exits 0 on prod
+  (marker == graph tip == db ref, alternativeCount 0). Evidence:
+  MIGRATION-DIVERGENCE-REPORT.md
 - GitHub Actions deploy gate: run stuck `pending` with zero jobs, no gh admin rights
 - fly wireguard peer decayed mid-session; fixed via `fly agent restart`
 - follow-up slice: expiresAt/last_used_at columns on IntelSiteKey (blocked on @agentbadge/database npm publish chain)
