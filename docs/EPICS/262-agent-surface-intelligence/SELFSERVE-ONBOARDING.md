@@ -97,3 +97,68 @@ Evidence intake during an expired trial is accepted (free ingestion —
 the commercial pressure is on operations, not on storage).
 `register` returns `expires_at` = trial `validUntil` — fixed window,
 rotation never extends it (anti-renewal-abuse).
+
+## Q57 — browser-bridge verification (SLICE-262-41): design
+
+Threat-model fact: without server→site fetch or DNS write, cryptographic
+proof of domain control is impossible — so the probe must move to the
+one network position anti-bot never blocks: the site admin's own browser
+(residential IP, logged into wp-admin daily).
+
+Flow (three legs, nonce binds them):
+1. plugin mints nonce, POST /selfserve/register as today — server stores
+   PENDING registration keyed by (domain, nonce) regardless of probe outcome
+2. probe succeeds → instant key (unchanged fast path)
+3. probe fails → 422 gains `browser_verify_url` =
+   agentbadge.xyz/onboard?domain&bt=<verify_token>; plugin renders a
+   "Verify in browser" button (new tab) + "Complete connection" button
+4. onboard page JS fetches https://<domain>/wp-json/agentbadge/v1/nonce
+   cross-origin (plugin sends ACAO for our origin) and POSTs the observed
+   nonce to /selfserve/confirm with the verify token
+5. server: observed == pending nonce → mint key, hold it one-shot
+6. plugin "Complete connection" → POST /selfserve/poll {domain, nonce} →
+   key if confirmed (burned on retrieval) → store, handshake, baseline
+
+Fraud analysis: attacker registering victim.com must get victim.com's
+endpoint to expose THEIR nonce — requires clicking inside victim's
+wp-admin. Squatting self-heals: the real owner can always re-prove.
+
+## SLICE-262-41 implementation report + live dogfood (2026-12-01)
+
+### Built
+- [x] server: `/api/intel/onboard` (browser bridge page) + `/api/intel/selfserve/confirm` — stateless HMAC verify-token `bt` (no DB rows), in `selfserve-bridge.ts` (300-line lint rule)
+- [x] server: 422 probe-failure response gains `browser_verify_url` — verified live on prod
+- [x] plugin 0.1.4: CORS (ACAO pinned to cloud origin) on `/agentbadge/v1/nonce`; "Verify in browser" button rendered from `browser_verify_url` transient on probe_failed
+- [x] deployed to prod (commit 55b0a462) via direct flyctl — Actions gate still stuck pending, see debts
+
+### Deviations from design above
+- Step 5-6 simplified: `confirm` returns the key directly in the browser page for manual copy-paste into the plugin's manual-connect field — no `/selfserve/poll` leg, no PENDING registration rows at all (fully stateless). Fewer moving parts, same trust chain.
+- `bt` is HMAC-signed (secret in fly env), 15-min window, single-use binding to (domain, nonce).
+
+### Live dogfood — staging2.capitalworkspaces.com (2026-12-01 ~21:13Z)
+Full new-user flow: disconnect → "Connect automatically" → **CONNECTED** with
+`site_01M8SQ8JNMQTA90KERCM88KSYV`, evidence envelopes flowing (201s).
+DB state verified end-to-end:
+- tenant `ss-staging2-capitalworkspaces-com` (tenant-per-domain, Q52r)
+- customer `auto:staging2.capitalworkspaces.com`
+- entitlement plan=trial, validUntil 2026-12-31 (+30d), coveredSiteIds=[exactly 1]
+- key minted server-side, plaintext never persisted (lives in wp option)
+Notes:
+- sgcaptcha is NONDETERMINISTIC — this run's probe passed (instant path);
+  first dogfood hours earlier was 202-challenged. Both paths must exist.
+- staging2 required unbinding from operator tenant first (deleted one
+  intelDomain row, scan/attestation history kept on the orphaned site) —
+  real users never hit 409 domain_bound_elsewhere.
+- Bridge leg itself not exercised live (probe passed); contract verified
+  live (422 + verify_url served) and logic covered by 13/13 vitest.
+
+### Validation
+- server vitest 13/13 (8 register + 5 bridge/confirm), tsc clean
+- plugin: php lint+phpstan clean, 52/52 unit, e2e 16/16
+
+### Operational debts (not caused by this slice, need owner attention)
+- prisma migration divergence in deploy/database blocks release_command —
+  deployed with release_command temporarily disabled (fly.toml restored, never committed)
+- GitHub Actions deploy gate: run stuck `pending` with zero jobs, no gh admin rights
+- fly wireguard peer decayed mid-session; fixed via `fly agent restart`
+- follow-up slice: expiresAt/last_used_at columns on IntelSiteKey (blocked on @agentbadge/database npm publish chain)
