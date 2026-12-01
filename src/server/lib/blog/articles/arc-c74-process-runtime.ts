@@ -64,6 +64,11 @@ export const article: BlogArticle = {
     "sweeper-lease-recovery",
     "escrow-executor-adapter",
   ],
-  externalLinks: [],
+  externalLinks: [
+    {
+      platform: "devto",
+      url: "https://dev.to/spread2009/the-driver-died-mid-shipment-twice-the-process-finished-anyway-4i06",
+    },
+  ],
   content: arcC74ProcessRuntimeContent,
 };
