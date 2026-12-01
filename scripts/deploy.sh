@@ -28,6 +28,14 @@ echo "  GIT_COMMIT=${GIT_COMMIT}"
 echo "  BUILD_DATE=${BUILD_DATE}"
 echo ""
 
+# ── Pre-deploy DB backup (deploy-triggered, slot-deduped) ──────────
+# Policy: max one backup per slot (morning/noon/night) per day, only on
+# days with deploys. Runs BEFORE migrations touch anything. Non-blocking:
+# a wireguard blip must not cancel a deploy, but the warning is loud.
+if [ -x "scripts/backup-db.sh" ]; then
+  scripts/backup-db.sh --if-due || echo "⚠️  [deploy] DB backup FAILED — deploy continues, but prod has no fresh restore point"
+fi
+
 # ── Sync prisma migration assets → tracked deploy/database/ ─────────
 # Migrations run on the fly release machine from /app/deploy/database
 # (see fly.toml release_command). The dir is COMMITTED — CI checkouts must
