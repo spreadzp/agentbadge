@@ -1,0 +1,177 @@
+// EPIC-262 (SLICE-262-38): self-serve registration — nonce-probe proof
+// of installation control mints/rotates a trial site_key under a
+// per-domain tenant. Covers: happy path, probe failures, rotation with
+// fixed trial window (no free renewal), rate limits, expired trial.
+import { describe, it, expect, beforeEach } from "vitest";
+import { Hono } from "hono";
+import {
+  createMemoryIntelRegistry,
+  createIntelRegistryService,
+  type IntelRegistryStores,
+  type IntelRegistryService,
+} from "../../src/server/lib/intel/registry";
+import {
+  createMemoryEntitlementStore,
+  createMemoryEntitlementEventStore,
+  type IntelEntitlementStore,
+} from "../../src/server/lib/intel/entitlement";
+import { createIntelApiRoutes } from "../../src/server/routes/intel";
+import { resolveIntelSigningKey } from "../../src/server/lib/intel/keys";
+import type { IntelEnvConfig } from "../../src/config/env";
+import {
+  resetSelfserveRateLimits,
+  type NonceProbe,
+} from "../../src/server/routes/intel/selfserve";
+
+const key = resolveIntelSigningKey({
+  enabled: true,
+  keyId: "intel-test",
+  signingPrivateKey: Buffer.alloc(32, 7).toString("base64"),
+  evidenceRetentionDays: 0,
+} as IntelEnvConfig)!;
+
+const NONCE = "testnonce0123456789abcdef";
+const DOMAIN = "vietnam-dev.example.com";
+
+let stores: IntelRegistryStores;
+let registry: IntelRegistryService;
+let entitlements: IntelEntitlementStore;
+let app: Hono;
+let probeHolder: { probe: NonceProbe };
+
+const okProbe = (nonce = NONCE): NonceProbe => async () => ({
+  ok: true,
+  scheme: "https",
+  nonce,
+});
+
+beforeEach(async () => {
+  resetSelfserveRateLimits();
+  stores = createMemoryIntelRegistry();
+  registry = createIntelRegistryService(stores);
+  entitlements = createMemoryEntitlementStore();
+  probeHolder = { probe: okProbe() };
+  app = new Hono();
+  app.route(
+    "/api/intel",
+    createIntelApiRoutes({
+      key,
+      registry,
+      registryStores: stores,
+      entitlement: entitlements,
+      entitlementEvents: createMemoryEntitlementEventStore(),
+      nonceProbe: (d) => probeHolder.probe(d),
+    }),
+  );
+});
+
+const register = (body: Record<string, unknown>, ip = "1.2.3.4") =>
+  app.request("/api/intel/selfserve/register", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-forwarded-for": ip },
+    body: JSON.stringify(body),
+  });
+
+describe("self-serve register", () => {
+  it("mints a trial key on nonce proof — the key authenticates", async () => {
+    const res = await register({ domain: DOMAIN, nonce: NONCE });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.site_id).toMatch(/^site_/);
+    expect(body.site_key).toMatch(/^absk_/);
+    expect(body.plan).toBe("trial");
+    expect(body.rotated).toBe(false);
+    expect(body.probe_scheme).toBe("https");
+    expect(body.expires_at).toBeTruthy();
+
+    // the minted key authenticates against the registry
+    const auth = await registry.authenticateSiteKey(body.site_key);
+    expect(auth?.site_id).toBe(body.site_id);
+
+    // tenant per domain, trial assigned with 30d window
+    const tenant = await stores.tenants.bySlug(
+      `ss-${DOMAIN.replace(/[^a-z0-9]+/g, "-")}`,
+    );
+    expect(tenant).toBeTruthy();
+    const ent = await entitlements.getByTenant(tenant!.id);
+    expect(ent?.plan).toBe("trial");
+    expect(ent?.coveredSiteIds).toContain(body.site_id);
+    expect(body.expires_at).toBe(ent?.validUntil);
+  });
+
+  it("rejects nonce mismatch — control not proven", async () => {
+    probeHolder.probe = okProbe("differentnonce000000000");
+    const res = await register({ domain: DOMAIN, nonce: NONCE });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("nonce_mismatch");
+  });
+
+  it("rejects when the probe cannot read the endpoint", async () => {
+    probeHolder.probe = async () => ({
+      ok: false,
+      scheme: null,
+      nonce: null,
+      error: "probe_unreachable:timeout",
+    });
+    const res = await register({ domain: DOMAIN, nonce: NONCE });
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toBe("probe_failed");
+  });
+
+  it("validates domain and nonce shape", async () => {
+    expect((await register({ domain: "not a domain!!", nonce: NONCE })).status).toBe(400);
+    expect((await register({ domain: DOMAIN, nonce: "short" })).status).toBe(400);
+    expect((await register({ domain: DOMAIN })).status).toBe(400);
+  });
+
+  it("re-registration rotates the key and never extends the trial window", async () => {
+    const first = await (await register({ domain: DOMAIN, nonce: NONCE })).json();
+    const secondRes = await register({ domain: DOMAIN, nonce: NONCE });
+    expect(secondRes.status).toBe(200);
+    const second = await secondRes.json();
+    expect(second.rotated).toBe(true);
+    expect(second.site_id).toBe(first.site_id);
+    expect(second.site_key).not.toBe(first.site_key);
+    expect(second.expires_at).toBe(first.expires_at); // fixed window
+
+    // old key revoked, new key authenticates
+    expect(await registry.authenticateSiteKey(first.site_key)).toBeNull();
+    expect((await registry.authenticateSiteKey(second.site_key))?.site_id).toBe(first.site_id);
+  });
+
+  it("rate-limits per-domain rotations (3/day)", async () => {
+    await register({ domain: DOMAIN, nonce: NONCE });
+    await register({ domain: DOMAIN, nonce: NONCE });
+    await register({ domain: DOMAIN, nonce: NONCE });
+    const fourth = await register({ domain: DOMAIN, nonce: NONCE });
+    expect(fourth.status).toBe(429);
+  });
+
+  it("rate-limits per-IP across domains (10/day)", async () => {
+    for (let i = 0; i < 10; i++) {
+      const r = await register({ domain: `site${i}.example.com`, nonce: NONCE });
+      expect(r.status).toBe(200);
+    }
+    const eleventh = await register({ domain: "site10.example.com", nonce: NONCE });
+    expect(eleventh.status).toBe(429);
+  });
+
+  it("answers 402 once the trial window is over", async () => {
+    const first = await (await register({ domain: DOMAIN, nonce: NONCE })).json();
+    const tenant = await stores.tenants.bySlug(
+      `ss-${DOMAIN.replace(/[^a-z0-9]+/g, "-")}`,
+    );
+    const ent = await entitlements.getByTenant(tenant!.id);
+    // force the entitlement into the past — expired window
+    await entitlements.upsert({
+      ...ent!,
+      status: "expired",
+      validUntil: "2020-01-01T00:00:00.000Z",
+      graceUntil: "2020-01-08T00:00:00.000Z",
+    });
+    const res = await register({ domain: DOMAIN, nonce: NONCE });
+    expect(res.status).toBe(402);
+    expect((await res.json()).error).toBe("trial_expired");
+    expect(first.site_id).toBeTruthy();
+  });
+});

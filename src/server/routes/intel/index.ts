@@ -75,6 +75,11 @@ export interface IntelRouteDeps {
   billingSecrets?: { stripe?: string; freemius?: string };
   /** 0.6.37 — webhook dedupe/audit; absent → every delivery is claimed. */
   billingEvents?: import("../../lib/intel/billing").IntelBillingEventStore;
+  /**
+   * SLICE-262-38 — nonce-probe override for self-serve registration
+   * tests; production falls back to the SSRF-safe HTTP probe.
+   */
+  nonceProbe?: import("./selfserve").NonceProbe;
 }
 
 export const INTEL_KEY_MISSING = {
