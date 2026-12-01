@@ -562,3 +562,31 @@ R8 gate results:
   Pending: R9 confirmation re-audit — BLOCKED on arc budget guard
     (usage ~86% of 30-day window > 80% guard); needs window slide
     or explicit override.
+
+── Round 9 (re-audit 9): REQUEST CHANGES (narrow) — 0 Critical /
+   0 High / 2 Medium / 7 Low. Session 245-reaudit9-process-runtime;
+   report in reviews/process-runtime-REVIEW-R9.md.
+
+   Auditor verified every R8 fix as real in code; confirmed no double
+   pay on SC_LEDGER_APPEND_FAILED retry (executor dedups on jobId,
+   contract one-shot), ownership re-verifies post-insert before the
+   executor touches funds, instances.get is journal reconstruction
+   (the Low-1 fresh re-read is not void). "No path moves funds
+   wrongly" — second consecutive round.
+
+   Both Mediums are LATENT (sleeping under authenticateActor deny-all
+   + executor unwired — the same gates holding live funds):
+   R9-M-1 cancel-guard: CancelProcess admitted on FAILED instances
+     can strand a post-effect ledger failure (hop handed_off, USDC
+     paid, chain halted) + needsReconcile has no consumer.
+   R9-M-2 participant-flood: ownership-passing actors can hold the
+     pid lock queue open (measured 600/600 ticks locked) — strangers
+     fixed, participants not.
+
+── GATE CLOSED 2026-12-01 (owner decision): 245-9 DONE.
+   Rule applied: "nothing moves funds wrongly" two consecutive rounds
+   (R8, R9), 0C/0H, trend 2C/6H/11M → 0C/0H/2M/7L over 9 rounds.
+   Deferred exceptions (2M+7L) move into 245-10/245-11 scope — see
+   slice SLICE-245-9-arc-audit.md section «Закрытие» for the full
+   exception list and reviewer-suggested order. No R10 round needed:
+   latent-finding remediation is part of the executor wiring work.
