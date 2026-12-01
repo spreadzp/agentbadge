@@ -19,6 +19,7 @@ import {
 import { assignPlan } from "../src/server/lib/intel/entitlement";
 
 const domain = process.argv[2] ?? "pryme.studio";
+const customerName = process.argv[3] ?? null;
 const db = getDatabase();
 const stores = pickIntelRegistryStores(db);
 const registry = createIntelRegistryService(stores);
@@ -32,15 +33,20 @@ const tenant =
   (await registry.createTenant({ slug, name: "Pryme Studio" }));
 
 // site lookup by domain first (partial-run safe), else create under
-// the first customer of the tenant.
+// the named customer (argv[3]) or the first customer of the tenant.
 let site = null;
 const dom = await stores.domains.byHostname(domain);
 if (dom) site = await stores.sites.byId(dom.siteId);
 if (!site) {
   const customers = await stores.customers.forTenant(tenant.id);
   const customer =
-    customers[0] ??
-    (await registry.createCustomer(tenant.id, { name: "Pryme Studio" }));
+    (customerName
+      ? customers.find((c) => c.name === customerName) ??
+        (await registry.createCustomer(tenant.id, { name: customerName }))
+      : customers[0]) ??
+    (await registry.createCustomer(tenant.id, {
+      name: customerName ?? "Pryme Studio",
+    }));
   site = await registry.createSite(customer.id, { domains: [domain] });
 }
 const siteKey = (await registry.mintSiteKey(site.id)).plaintext;
