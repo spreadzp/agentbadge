@@ -13,8 +13,16 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy-production
-  cancel-in-progress: false
+  # v2 2026-12-01: the original `deploy-production` group's state was
+  # poisoned by a zombie run (pending, zero jobs, GitHub-documented
+  # abnormal state — cancellation does not clear the group). Renaming
+  # the group sidesteps the corrupted state. cancel-in-progress: true
+  # makes any future zombie self-healing — a new push always preempts
+  # a stuck run instead of queueing behind it forever. Risk accepted:
+  # a real deploy can be superseded mid-flight, but flyctl deploys are
+  # fast (~5min) and main pushes are deliberate.
+  group: deploy-production-v2
+  cancel-in-progress: true
 
 permissions:
   contents: read
