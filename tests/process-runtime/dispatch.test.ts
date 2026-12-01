@@ -199,11 +199,15 @@ describe("dispatch (245-3)", () => {
       dispatch(mkCmd(), deps),
       dispatch(mkCmd(), deps),
     ]);
-    // serialized — but the second is DENIED (step already DONE by first)
+    // serialized — the second is DENIED either way: pre-insert the
+    // gate sees the sibling's row under the pid lock (R7 M-3), or
+    // post-claim if the first already landed DONE.
     expect(executor.maxConcurrent).toBe(1);
     expect(r1.status).toBe("DONE");
     expect(r2.status).toBe("DENIED");
-    expect(r2.reasonCode).toBe("STEP_ALREADY_DONE");
+    expect(["STEP_IN_FLIGHT", "STEP_ALREADY_DONE"]).toContain(
+      r2.reasonCode,
+    );
   });
 
   it("nonexistent instance → DENIED INSTANCE_NOT_FOUND, no journal row", async () => {

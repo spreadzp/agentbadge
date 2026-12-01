@@ -15,6 +15,7 @@ import { getPrincipal } from "../../middleware/operatorAuth";
 import {
   PROCESS_INSTANCE_ID_RE,
   systemCommandId,
+  systemCommandIdFits,
   type ExecutionCommand,
 } from "../../lib/process-runtime/commands";
 import { getProcess } from "../../lib/process-runtime/instance";
@@ -53,6 +54,20 @@ const opsSystemActor = (principal: string): ActorRef => ({
     },
   ],
 });
+
+/** Operator retry budget per step — bounds row growth from a loop. */
+const MAX_STEP_RETRIES = 20;
+
+/** The retryOf link of a journalled row (R7 H-1): a row's payload IS
+ *  the whole stored ExecutionCommand, so the link lives at
+ *  `payload.payload.retryOf` — one level inside the row payload. */
+const storedRetryOf = (entry: {
+  payload: unknown;
+}): string | undefined => {
+  const cmd = entry.payload as ExecutionCommand | null;
+  const link = (cmd?.payload as { retryOf?: unknown } | undefined)?.retryOf;
+  return typeof link === "string" ? link : undefined;
+};
 
 export const retryStepHandler =
   (journal: () => JournalPort, runtimeDeps: () => DispatchDeps) =>
@@ -103,41 +118,80 @@ export const retryStepHandler =
         "step not found in the instance's workflow",
       );
     }
-    // Nothing to retry without a FAILED row — refuse BEFORE a
-    // command is minted so an operator loop can't flood rows.
-    const lastFailed = [...view.history]
+    // Current-state precondition (R7 H-1): the step is retryable when
+    // its newest FAILED row is NOT followed by a DONE — "any FAILED
+    // row ever" would let an operator re-run a recovered step, and a
+    // CANCELLED retry row doesn't change the underlying failure.
+    const stepRows = view.history.filter((h) => h.stepId === stepId);
+    const lastFailed = [...stepRows]
       .reverse()
-      .find((h) => h.stepId === stepId && h.status === "FAILED");
-    if (!lastFailed) {
+      .find((h) => h.status === "FAILED");
+    const recovered =
+      lastFailed !== undefined &&
+      stepRows
+        .slice(stepRows.indexOf(lastFailed) + 1)
+        .some((h) => h.status === "DONE");
+    if (!lastFailed || recovered) {
       return errorResponse(
         c,
         409,
         ErrorCodes.CONFLICT,
-        "step has no failed attempt to retry",
+        recovered
+          ? "step already completed — nothing to retry"
+          : "step has no failed attempt to retry",
       );
     }
-    // Retry of THIS failure's ROOT (R6 H-1): when the newest FAILED
-    // row is itself a RetryStep envelope, follow its retryOf link to
-    // the originating non-system command — every retry then points
-    // at the same target, occurrence is a real ordinal, and chain
-    // depth stays 1 (bounded 8 hops like the kernel's source walk).
+    // Idempotent operator loop (R7 H-1): a live retry row already
+    // carries the request — return its id instead of stacking rows.
+    const liveRetry = stepRows.find(
+      (h) =>
+        h.kind === "RetryStep" &&
+        (h.status === "PENDING" || h.status === "RUNNING"),
+    );
+    if (liveRetry) {
+      return errorResponse(
+        c,
+        409,
+        ErrorCodes.CONFLICT,
+        `retry already in flight: ${liveRetry.commandId}`,
+      );
+    }
+    // Retry of THIS failure's ROOT (R6 H-1, corrected R7): a journal
+    // row's payload IS the whole stored ExecutionCommand — retryOf
+    // lives at payload.payload.retryOf, not payload.retryOf (the R6
+    // read was one level up, so the walk never moved and every retry
+    // minted id :0 → REPLAY_MISMATCH forever). Walk the stored link
+    // ≤8 hops like the kernel's source walk.
     const byId = new Map(view.history.map((h) => [h.commandId, h]));
     let target = lastFailed;
     for (let hops = 0; hops < 8 && target.kind === "RetryStep"; hops++) {
-      const link = (target.payload as { retryOf?: unknown } | null)?.retryOf;
-      const next = typeof link === "string" ? byId.get(link) : undefined;
+      const next = byId.get(storedRetryOf(target) ?? "");
       if (!next) break;
       target = next;
     }
-    const occurrence = view.history.filter(
-      (h) =>
-        h.kind === "RetryStep" &&
-        h.stepId === stepId &&
-        (h.payload as { retryOf?: unknown } | null)?.retryOf ===
-          target.commandId,
-    ).length;
+    // occurrence = ALL RetryStep rows for the step in ANY status
+    // (R7 H-1): a denied `:0` retry must not replay its denial — the
+    // next request mints `:1`. Bounded so a loop can't grow rows.
+    const occurrence = stepRows.filter((h) => h.kind === "RetryStep").length;
+    if (occurrence >= MAX_STEP_RETRIES) {
+      return errorResponse(
+        c,
+        429,
+        ErrorCodes.CONFLICT,
+        `retry budget exhausted for step "${stepId}" (${MAX_STEP_RETRIES})`,
+      );
+    }
+    const minted = systemCommandId("RetryStep", id, stepId, occurrence);
+    if (!systemCommandIdFits(minted)) {
+      return errorResponse(
+        c,
+        409,
+        ErrorCodes.CONFLICT,
+        "pid/step encodes beyond the sys: command-id bound — step is unretryable",
+      );
+    }
     const command: ExecutionCommand = {
-      commandId: systemCommandId("RetryStep", id, stepId, occurrence),
+      commandId: minted,
       processInstanceId: id,
       stepId,
       kind: "RetryStep",

@@ -420,6 +420,7 @@ describe("R5 H-6: role-bound expectedActor", () => {
       processInstanceId: "sc:shp-r5",
       context: { shipmentId: "shp-r5" },
       initiator: AGENT_A, // no wallet refs
+      caller: AGENT_A,
     });
     expect(r.ok).toBe(false);
     expect((r as { code?: string }).code).toBe("INITIATOR_WALLET_REQUIRED");

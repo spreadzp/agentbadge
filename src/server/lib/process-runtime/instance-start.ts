@@ -109,10 +109,15 @@ export async function startProcess(
   // Bounded start context (R4 M-10): it lands inside the 64KB journal
   // payload — an unbounded blob could starve the init row or bloat
   // every history read. JSON.stringify THROWS on BigInt/cycles
-  // (R6 M-9): refuse instead of crashing the route.
+  // (R6 M-9): refuse instead of crashing the route. Measured in BYTES
+  // (R7 nit): `.length` counts UTF-16 code units — a multibyte
+  // context under the char bound overflows the byte bound.
   let contextBytes: number;
   try {
-    contextBytes = JSON.stringify(args.context ?? null).length;
+    contextBytes = Buffer.byteLength(
+      JSON.stringify(args.context ?? null),
+      "utf8",
+    );
   } catch {
     return {
       ok: false,

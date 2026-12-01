@@ -8,7 +8,9 @@
  *
  * Scope is deliberately in-process: the cross-replica anchor is the
  * DOMAIN's own dedup (supply-chain settles on hop.jobId; the chain
- * executor idempotency-keyes on it). The registry closes the
+ * executor dedups on the onchain job status — the forwarded
+ * idempotencyKey is a contract seam, inert until impls persist it).
+ * The registry closes the
  * same-process window the journal cannot see — a row rescheduled
  * after timeout looks claimable while its orphan is still live.
  *
@@ -26,7 +28,7 @@ export const ORPHAN_GRACE_MS = 300_000;
 /** key `pid:stepId` → live-until (ms epoch). */
 const ORPHANS = new Map<string, number>();
 
-const keyOf = (pid: string, stepId: string): string => `${pid}${stepId}`;
+const keyOf = (pid: string, stepId: string): string => `${pid}:${stepId}`;
 
 const prune = (now: number): void => {
   for (const [k, until] of ORPHANS) if (until <= now) ORPHANS.delete(k);

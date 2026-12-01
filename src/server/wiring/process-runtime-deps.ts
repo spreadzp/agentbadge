@@ -24,8 +24,8 @@ import { matchActor, walletRefsOf } from "../lib/process-runtime/checks-actors";
 import { roleBoundExpectedActor } from "./sc-actors";
 import type { ActorRef } from "../lib/process-runtime/types";
 
-// Actor map lives in sc-actors.ts (max-lines split) — re-exports keep
-// the import surface unchanged (ops route imports the deprecated name).
+// Actor map lives in sc-actors.ts (max-lines split) — re-export keeps
+// the import surface unchanged.
 export { roleBoundExpectedActor } from "./sc-actors";
 
 /**
@@ -109,7 +109,9 @@ export function buildRuntimeDispatchDeps(): DispatchDeps {
     authenticateActor: denyAllAuthenticateActor,
     // Executors see ONLY this record (R3 M-9): ShipmentDeps rides
     // here — the ambient deps (journal, auth seams) never leak into
-    // a domain adapter's surface.
+    // a domain adapter's surface. `executor` is deliberately UNWIRED
+    // until the 245-9 audit gate lifts — supply-chain.settle refuses
+    // SC_EXECUTOR_UNCONFIGURED (fail-closed, no live funds).
     executorDeps: {
       shipment: { ledger: getDatabase().econLedger },
     },
@@ -146,14 +148,30 @@ export function buildProcessRuntimeDeps(): ProcessRuntimeDeps {
       // An authenticated caller may only start AS itself (R6 H-3):
       // caller ≡ initiator under the deployment chain — a route can't
       // register a victim's wallet as the recorded cancel authority.
+      // R7 M-1: when the initiator carries chain wallets EVERY one
+      // must be in the caller's set — one shared wallet is not
+      // enough, or a caller holding A could smuggle `initiator =
+      // [A, victimB]` and silently co-opt B as cancel authority.
       if (a.caller !== undefined && a.initiator) {
         const chainId = getConfig().processRuntime?.chainId;
-        if (!matchActor(a.initiator, a.caller, chainId).ok) {
+        const iw = walletRefsOf(a.initiator, chainId);
+        const callerHas = new Set(
+          walletRefsOf(a.caller, chainId).map(
+            (r) => `${r.namespace}#${r.value.toLowerCase()}`,
+          ),
+        );
+        const ok =
+          iw.length > 0
+            ? iw.every((r) =>
+                callerHas.has(`${r.namespace}#${r.value.toLowerCase()}`),
+              )
+            : matchActor(a.initiator, a.caller, chainId).ok;
+        if (!ok) {
           return {
             ok: false as const,
             code: "CALLER_INITIATOR_MISMATCH",
             message:
-              "the authenticated caller must equal the recorded initiator",
+              "the caller's wallet set must contain every initiator wallet",
           };
         }
       }
@@ -180,12 +198,40 @@ export function buildProcessRuntimeDeps(): ProcessRuntimeDeps {
       // any caller could record a wallet-less or foreign-chain
       // starter as the process's cancel authority).
       if (a.workflowId === "supply-chain") {
+        // The money path needs an authenticated caller (R7 M-1):
+        // omitting `caller` must not silently skip the initiator
+        // check — internal jobs pass caller=initiator explicitly.
+        if (a.caller === undefined) {
+          return {
+            ok: false as const,
+            code: "CALLER_REQUIRED",
+            message:
+              "supply-chain starts require the authenticated caller (internal callers pass caller=initiator)",
+          };
+        }
         const shipmentId = a.context?.shipmentId;
-        const want =
-          typeof shipmentId === "string" && shipmentId.length > 0
-            ? shipmentProcessInstanceId(shipmentId)
-            : undefined;
-        if (want === undefined || a.processInstanceId !== want) {
+        // ASCII-only binding id (R7 M-1): toLowerCase is Unicode —
+        // "K" folds to "k", so exotic casings alias two ledger ids
+        // onto one pid. The domain charset is already ASCII.
+        if (
+          typeof shipmentId !== "string" ||
+          !/^[A-Za-z0-9._:-]{1,128}$/.test(shipmentId)
+        ) {
+          return {
+            ok: false as const,
+            code: "SHIPMENT_ID_INVALID",
+            message:
+              "context.shipmentId must match ^[A-Za-z0-9._:-]{1,128}$",
+          };
+        }
+        // Binding reserves the slot for the FIRST caller (R7 M-1
+        // residual): a caller can still start sc:<a shipment id it
+        // merely knows> before its owner — the durable control is
+        // server-minted shipment ids, a domain decision deferred to
+        // the shipment flow (the victim's later start replays-
+        // mismatches, never silently co-opts).
+        const want = shipmentProcessInstanceId(shipmentId);
+        if (a.processInstanceId !== want) {
           return {
             ok: false as const,
             code: "PID_BINDING_MISMATCH",

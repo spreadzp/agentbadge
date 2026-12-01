@@ -9,7 +9,7 @@
         "@agentbadge/bstock-tracker": "0.1.7",
         "@agentbadge/cache": "^0.2.1",
         "@agentbadge/circle-payments": "^0.1.29",
-        "@agentbadge/database": "0.6.76",
+        "@agentbadge/database": "0.6.78",
         "@agentbadge/econ-events": "^0.1.6",
         "@agentbadge/evm-core": "^0.1.3",
         "@agentbadge/hedera-core": "^0.3.0",
@@ -89,7 +89,7 @@
 
     "@agentbadge/circle-payments": ["@agentbadge/circle-payments@0.1.29", "", { "dependencies": { "@circle-fin/x402-batching": "^3.5.0", "@x402/core": "^2.3.0", "@x402/evm": "^2.3.0", "viem": "^2.0.0" }, "peerDependencies": { "hono": "^4.7.0" }, "bin": { "agentbadge-pay": "dist/cli/pay.js" } }, "sha512-BeOLcurxUnbqmcTTSytYMxX/a5jkSJZMQE5IwSMafyVjIEW8LnDN3yxauYSefIEYDN3EXRlI8JP0r567a4Ww9Q=="],
 
-    "@agentbadge/database": ["@agentbadge/database@0.6.76", "", { "dependencies": { "@agentbadge/econ-events": "^0.1.3", "@prisma/orm-postgres": "8.0.0-rc.11", "dotenv": "^18.0.3", "pg": "^8.22.0" } }, "sha512-GJurQYIDQ8bhawaCBRpieaWsEjEZAv4Hkj7B56d1gKibVPOtxdz/2joL3po0DJuJZMn6Pq/simFweMIeKiBVuA=="],
+    "@agentbadge/database": ["@agentbadge/database@0.6.78", "", { "dependencies": { "@agentbadge/econ-events": "^0.1.3", "@prisma/orm-postgres": "8.0.0-rc.11", "dotenv": "^18.0.3", "pg": "^8.22.0" } }, "sha512-ngyDe/l4RGNwX75XLSzNsKFpzzkBWWlhXAjb2gycNkgEKIo/hbYqb6R04Dcqp8PC2+MQeDXxEp+3k2pXIs8gEQ=="],
 
     "@agentbadge/econ-events": ["@agentbadge/econ-events@0.1.6", "", { "dependencies": { "zod": "^4.0.0" } }, "sha512-KsulKxI8vOkJ3rBUZu7YaIZE7reELdNGQf5hhSJbCjQew+4i8wjQuRtmcvkbTyegAIHXsAO6rujpTW018HO1kw=="],
 

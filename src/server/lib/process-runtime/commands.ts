@@ -70,6 +70,12 @@ export const systemCommandId = (
 
 const enc = (s: string): string => encodeURIComponent(s);
 
+/** Mint-time bound (R7 M-5): a pid/step encoding past the sys: id
+ *  window must be refused BEFORE journal — an oversized id can
+ *  never parse, so the step would be unretryable silently. */
+export const systemCommandIdFits = (id: string): boolean =>
+  SYS_COMMAND_ID_RE.test(id);
+
 /** Decode a sys: id into its fields — null when malformed. */
 export const parseSysCommandId = (
   id: string,

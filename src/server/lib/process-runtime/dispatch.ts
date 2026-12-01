@@ -21,6 +21,7 @@ import {
 } from "./commands";
 import { CHECK_DENY } from "./checks";
 import { executeClaimed } from "./dispatch-exec";
+import { withProcessLock } from "./locks";
 import {
   commandMatchesRow,
   denied,
@@ -145,9 +146,8 @@ export async function dispatch(
   // identity replaces the caller-asserted actorRef at the public
   // boundary; the JOURNALLED command carries the verified actor, so
   // replays and sweeper resumes can't replay a forged identity. The
-  // seam's output is re-validated (R3 H-1): a buggy seam returning
-  // a malformed ref must not let an attacker-controlled shape into
-  // the journal.
+  // seam's output is re-validated (R3 H-1): a malformed ref from a
+  // buggy seam must not enter the journal.
   const verified = await deps.authenticateActor(raw);
   const verifiedParsed = ActorRefSchema.safeParse(verified);
   if (!verifiedParsed.success) {
@@ -160,11 +160,10 @@ export async function dispatch(
   command = { ...command, actorRef: verifiedParsed.data };
   const journal = deps.journal;
 
-  // Dedup BEFORE the gate (R5 contract fix): a commandId that already
-  // has a journal row resolves the RECORDED outcome — replay is the
-  // financial-safety anchor (D-245-Q8), and a re-issued command must
-  // not be denied just because the step has since gone terminal. A
-  // same-id DIFFERENT command is a forgery — denied without insert.
+  // Dedup BEFORE the gate (R5 contract fix): a commandId with a row
+  // resolves the RECORDED outcome — replay is the financial-safety
+  // anchor (D-245-Q8). A same-id DIFFERENT command is a forgery —
+  // denied without insert.
   const prior = await journal.getByCommandId(command.commandId);
   if (prior) {
     if (!commandMatchesRow(prior, command)) {
@@ -178,11 +177,8 @@ export async function dispatch(
   }
 
   // Instance existence is proven BEFORE insert (R3 H-3): a command
-  // for a pid that resolves to no instance is refused WITHOUT
-  // journalling — otherwise every malformed pid litters a CANCELLED
-  // row and the journal becomes a pid-probing oracle. In prod the
-  // journal-backed port can only resolve a pid with a landed init
-  // row; the seam is the honest contract.
+  // for an unresolvable pid is refused WITHOUT journalling — otherwise
+  // malformed pids litter CANCELLED rows into a pid-probing oracle.
   const instance = await deps.instances.get(command.processInstanceId);
   if (!instance) {
     return denied(
@@ -194,40 +190,47 @@ export async function dispatch(
   // Pre-insert authorization (R4 audit H-2): an actor that can never
   // pass the ownership/cancel-authority leg is denied WITHOUT a
   // journal row — foreign-pid denials can't flood the history window
-  // into HISTORY_TRUNCATED. The same verdict re-runs post-insert
-  // (TOCTOU between the two lookups is possible; the journalled row
-  // is then honest). System kinds take the internal path (verified
-  // deterministic id + operator auth at the route).
-  const gate = await preInsertAuthorize(
-    command,
-    instance,
-    deps,
-    deps.resolveWorkflow(instance.workflowId, instance.version),
-  );
-  if (gate) return gate;
+  // into HISTORY_TRUNCATED. The same verdict re-runs post-insert.
+  // History-read + insert under the process lock (R7 M-3): each gate
+  // observes every sibling — unlocked, 50 parallel dispatches all
+  // read pre-insert history and landed PENDING rows. The atomic unit
+  // is [gate → insert]; executeClaimed re-locks on its own claim.
+  const staged = await withProcessLock(command.processInstanceId, async () => {
+    const gate = await preInsertAuthorize(
+      command,
+      instance,
+      deps,
+      deps.resolveWorkflow(instance.workflowId, instance.version),
+    );
+    if (gate) return { outcome: gate };
 
-  // ── dedup gate (D-245-Q8): UNIQUE commandId — a replay resolves
-  //    the recorded row BEFORE any lock or executor run.
-  const ins = await journal.insert({
-    commandId: command.commandId,
-    processInstanceId: command.processInstanceId,
-    stepId: command.stepId,
-    kind: command.kind,
-    // The whole command is the row payload — self-describing replay:
-    // the sweeper re-parses it into an ExecutionCommand verbatim
-    // (journal has no actorRef column; D-245-Q7).
-    payload: command,
-  });
-  if (ins.duplicate) {
-    if (!commandMatchesRow(ins.entry, command)) {
-      return denied(
-        id,
-        CHECK_DENY.REPLAY_MISMATCH,
-        `commandId ${command.commandId} is bound to a different command`,
-      );
+    // ── dedup gate (D-245-Q8): UNIQUE commandId — a replay resolves
+    //    the recorded row BEFORE any lock or executor run.
+    const ins = await journal.insert({
+      commandId: command.commandId,
+      processInstanceId: command.processInstanceId,
+      stepId: command.stepId,
+      kind: command.kind,
+      // The whole command is the row payload — self-describing replay:
+      // the sweeper re-parses it into an ExecutionCommand verbatim
+      // (journal has no actorRef column; D-245-Q7).
+      payload: command,
+    });
+    if (ins.duplicate) {
+      if (!commandMatchesRow(ins.entry, command)) {
+        return {
+          outcome: denied(
+            id,
+            CHECK_DENY.REPLAY_MISMATCH,
+            `commandId ${command.commandId} is bound to a different command`,
+          ),
+        };
+      }
+      return { outcome: replay(ins.entry) };
     }
-    return replay(ins.entry);
-  }
+    return {};
+  });
+  if (staged.outcome) return staged.outcome;
   return executeClaimed(command, deps);
 }
 

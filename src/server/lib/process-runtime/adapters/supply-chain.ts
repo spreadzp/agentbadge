@@ -229,7 +229,8 @@ async function run(
           },
           {
             ...(p.data.rail ? { rail: p.data.rail } : {}),
-            // R6 H-4: step op identity — chain executor dedups orphan-vs-retry on it.
+            // R6 H-4 / R7 M-2: step op identity — forwarded per the
+            // HopJobExecutor contract (impls dedup on jobId today).
             ...(ctx.idempotencyKey ? { idempotencyKey: ctx.idempotencyKey } : {}),
           },
         );

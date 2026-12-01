@@ -439,3 +439,57 @@ R6 gate results:
     (new splits: instance-start.ts, routes/ops/process-retry.ts;
      adapter SC_PLAN_UNRESOLVED helper dedupe)
   Pending: R7 delta re-audit to confirm R6 closure.
+
+R7 delta re-audit (run 245-reaudit7-process-runtime): REQUEST CHANGES
+  0C / 1H / 5M / lows — R6 fixes held in kernel; residual leaks at
+  route + contract layers. Trend: 4H → 1H.
+
+R7-H-1: ops retry route read h.payload.retryOf — but a stored row's
+  payload IS the whole ExecutionCommand → link is at
+  payload.payload.retryOf. Occurrence always 0 → every retry minted
+  :0 → REPLAY_MISMATCH forever. Route rewritten: storedRetryOf
+  helper, chain-walk ≤8 hops like kernel, occurrence counts ALL
+  RetryStep rows any status, 409 on live PENDING/RUNNING retry,
+  current-state precondition (newest FAILED not followed by DONE),
+  MAX_STEP_RETRIES=20, mint bound via systemCommandIdFits.
+
+R7-M-1: authorizeStart — caller now REQUIRED for supply-chain starts
+  (was optional → initiator check skipped); initiator wallets ⊆
+  caller wallets (was single-shared-wallet match → smuggle victimB);
+  context.shipmentId ASCII-bound ^[A-Za-z0-9._:-]{1,128}$ (Unicode
+  toLowerCase fold: Kelvin sign aliases); squat-not-started residual
+  documented.
+
+R7-M-3: pre-insert history read + journal.insert wrapped in
+  withProcessLock(pid) — [gate → insert] is the atomic unit;
+  executeClaimed re-locks on its own claim path (lock is not
+  re-entrant). 8 parallel dispatches → 1 row lands (was 50/50).
+
+R7-M-4: Phase A @agentbadge/database@0.6.78 — toIsoTimestamp pads
+  bare ±HH → ±HH:00 (V8 rejects "+00"), unparseable → epoch;
+  createdAsc compares NORMALIZED timestamps (mixed T/space formats
+  sorted wrong). Package repo commit 1b5e9b8; journal suite 54/54.
+
+R7-M-5: systemCommandIdFits helper — real bound SYS_COMMAND_ID_RE
+  {1,250} after sys: (was assumed 256 total); oversized mint → 409
+  "unretryable" not generic 422; initiator-less legacy sc: instance
+  wedge documented at the none sites (fail-closed by design).
+
+Lows: orphan keyOf separator \x01 → : (STEP_ID_RE excludes :);
+  context size measured UTF-8 byteLength (was UTF-16 units);
+  JournalPort reschedule/recoverExpiredReschedule carry
+  decrementEffectAttempt (port contract caught up to store);
+  idempotencyKey comments honest (forwarded, inert today;
+  executorDeps funds-gate gap documented); sc-actors plan cache no
+  longer caches null (stale miss → STEP_LOCKED → terminal CANCELLED).
+
+R7 gate results:
+  bunx vitest run tests/process-runtime → 213/213 green
+    (11 r7 regressions: route root-pointing mint :1, recovered→409,
+     live-retry→409, no-FAILED→409, 8-race→1-row, CALLER_REQUIRED,
+     subset mismatch, caller⊇initiator ok, non-ASCII shipmentId,
+     systemCommandIdFits bounds)
+  bunx tsc --noEmit → clean
+  bunx eslint → clean; all src files ≤300
+  @agentbadge/database@0.6.78 pinned + installed.
+  Pending: R8 confirmation re-audit (or close per round-log rule).

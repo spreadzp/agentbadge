@@ -97,6 +97,13 @@ export interface JournalPort {
        * check/defer/lease paths increment `attempt` but not this.
        */
       incrementEffectAttempt?: boolean;
+      /**
+       * Honest-deferral un-burn (R6 M-1, db ≥0.6.76): a DEFERRED
+       * outcome declared BEFORE the domain call decrements the
+       * marker the pre-executor markEffectBound just wrote — the
+       * cap isn't consumed by a cycle that provably had no effect.
+       */
+      decrementEffectAttempt?: boolean;
     },
     fence: { owner: string; untilMs: number },
   ): Promise<JournalEntryView | null>;
@@ -137,6 +144,8 @@ export interface JournalPort {
       /** Same as reschedule — a recovered money row counts an
        *  effect-ambiguous cycle toward the reconcile cap. */
       incrementEffectAttempt?: boolean;
+      /** Same as reschedule (R6 M-1): honest-deferral un-burn. */
+      decrementEffectAttempt?: boolean;
     },
     observedLease: { owner: string; untilMs: number },
   ): Promise<JournalEntryView | null>;

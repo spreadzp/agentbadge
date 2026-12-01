@@ -31,9 +31,10 @@ export async function settleHop(
   opts?: {
     rail?: "x402" | "escrow" | "gateway" | "direct" | "other";
     chainId?: number;
-    /** Operation identity forwarded to the chain executor (245-9 R6
-     *  H-4): the kernel's `pid:stepId` — stable across retries so an
-     *  orphan-vs-retry pair reads as ONE operation. */
+    /** Operation identity for the executor (245-9 R6 H-4 / R7 M-2):
+     *  the kernel's `pid:stepId` — stable across retries. Contract
+     *  seam: today's impls dedup on jobId/onchain status and ignore
+     *  the key (advisory until an impl persists op records). */
     idempotencyKey?: string;
   },
 ): Promise<void> {

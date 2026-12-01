@@ -71,15 +71,24 @@ export function roleBoundExpectedActor(a: {
     const hit = planCache.get(shipmentId);
     if (hit && hit.at + PLAN_CACHE_TTL_MS > Date.now()) return hit.plan;
     // Infra errors THROW (R6 M-2) — the caller's CHECK_ERROR backoff
-    // retries instead of recording a permanent denial.
+    // retries instead of recording a permanent denial. Misses are
+    // NOT cached (R7 nit): a stale `null` would deny STEP_LOCKED for
+    // the TTL — on the sweeper path that's a terminal CANCELLED.
     const plan = await shipmentState(a.ledger, shipmentId, {
       light: true,
     });
-    if (planCache.size >= PLAN_CACHE_MAX) planCache.clear();
-    planCache.set(shipmentId, { at: Date.now(), plan });
+    if (plan !== null) {
+      if (planCache.size >= PLAN_CACHE_MAX) planCache.clear();
+      planCache.set(shipmentId, { at: Date.now(), plan });
+    }
     return plan;
   };
   return async (command, ctx) => {
+    // A legacy sc: instance with NO recorded initiator resolves
+    // `none` everywhere — including cancel (R7 M-5): it wedges
+    // fail-closed by design (initiator is required since R3, so only
+    // pre-R3 rows hit this; recovery is an ops migration, not a
+    // runtime path).
     if (command.kind === "CancelProcess") {
       return ctx.instance?.initiator
         ? { kind: "actor", actor: ctx.instance.initiator }
