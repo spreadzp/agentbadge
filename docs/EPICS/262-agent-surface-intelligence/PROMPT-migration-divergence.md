@@ -115,10 +115,13 @@ before/after `migration ref list` output.
 
 ## Notes
 
-- pg-vm had a degraded-health episode on 2026-12-01 evening (2/3 checks,
-  release machines SIGTERMed) but recovered to 3/3 same night — if you hit
-  release_command hangs, check `fly checks list -a agentbadge-pg-vm` first
-  before assuming migration logic is at fault; do not confuse infrastructure
-  transients with divergence.
+- release_command hangs are usually NOT migration logic: cold
+  `bunx prisma@rc` engine download on the 1GB release machine plus egress
+  to `*.db.prisma.io:5432` (prod PG is Prisma Postgres cloud per the
+  database workflow — the fly `agentbadge-pg-vm` app is NOT the migration
+  target) are the common causes. On 2026-12-01 two hangs were transient;
+  a third deploy from an identical tree passed clean. Retry once and check
+  connectivity before suspecting divergence — do not confuse
+  infrastructure transients with graph state.
 - bunx prisma version pin `@8.0.0-rc.15` must match everywhere (fly.toml,
   local repro, CI) — version skew is itself a divergence risk.
