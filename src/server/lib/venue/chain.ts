@@ -52,6 +52,7 @@ const arcExplorers: Record<VenueNetworkName, string> = {
   testnet: "https://testnet.arcscan.app",
 };
 
+
 /** arc-audit C-2: every signed tx goes through this URL — a poisoned env
  * must not silently redirect signing to an attacker-controlled node. */
 const ARC_RPC_HOST_SUFFIXES = [".arc.io", ".blockdaemon.com"];
@@ -118,8 +119,12 @@ export function resolveVenueNetwork(
     // this URL — a poisoned env could exfiltrate payloads (C-2).
     chain: {
       ...ARC_TESTNET,
+      // 245-10: an override contour IGNORES ARC_RPC_URL — that var is
+      // the ambient venue contour's (mainnet in prod); reading testnet
+      // receipts from a mainnet node is the "no JobCreated log" failure.
       rpcUrl: validateArcRpcUrl(
-        process.env.ARC_RPC_URL ?? "https://rpc.blockdaemon.testnet.arc.io",
+        (override === undefined ? process.env.ARC_RPC_URL : undefined) ??
+        "https://rpc.blockdaemon.testnet.arc.io",
       ),
     },
     // ERC8183_REF_ADDRESS (EPIC-199): our vendored proxy deploy; falls
@@ -276,25 +281,18 @@ export async function fetchAgentLookup(
   net: VenueNetwork = resolveVenueNetwork(),
 ): Promise<AgentLookup> {
   const pub = publicClient(net);
+  const read = (fn: "ownerOf" | "tokenURI") =>
+    pub
+      .readContract({
+        address: net.identityRegistry,
+        abi: IDENTITY_LOOKUP_ABI,
+        functionName: fn,
+        args: [BigInt(agentId)],
+      })
+      .catch(() => null);
   const [owner, metadataURI] = await Promise.all([
-    pub
-      .readContract({
-        address: net.identityRegistry,
-        abi: IDENTITY_LOOKUP_ABI,
-        functionName: "ownerOf",
-        args: [BigInt(agentId)],
-      })
-      .then((o) => o as `0x${string}`)
-      .catch(() => null),
-    pub
-      .readContract({
-        address: net.identityRegistry,
-        abi: IDENTITY_LOOKUP_ABI,
-        functionName: "tokenURI",
-        args: [BigInt(agentId)],
-      })
-      .then((u) => u as string)
-      .catch(() => null),
+    read("ownerOf") as Promise<`0x${string}` | null>,
+    read("tokenURI") as Promise<string | null>,
   ]);
   return { owner, metadataURI };
 }

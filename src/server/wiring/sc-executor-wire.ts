@@ -22,7 +22,16 @@ import { opsKey } from "../lib/eaas/keys";
 export function wireScExecutor(): HopJobExecutor | undefined {
   const sc = getConfig().processRuntime?.scExecutor;
   if (!sc) return undefined;
-  const net = resolveVenueNetwork("testnet");
+  const base = resolveVenueNetwork("testnet");
+  // One endpoint for reads AND writes (245-10 dogfood finding): the
+  // executor sends through the constructor rpcUrl but decodes receipts
+  // through net.chain.rpcUrl — a split contour reads testnet txs from
+  // the wrong node. The SC rpc wins over whatever the venue contour
+  // resolved, consistently.
+  const net = {
+    ...base,
+    chain: { ...base.chain, rpcUrl: sc.rpcUrl ?? base.chain.rpcUrl },
+  };
   const ops = opsKey();
   const opsAddr = ops ? privateKeyToAccount(ops).address : undefined;
   const providerAddr = sc.providerKey
