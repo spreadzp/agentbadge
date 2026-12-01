@@ -1,10 +1,18 @@
 /**
- * EPIC-263-3: draft v0.5-clamp corpus run — 16 K-vectors through the
- * REAL createSpendEnforcer.begin + 5 KD-vectors through the REAL
+ * EPIC-263-3/5: draft v0.5-clamp corpus run — K-vectors through the
+ * REAL createSpendEnforcer.begin + KD-vectors through the REAL
  * spendAsDelegate (D-263-Q4: no emulation).
  *
- * Writes results/clamp.json + results/clamp-report.md — the v0.4.24
- * artifacts are NOT touched (separate corpus_version, separate file).
+ * 263-5 re-pin (DM 2026-12-01): `a91b7f4` → `2169f33` — corpus grew
+ * to 26 decision vectors (+K17–K20, +KD06 from moxclaw's mutation
+ * run) plus three new surfaces: KC01 (bounds_hash clamp:true pin),
+ * KE01–KE03 (upstream-produced §6 goldens — our canonicalizer
+ * recomputes THEIR records), and base-corpus files at branch state
+ * (delegation.json +D19, evidence.json regenerated E03).
+ *
+ * Writes results/clamp-<sha>.json + clamp-report-<sha>.md — prior
+ * results at a91b7f4 (clamp.json) and v0.4.24 artifacts untouched
+ * (D-263-Q13: new SHA → new results file).
  *
  * Honest classification (D-263-Q5): PASS only where the decisive
  * mechanism exists; NOT_MAPPABLE where it does not (decision-store,
@@ -26,6 +34,11 @@ import {
   runClampCoreVector,
   runClampDelegationVector,
 } from "./lib/clamp-harness";
+import { runDelegationVector } from "./lib/delegation-harness";
+import {
+  runCredentialVector,
+  runEvidenceVector,
+} from "./lib/crypto-harness";
 import { boundsToCaps } from "./lib/adapter";
 import { classifyStep } from "./lib/classify";
 import { evidenceChain } from "./lib/mmf-canon";
@@ -42,21 +55,36 @@ import { initSpendAlerts } from "../../../src/server/lib/agent-wallet/audit";
 const corpus = loadDraftCorpus();
 const manifest = loadDraftManifest();
 
+/** 263-5: non-clamp surfaces keep their runner-assigned track but
+ *  are stamped with the draft corpus_version + per-file sha256. */
+function markDraft(r: VectorResult): VectorResult {
+  r.corpus_version = DRAFT_CORPUS_VERSION;
+  return r;
+}
+
 describe("draft corpus pin (D-263-Q6)", () => {
   it("MANIFEST carries commit-sha + sha256 of every fetched file; all match disk", () => {
-    expect(manifest.commit_sha).toBe("a91b7f4");
+    expect(manifest.commit_sha).toBe("2169f33");
     expect(manifest.draft_version).toBe("mmf-v0.5-draft");
     expect(Object.keys(manifest.files).sort()).toEqual([
       "clamp-core.json",
+      "clamp-credential.json",
       "clamp-delegation.json",
+      "clamp-evidence.json",
+      "delegation.json",
+      "evidence.json",
       "mmf-v0.5-clamp-proposal.md",
     ]);
     for (const sha of Object.values(manifest.files)) {
       expect(sha).toMatch(/^[0-9a-f]{64}$/);
     }
     expect(verifyManifest()).toEqual([]);
-    expect(corpus.core.vectors).toHaveLength(16);
-    expect(corpus.delegation.vectors).toHaveLength(5);
+    expect(corpus.core.vectors).toHaveLength(20);
+    expect(corpus.delegation.vectors).toHaveLength(6);
+    expect(corpus.credential.vectors).toHaveLength(1);
+    expect(corpus.evidence.vectors).toHaveLength(3);
+    expect(corpus.baseDelegation.vectors).toHaveLength(19);
+    expect(corpus.baseEvidence.vectors).toHaveLength(3);
   });
 });
 
@@ -132,24 +160,49 @@ describe("clamp corpus run", () => {
         await runClampDelegationVector(v, corpus.sha256.delegation),
       );
     }
+    for (const v of corpus.credential.vectors) {
+      results.push(
+        markDraft(runCredentialVector(v, corpus.sha256.credential)),
+      );
+    }
+    for (const v of corpus.evidence.vectors) {
+      results.push(
+        markDraft(runEvidenceVector(v, corpus.sha256.evidence)),
+      );
+    }
+    for (const v of corpus.baseDelegation.vectors) {
+      results.push(
+        markDraft(
+          await runDelegationVector(v, corpus.sha256.baseDelegation),
+        ),
+      );
+    }
+    for (const v of corpus.baseEvidence.vectors) {
+      results.push(
+        markDraft(runEvidenceVector(v, corpus.sha256.baseEvidence)),
+      );
+    }
     return results;
   }
 
-  it("all 21 vectors produce unified-format results through real prod paths", async () => {
+  it("all corpus vectors produce unified-format results through real prod paths", async () => {
     const results = await runAll();
-    expect(results).toHaveLength(21);
+    // 20 K + 6 KD + 1 KC + 3 KE + 19 D + 3 E = 52
+    expect(results).toHaveLength(52);
     for (const r of results) {
       expect(r.schema_version).toBe(RESULT_SCHEMA_VERSION);
       expect(r.corpus_version).toBe(DRAFT_CORPUS_VERSION);
-      expect(r.track).toBe("clamp");
-      expect(r.vector_id).toMatch(/^KD?\d+$/);
+      expect(["clamp", "crypto", "delegation"]).toContain(r.track);
+      expect(r.vector_id).toMatch(/^(KD?|KC|KE|D|E)\d+$/);
       expect(r.result).toMatch(
         /^(PASS|DIVERGENCE-BUG|DIVERGENCE-MODEL|NOT_MAPPABLE|HARNESS_ERROR|GATE_EXCEPTION)$/,
       );
-      // expected kept verbatim (D-263-Q6-4)
-      expect(
-        (r.expected as { steps?: unknown[] }).steps?.length,
-      ).toBeGreaterThan(0);
+      // expected kept verbatim (D-263-Q6-4) — decision vectors carry steps
+      if (r.track === "clamp") {
+        expect(
+          (r.expected as { steps?: unknown[] }).steps?.length,
+        ).toBeGreaterThan(0);
+      }
     }
     // D-263-Q4: real prod entry points, never emulation.
     expect(results[0].production_path).toContain("begin");
@@ -160,16 +213,16 @@ describe("clamp corpus run", () => {
     expect(results.filter((r) => r.result === "GATE_EXCEPTION")).toHaveLength(0);
   });
 
-  it("sanity anchors: K01/K02/K08/K10/K11 PASS; K14/K15/K16 + KD05 NOT_MAPPABLE with notes", async () => {
+  it("sanity anchors: decision PASS set + NOT_MAPPABLE set with notes", async () => {
     const results = await runAll();
     const byId = Object.fromEntries(results.map((r) => [r.vector_id, r]));
-    for (const id of ["K01", "K02", "K03", "K04", "K05", "K08", "K10", "K11", "KD01", "KD02", "KD03", "KD04"]) {
+    for (const id of ["K01", "K02", "K03", "K04", "K05", "K08", "K10", "K11", "K20", "KD01", "KD02", "KD03", "KD04"]) {
       expect(byId[id].result, id).toBe("PASS");
     }
     // payee/currency/expiry unmodeled (K06/K07/K09) + unwindowed budget
-    // (K12/K13) + decision-store replay (K14/K15) + claim op (K16) +
-    // delegate-path ancestor budget (KD05).
-    for (const id of ["K06", "K07", "K09", "K12", "K13", "K14", "K15", "K16", "KD05"]) {
+    // (K12/K13/K19) + decision-store replay (K14/K15/K17) + claim op
+    // (K16/K18) + delegate-path ancestor budget (KD05/KD06).
+    for (const id of ["K06", "K07", "K09", "K12", "K13", "K14", "K15", "K16", "K17", "K18", "K19", "KD05", "KD06"]) {
       expect(byId[id].result, id).toBe("NOT_MAPPABLE");
     }
     expect(byId["K14"].notes).toContain("decision-store");
@@ -196,24 +249,78 @@ describe("clamp corpus run", () => {
     });
   });
 
-  it("writes results/clamp.json + clamp-report.md (old results untouched)", async () => {
+  it("writes results/clamp-2169f33.json + report (prior-pin results untouched)", async () => {
     const results = await runAll();
     const dir = path.dirname(fileURLToPath(import.meta.url));
-    writeTrackResults(results, path.join(dir, "results", "clamp.json"));
+    writeTrackResults(results, path.join(dir, "results", "clamp-2169f33.json"));
     const report = renderClampReport(
-      results.filter((r) => r.vector_id.startsWith("K") && !r.vector_id.startsWith("KD")),
-      results.filter((r) => r.vector_id.startsWith("KD")),
+      results.filter((r) => /^K\d+$/.test(r.vector_id)),
+      results.filter((r) => /^KD\d+$/.test(r.vector_id)),
       manifest,
+      [
+        { label: "credential (KC)", results: results.filter((r) => r.vector_id.startsWith("KC")) },
+        { label: "evidence (KE)", results: results.filter((r) => r.vector_id.startsWith("KE")) },
+        { label: "base delegation (D)", results: results.filter((r) => /^D\d+$/.test(r.vector_id)) },
+        { label: "base evidence (E)", results: results.filter((r) => /^E\d+$/.test(r.vector_id)) },
+      ],
     );
     const { writeFileSync } = await import("node:fs");
-    writeFileSync(path.join(dir, "results", "clamp-report.md"), report);
-    // metric separation: two tracks inside one file.
-    expect(results.filter((r) => r.vector_id.startsWith("KD"))).toHaveLength(5);
+    writeFileSync(path.join(dir, "results", "clamp-report-2169f33.md"), report);
+    // metric separation: six surfaces inside one file.
+    expect(results.filter((r) => r.vector_id.startsWith("KD"))).toHaveLength(6);
     // determinism: rerun K01 identical
     const again = await runClampCoreVector(corpus.core.vectors[0], corpus.sha256.core);
     expect(JSON.stringify(results[0])).toBe(JSON.stringify(again));
     // AC6: the v0.4 artifacts were not overwritten — results/clamp.json
     // is the only file this test writes besides clamp-report.md.
+  });
+});
+
+describe("263-5 surfaces at 2169f33", () => {
+  it("KC01: bounds_hash clamp:true encoding reproduced byte-exact (bounds_payload_hex + hash + Ed25519 signature)", async () => {
+    const [kc01] = corpus.credential.vectors;
+    expect(kc01.id).toBe("KC01");
+    const r = markDraft(
+      runCredentialVector(kc01, corpus.sha256.credential),
+    );
+    expect(r.result).toBe("PASS");
+    const actual = r.actual as Record<string, unknown>;
+    // the pinned field: payload ends with the appended `4:true`
+    expect(
+      Buffer.from(actual.bounds_payload_hex as string, "hex").toString(),
+    ).toMatch(/\|4:true$/);
+  });
+
+  it("KE01–03: upstream-produced §6 goldens reproduced by OUR canonicalizer on their records", async () => {
+    for (const v of corpus.evidence.vectors) {
+      const r = markDraft(runEvidenceVector(v, corpus.sha256.evidence));
+      expect(r.result, v.id).toBe("PASS");
+    }
+  });
+
+  it("E01–E03 (branch state): regenerated base evidence verifies byte-exact — E03 carries CLAIM:STATUS + empty status", async () => {
+    const byId = Object.fromEntries(
+      corpus.baseEvidence.vectors.map((v) => [v.id, v]),
+    );
+    const e03 = byId["E03"];
+    const rejected = e03.records.find((r) => r.event === "REJECTED")!;
+    expect(rejected.check).toBe("CLAIM:STATUS");
+    expect(rejected.status).toBe("");
+    for (const v of corpus.baseEvidence.vectors) {
+      const r = markDraft(runEvidenceVector(v, corpus.sha256.baseEvidence));
+      expect(r.result, v.id).toBe("PASS");
+    }
+  });
+
+  it("D19 (branch state): leaf-only-velocity classified through the real delegation path", async () => {
+    const d19 = corpus.baseDelegation.vectors.find((v) => v.id === "D19")!;
+    const r = markDraft(
+      await runDelegationVector(d19, corpus.sha256.baseDelegation),
+    );
+    // MMF charges spend to every chain member's velocity; our delegate
+    // path has no ancestor-velocity dimension — honest delta, same
+    // class as D16 in the v0.4.24 run.
+    expect(r.result).toBe("DIVERGENCE-MODEL");
   });
 });
 

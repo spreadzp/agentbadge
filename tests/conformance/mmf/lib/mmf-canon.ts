@@ -188,6 +188,10 @@ export function boundsPayload(i: CanonMandateInputs): string {
         ? undefined
         : canonNumber(b.budget_window_days),
     ),
+    // draft v0.5-clamp §2 (pin 2169f33): clamp:true appends exactly one
+    // length-prefixed literal `true` (`4:true`); absent/false omits the
+    // field entirely — pinned by golden credential KC01.
+    ...(b.clamp === true ? [field("true")] : []),
   ].join("|");
 }
 

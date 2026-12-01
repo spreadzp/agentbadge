@@ -43,6 +43,12 @@ Add one optional field to the bounds of a mandate:
 - When `clamp` is `false` or absent it MUST be omitted from the canonical
   bounds serialization, so every existing `bounds_hash` and golden credential
   vector stays byte identical.
+- When `clamp` is `true` the canonical bounds serialization appends exactly
+  one length-prefixed field — the literal string `true` — after
+  `budget_window_days` (`4:true`). Golden vector KC01 in
+  `clamp-credential.json` pins the encoding: without it, two implementations
+  passing every other vector could still disagree on `bounds_hash` and
+  reject each other's credentials for a clamped mandate.
 - **Leaf governs.** Only the `clamp` value of the mandate passed to `enforce`
   (the leaf) is read. Ancestors' `clamp` values are ignored. A parent cannot
   switch a child into or out of clamping.
@@ -167,14 +173,13 @@ No new event. The existing `DECISION` record is used.
 - `REPLAY` records for a clamped decision carry the same fields as the stored
   decision.
 
-**Canonical payload (OPEN).** To keep every existing record hash unchanged,
+**Canonical payload.** To keep every existing record hash unchanged,
 the extra fields are included in the canonical serialization **only when
 `clamped` is true**, inserted as three length prefixed fields (`true`,
 `requested_amount`, `effective_cap`) immediately before `prev_hash`. Records
-with `clamped` false serialize exactly as in v0.3.24. This needs a new
-evidence hash vector before it can be agreed. It is not included in this
-draft because the hash must be produced by an implementation, not written by
-hand.
+with `clamped` false serialize exactly as in v0.3.24. Golden vectors KE01 to
+KE03 in `spec/drafts/vectors/clamp-evidence.json` pin the serialization;
+they were produced by the reference implementation, not written by hand.
 
 ## 7. Idempotency and replay (amends §5.3)
 
@@ -273,12 +278,27 @@ mistakes, both covered by vectors:
    denial (for example `BUDGET`) must record the amount the caller submitted,
    not the intermediate clamped value (K06, K13).
 
-## 13. Not yet covered
+## 13. Status of the draft surface
 
-- Evidence hash vectors for clamped records (section 6).
+Done since the freeze:
+
+- Evidence hash vectors KE01–KE03 in `clamp-evidence.json` (section 6).
+- JSON schema: `bounds.clamp` added to `spec/mmf.schema.json`.
+- Reference implementation: `Bounds.clamp`, effective-amount resolution in
+  `enforce`, clamp fields on `Decision`/`EvidenceRecord`/`TxRecord`, and the
+  canonical-payload extension — all 26 decision vectors and 3 hash vectors
+  pass in `tests/test_clamp.py`. TS port updated in `ts/src/index.ts`.
+- `bounds_hash` encoding for `clamp: true` pinned: the literal field `true`
+  is appended after `budget_window_days`; golden vector KC01 in
+  `clamp-credential.json` (found by independent review — without it, two
+  implementations could agree everywhere except the hash they sign).
+- Pre-existing E03/§5.6 discrepancy fixed: the REJECTED record now carries
+  `CLAIM:STATUS` and empty status, matching the normative `<OP>:<CAUSE>` and
+  `0:` rules; the reference gate's REJECTED `status` was also emitting the
+  transaction's current status rather than the empty string — corrected.
+
+Still open:
+
 - The `claim` operation when the stored authorization was clamped and the
   claim arrives after the caller has retried the tail.
-- JSON schema changes (`spec/mmf.schema.json`).
-- Reference implementation and changelog.
-
-These follow once the shape in section 11 converges.
+- Changelog entry on release.

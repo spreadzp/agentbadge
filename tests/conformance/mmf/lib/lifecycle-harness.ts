@@ -141,7 +141,10 @@ export async function runLifecycleVector(
           (read.latestEntry.state !== "denied") === expRecord.allowed) &&
         (expRecord.check === undefined || checkId === expRecord.check));
     const verdictOk =
-      out.allowed === exp.allowed &&
+      // check-only expects (draft K19 step grammar) assert the check,
+      // not the verdict — mirrors classifyStep's second branch. v0.4
+      // tx-step expects always carry `allowed` → byte-identical there.
+      (exp.allowed === undefined || out.allowed === exp.allowed) &&
       (exp.check === undefined || checkId === exp.check) &&
       (exp.replayed === undefined || exp.replayed === false) &&
       statusMatch &&

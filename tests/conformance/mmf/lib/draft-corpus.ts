@@ -16,7 +16,9 @@ import { fileURLToPath } from "node:url";
 import type {
   ClampCoreVector,
   CorpusFile,
+  CredentialVector,
   DelegationVector,
+  EvidenceVector,
 } from "./mmf-types";
 
 export interface DraftManifest {
@@ -36,6 +38,11 @@ export const DRAFT_FILES = [
   "mmf-v0.5-clamp-proposal.md",
   "clamp-core.json",
   "clamp-delegation.json",
+  "clamp-credential.json",
+  "clamp-evidence.json",
+  // base-corpus files at the same branch ref (D19 / regenerated E03)
+  "delegation.json",
+  "evidence.json",
 ] as const;
 
 export function draftDir(): string {
@@ -80,9 +87,24 @@ export function verifyManifest(
 export interface DraftCorpus {
   core: CorpusFile<ClampCoreVector>;
   delegation: CorpusFile<DelegationVector>;
+  /** 2169f33: KC01 bounds_hash pin (clamp:true encoding). */
+  credential: CorpusFile<CredentialVector>;
+  /** 2169f33: upstream-produced KE01–03 goldens (§6 canonical rule). */
+  evidence: CorpusFile<EvidenceVector>;
+  /** Base corpus at branch ref — D19 leaf-only-velocity vector. */
+  baseDelegation: CorpusFile<DelegationVector>;
+  /** Base corpus at branch ref — E03 regenerated per §5.6. */
+  baseEvidence: CorpusFile<EvidenceVector>;
   manifest: DraftManifest;
-  /** sha256 of the two vector files (VectorResult.corpus_sha256 inputs). */
-  sha256: { core: string; delegation: string };
+  /** sha256 per vector file (VectorResult.corpus_sha256 inputs). */
+  sha256: {
+    core: string;
+    delegation: string;
+    credential: string;
+    evidence: string;
+    baseDelegation: string;
+    baseEvidence: string;
+  };
 }
 
 export function loadDraftCorpus(dir: string = draftDir()): DraftCorpus {
@@ -93,19 +115,23 @@ export function loadDraftCorpus(dir: string = draftDir()): DraftCorpus {
     );
   }
   const manifest = loadDraftManifest(dir);
-  const core = JSON.parse(
-    readFileSync(path.join(dir, "clamp-core.json"), "utf8"),
-  ) as CorpusFile<ClampCoreVector>;
-  const delegation = JSON.parse(
-    readFileSync(path.join(dir, "clamp-delegation.json"), "utf8"),
-  ) as CorpusFile<DelegationVector>;
+  const load = <V>(name: string) =>
+    JSON.parse(readFileSync(path.join(dir, name), "utf8")) as CorpusFile<V>;
   return {
-    core,
-    delegation,
+    core: load<ClampCoreVector>("clamp-core.json"),
+    delegation: load<DelegationVector>("clamp-delegation.json"),
+    credential: load<CredentialVector>("clamp-credential.json"),
+    evidence: load<EvidenceVector>("clamp-evidence.json"),
+    baseDelegation: load<DelegationVector>("delegation.json"),
+    baseEvidence: load<EvidenceVector>("evidence.json"),
     manifest,
     sha256: {
       core: manifest.files["clamp-core.json"],
       delegation: manifest.files["clamp-delegation.json"],
+      credential: manifest.files["clamp-credential.json"],
+      evidence: manifest.files["clamp-evidence.json"],
+      baseDelegation: manifest.files["delegation.json"],
+      baseEvidence: manifest.files["evidence.json"],
     },
   };
 }

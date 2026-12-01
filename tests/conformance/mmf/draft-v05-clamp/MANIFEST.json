@@ -1,22 +1,29 @@
 {
   "upstream": "ashedrack/mandata",
   "branch": "draft/v0.5-clamp",
-  "commit_sha": "a91b7f4",
-  "fetched_at": "2026-11-26T13:20:07Z",
+  "commit_sha": "2169f33",
+  "fetched_at": "2026-12-01T09:50:57Z",
   "draft_version": "mmf-v0.5-draft",
-  "note": "FROZEN pin (DM 2026-11-23 15:28 — 7/7 §11 choices resolved). Re-pin only on a new freeze via scripts/fetch-mmf-draft-v05.sh.",
+  "note": "Re-pinned 2169f33 (DM 2026-12-01: moxclaw mutation run, KC01 bounds_hash pin, E03 regen \u00a75.6, +K17-20/KD06, +D19 base-corpus). Prior frozen pin: a91b7f4.",
   "files": {
-    "mmf-v0.5-clamp-proposal.md": "94b148b015f4abb17773747baa567e927791ef616efc915b95f231536445b786",
-    "clamp-core.json": "5f857abd35afe7431a57603eb601e0b174b7651096145d21fa35bdc7cfa1992c",
-    "clamp-delegation.json": "337c547d635ce6d0797b28750c30e77e7318c49dbeabb53c5bf1cef9536ec7cf"
+    "mmf-v0.5-clamp-proposal.md": "2fcb9dd7b6899d9a4e263e229c948254957631a2da7648b950b5fda1e991294b",
+    "clamp-core.json": "3e01f2c48077e72f759a2053838eba38a3223f0a026c7ad9cd6e3f8ebb84f5a6",
+    "clamp-delegation.json": "77bc7762cfb6ae24f7a3c216f5967224c35f7e5ecfe14409247d01bb01e7d669",
+    "clamp-credential.json": "02bc0956eded57c326ea3605934efc12561df2022ae51ff15d93c4ca2d8bad2f",
+    "clamp-evidence.json": "ce18a35fdce09de1ed9b26c1c578b40452d9ab9bc23011c87a995aa7851d5fcf",
+    "delegation.json": "352b33fe587f050cdf41610a40de8a3e542cc522186756ff58bc20b0851352e6",
+    "evidence.json": "612ed3af6f761acdcf067a4c7f11c6ffd9ad79b380e2e6777c9ff630f29ed6e7"
   },
   "upstream_paths": {
     "mmf-v0.5-clamp-proposal.md": "spec/drafts/mmf-v0.5-clamp-proposal.md",
     "clamp-core.json": "spec/drafts/vectors/clamp-core.json",
-    "clamp-delegation.json": "spec/drafts/vectors/clamp-delegation.json"
+    "clamp-delegation.json": "spec/drafts/vectors/clamp-delegation.json",
+    "clamp-credential.json": "spec/drafts/vectors/clamp-credential.json",
+    "clamp-evidence.json": "spec/drafts/vectors/clamp-evidence.json",
+    "delegation.json": "spec/vectors/delegation.json (branch state \u2014 D19; NOT the v0.4.24 tag)",
+    "evidence.json": "spec/vectors/evidence.json (branch state \u2014 E03 regenerated; NOT the v0.4.24 tag)"
   },
   "generated": {
-    "golden-evidence-clamped.json": "e5734ffed2c7f425eb6483763d89d2b88da066b9b331dff349f7f7a64e3a477d",
-    "golden_note": "produced by OUR mmf-canon §6 implementation (offer accepted DM 15:28 — hash must come from an implementation, not be written by hand)"
+    "golden-evidence-clamped.json": "produced by OUR mmf-canon \u00a76 implementation (offer accepted DM 15:28). Provenance only \u2014 upstream now ships its own KE01-03 in clamp-evidence.json; conformance is checked against THEIR records."
   }
 }
