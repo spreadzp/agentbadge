@@ -3,8 +3,8 @@
  * the first domain executor. Maps ExecutionCommand payloads onto the
  * EXISTING econ-ledger supply-chain functions — no rewrite:
  *   offer→createShipment (client=caller's eip155) · accept→acceptShipment
- *   handoff→handoffHop (counterparty=plan receiver)
- *   settle→settleHop (amount+receiver=plan, H-6) · verify→verifyHop
+ *   handoff→handoffHop · settle→settleHop · verify→verifyHop
+ *   (money fields always from the plan, never the payload)
  *
  * Binding model (245-9 audit H-6 / R2 H-3): money fields are NEVER
  * taken from caller payload — the adapter reads the plan
@@ -15,7 +15,8 @@
  * effect that already committed resolves DONE without re-calling
  * domain (sc-state.ts holds the helpers). Boundary errors + domain
  * guard refusals (ShipmentOrderError) → REJECTED — a refusal, never
- * a failure mark; only unknown state stays FAILED (R2 H-4).
+ * a failure mark; a post-effect ledger failure lands FAILED +
+ * needsReconcile (R8 M-2); only unknown state stays FAILED (R2 H-4).
  * (adapters/ is exempt from the kernel purity scan — domain imports OK.)
  */
 import {
@@ -25,7 +26,10 @@ import {
   settleHop,
   verifyHop,
 } from "../../econ-ledger/supply-chain/shipment";
-import { ShipmentOrderError } from "../../econ-ledger/supply-chain/state";
+import {
+  ShipmentOrderError,
+  ShipmentLedgerAppendError,
+} from "../../econ-ledger/supply-chain/state";
 import type { HopSpec, ShipmentDeps } from "../../econ-ledger/supply-chain/types";
 import type { ExecutionCommand } from "../commands";
 import {
@@ -50,11 +54,7 @@ import {
   SC_PLAN_UNRESOLVED,
   type ScStepType,
 } from "./sc-state";
-import type {
-  ExecutorContext,
-  ExecutionOutcome,
-  ExecutorPort,
-} from "../ports";
+import type { ExecutorContext, ExecutionOutcome, ExecutorPort } from "../ports";
 
 export const SC_STEP_TYPES = [
   "supply-chain.offer",
@@ -63,11 +63,11 @@ export const SC_STEP_TYPES = [
   "supply-chain.settle",
   "supply-chain.verify",
 ] as const;
-
 export const SC_ACTOR_UNRESOLVED = "SC_ACTOR_UNRESOLVED";
 export const SC_EXECUTOR_UNCONFIGURED = "SC_EXECUTOR_UNCONFIGURED";
 export const SC_ORDER_GUARD = "SC_ORDER_GUARD";
 export const SC_DOMAIN_ERROR = "SC_DOMAIN_ERROR";
+export const SC_LEDGER_APPEND_FAILED = "SC_LEDGER_APPEND_FAILED";
 export const SC_HOP_COUNT = "SC_HOP_COUNT";
 export {
   evmAddressOf,
@@ -141,10 +141,7 @@ async function run(
           },
           deps,
         );
-        return {
-          status: "DONE",
-          result: { shipmentId: r.shipmentId, jobs: r.jobs },
-        };
+        return { status: "DONE", result: { shipmentId: r.shipmentId, jobs: r.jobs } };
       }
       case "supply-chain.accept": {
         const p = AcceptPayload.safeParse(command.payload);
@@ -224,13 +221,10 @@ async function run(
           hop.planAmountUsdc,
           actor,
           hop.receiver as `0x${string}`,
-          deps as ShipmentDeps & {
-            executor: NonNullable<ShipmentDeps["executor"]>;
-          },
+          deps as ShipmentDeps & { executor: NonNullable<ShipmentDeps["executor"]> },
           {
             ...(p.data.rail ? { rail: p.data.rail } : {}),
-            // R6 H-4 / R7 M-2: step op identity — forwarded per the
-            // HopJobExecutor contract (impls dedup on jobId today).
+            // R6 H-4/R7 M-2: step op identity (impls dedup on jobId).
             ...(ctx.idempotencyKey ? { idempotencyKey: ctx.idempotencyKey } : {}),
           },
         );
@@ -268,9 +262,15 @@ async function run(
     }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    // Domain GUARD refusals (order/validation) = refused effect →
-    // REJECTED so the caller can retry with a corrected command —
+    // GUARD refusals → REJECTED (retry with corrected command);
+    // post-effect ledger failure → FAILED + needsReconcile (R8 M-2 —
+    // a retryable root, never CANCELLED which nothing re-drives);
     // FAILED is reserved for effect-state-unknown (R2 H-4).
+    if (e instanceof ShipmentLedgerAppendError) {
+      return failOutcome(SC_LEDGER_APPEND_FAILED, msg, {
+        needsReconcile: true,
+      });
+    }
     if (e instanceof ShipmentOrderError) {
       return rejectOutcome(SC_ORDER_GUARD, msg);
     }

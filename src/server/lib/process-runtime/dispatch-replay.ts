@@ -57,7 +57,7 @@ export function replay(entry: JournalEntryView): DispatchOutcome {
 /**
  * A duplicate insert is a replay ONLY when the incoming command is
  * identical to the recorded one (245-9 audit M-2): same instance,
- * step, kind — and the stored payload IS the original command, so a
+ * step, kind — the stored payload IS the original command, so a
  * canonical compare catches a same-id different-args forgery.
  */
 export function commandMatchesRow(
@@ -77,8 +77,7 @@ export const denied = (
   code: string,
   message: string,
 ): DispatchOutcome => ({
-  // R4 audit M-6: the commandId is caller-controlled echo — bound +
-  // sanitize it like every other reflected field (control chars, len).
+  // R4 M-6: caller-controlled echo — bound + sanitize like every field.
   commandId: sanitizeEcho(commandId, 256),
   status: "DENIED",
   reasonCode: code,
@@ -91,14 +90,11 @@ export const denied = (
  * pass the post-insert ownership/cancel-authority leg is denied
  * BEFORE journal.insert — denied rows for foreign pids never exist,
  * so they can't flood the history window into HISTORY_TRUNCATED.
- * The post-insert checks still run the same verdict (TOCTOU between
- * the two lookups is possible; the journalled row is the honest one).
+ * The post-insert checks still run the same verdict.
  *
  * Lookup INFRA errors degrade, not deny: the gate is a bloat shield,
- * while the authoritative check is the post-insert leg — a row
- * admitted during an identity-store outage is re-checked under the
- * lock before it can ever execute. Denying on infra error would
- * wedge retries; executing without re-check would be fail-open.
+ * the authoritative check is the post-insert leg — denying on infra
+ * error would wedge retries; skipping re-check would be fail-open.
  */
 export async function preInsertAuthorize(
   command: ExecutionCommand,
@@ -112,7 +108,16 @@ export async function preInsertAuthorize(
     | "runtimeChainId"
   >,
   workflow?: RuntimeWorkflowDefinition,
+  /** R8 M-1/Low-1: two phases. "outside" (default, before the pid
+   *  lock) runs ownership + definition refusals — the ledger lookup
+   *  must not hold the lock (a stranger flood starved the sweeper).
+   *  "locked" re-runs the concurrency-dependent legs — instance
+   *  status, step-state, sibling single-flight, currentSteps — on a
+   *  FRESH instance+history under the lock. Ownership can't change
+   *  from row writes, so one outside pass is authoritative. */
+  opts?: { phase?: "outside" | "locked" },
 ): Promise<DispatchOutcome | null> {
+  const locked = opts?.phase === "locked";
   const denyOf = (own: { denied: CheckResult }): DispatchOutcome | null =>
     own.denied.allowed === false
       ? denied(command.commandId, own.denied.reasonCode, own.denied.message)
@@ -120,8 +125,7 @@ export async function preInsertAuthorize(
 
   if (command.kind === "CancelProcess") {
     // Deterministic refusal first (R5 H-3): cancel is reachable on
-    // ACTIVE and FAILED instances only — a terminal instance's
-    // cancel can never pass, so it must not land a row.
+    // ACTIVE/FAILED instances only — a terminal cancel can't land a row.
     if (!["ACTIVE", "FAILED"].includes(instance.status)) {
       return denied(
         command.commandId,
@@ -154,6 +158,7 @@ export async function preInsertAuthorize(
             "no cancel authority configured (no initiator, no lookup)",
           );
     }
+    if (locked) return null; // cancel authority verified outside
     const own = await ownership(command, ctx, undefined, instance).catch(
       () => null,
     );
@@ -162,27 +167,25 @@ export async function preInsertAuthorize(
 
   // Ownership FIRST (R5 H-3): mirrors the post-insert identity leg —
   // a foreign actor is denied on identity before any step-state
-  // verdict, so the gate leaks no step-state oracle. An expectedActor
-  // that resolves `any` for domain commands lets a wallet-bearer
-  // reach the deterministic legs — the state refusals below still
-  // refuse what can never execute (and H-6 role-bound actors make
-  // this leg meaningful again).
+  // verdict, so the gate leaks no step-state oracle.
   let degraded = false;
-  if (!ctx.expectedActor) {
-    if (!ctx.allowUnconstrainedActor) {
-      return denied(
-        command.commandId,
-        CHECK_DENY.ACTOR_LOOKUP_UNCONFIGURED,
-        "no expectedActor lookup configured for a domain command",
+  if (!locked) {
+    if (!ctx.expectedActor) {
+      if (!ctx.allowUnconstrainedActor) {
+        return denied(
+          command.commandId,
+          CHECK_DENY.ACTOR_LOOKUP_UNCONFIGURED,
+          "no expectedActor lookup configured for a domain command",
+        );
+      }
+    } else {
+      const step = workflow?.steps.find((s) => s.stepId === command.stepId);
+      const own = await ownership(command, ctx, step, instance).catch(
+        () => null,
       );
+      if (own && "denied" in own) return denyOf(own);
+      if (own === null) degraded = true; // lookup threw — post-insert decides
     }
-  } else {
-    const step = workflow?.steps.find((s) => s.stepId === command.stepId);
-    const own = await ownership(command, ctx, step, instance).catch(
-      () => null,
-    );
-    if (own && "denied" in own) return denyOf(own);
-    if (own === null) degraded = true; // lookup threw — post-insert decides
   }
 
   // ── deterministic state refusals (R5 H-3) — the same verdicts the
@@ -232,10 +235,15 @@ export async function preInsertAuthorize(
       );
     }
   }
-  // Step-state legs need history — bounded read. A truncated window
-  // is unsound for derivation: degrade to the post-insert legs, which
-  // deny HISTORY_TRUNCATED themselves. Infra errors degrade the same
-  // way (the gate is a shield, not the authority).
+  // Step-state legs need history — locked phase only (R8 M-1/Low-1):
+  // outside the lock the read is stale by construction (a completing
+  // sibling flips stepState/currentSteps) and only the authoritative
+  // in-lock re-check on a fresh projection may deny on it. A
+  // truncated window is unsound for derivation: degrade to the
+  // post-insert legs, which deny HISTORY_TRUNCATED themselves. Infra
+  // errors degrade the same way (the gate is a shield, not the
+  // authority).
+  if (!locked) return null;
   const history = await ctx.journal
     .listByInstance(instance.id, { limit: PROCESS_HISTORY_CAP + 1 })
     .catch(() => null);
@@ -250,11 +258,9 @@ export async function preInsertAuthorize(
     }
     // Single-flight (R4 H-3 + R6 H-2): a RUNNING sibling may be
     // mid-domain-call; a PENDING sibling is already the step's next
-    // attempt — a fresh row on top of either is flood (a walletless
-    // caller stacked 1,999 PENDING rows through the system.* `any`
-    // pocket; the initiator binding is the fix, this is the belt).
-    // Post-insert this is a DEFER; pre-insert there is no row to
-    // reschedule — DENIED is the honest verdict the caller re-issues.
+    // attempt — a fresh row on top of either is flood. Post-insert
+    // this is a DEFER; pre-insert there is no row to reschedule —
+    // DENIED is the honest verdict the caller re-issues.
     const sibling = history.find(
       (h) =>
         h.stepId === command.stepId &&

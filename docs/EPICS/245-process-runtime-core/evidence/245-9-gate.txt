@@ -493,3 +493,72 @@ R7 gate results:
   bunx eslint → clean; all src files ≤300
   @agentbadge/database@0.6.78 pinned + installed.
   Pending: R8 confirmation re-audit (or close per round-log rule).
+
+── Round 8 (re-audit 8): REQUEST CHANGES — 0 Critical / 0 High /
+   3 Medium / 6 Low. First round with zero Highs; auditor confirms
+   "nothing here moves funds wrongly". Session
+   245-reaudit8-process-runtime; report in
+   reviews/process-runtime-REVIEW-R8.md.
+
+R8-M-1: R7-M-3's own fix shifted the hole — ownership gate ran under
+  the pid lock, so a foreign-actor flood (authenticateActor denied
+  nothing: stub returns raw actorRef) could starve the sweeper's pid
+  lock. Split preInsertAuthorize into two phases: "outside" runs
+  ownership + definition refusals (deterministic, cannot change from
+  row writes); "locked" runs instance/history legs only, on a FRESH
+  instance re-read inside withProcessLock. Stranger flood → denied
+  without a single listByInstance call.
+
+R8-Low-1 (folded into M-1): locked phase re-reads the instance —
+  the outside projection is stale by construction (a completing
+  sibling flips currentSteps); stale-instance false-deny regression
+  covered by wf-pipe test.
+
+R8-M-2: settle-onchain-then-ledger-fail landed CANCELLED — nothing
+  retries a cancel row and the hop shows unpaid forever. New
+  ShipmentLedgerAppendError from settle.ts (post-effect append
+  failure) → adapter maps to FAILED SC_LEDGER_APPEND_FAILED +
+  needsReconcile: true — retryable, flagged for ops reconcile.
+
+R8-M-3: authorizeStart shipmentId bound now canonical-lowercase-only
+  ^[a-z0-9._:-]{1,128}$ (was case-insensitive bound + verbatim
+  context equality — a foreigner could squat sc:shp-x's casing).
+
+R8-Low-2: sc-actors plan cache stored EMPTY plans (shipmentState
+  returns empty shape, never null — the null-check was dead); now
+  caches only when hops.length>0 || client — a pre-offer read no
+  longer pins a stale miss that would STEP_LOCKED → terminal
+  CANCELLED the whole process.
+
+R8-Low-3: Phase A @agentbadge/database@0.6.79 — toIsoTimestamp
+  accepts Date instances; JOURNAL_MAX_PAYLOAD_BYTES measured as
+  UTF-8 byteLength via Buffer (was JS string length — multibyte
+  payloads could overshoot the column bound). Package repo commit
+  ebcb4e6; journal suite green on real PG.
+
+R8-Low-4: ops retry route now 409s on terminal instance
+  (DONE/CANCELLED) and on truncated history windows — every POST
+  used to mint one more CANCELLED row until the 20 cap.
+
+R8-Low-5: authorizeStart — actor TYPE equality added (SYSTEM vs
+  AI_AGENT mismatched previously passed subset) and subset check now
+  covers ALL externalReferences, not just eip155 wallets (a
+  foreign-chain victim ref could satisfy the wallet check).
+
+R8-Low-6: dispatch-exec idempotency comment now says
+  advisory-not-dedup; boundShipmentId exact-compare comment honest;
+  opsSystemActor principal bound/sanitized.
+
+R8 gate results:
+  bunx vitest run tests/process-runtime → 223/223 green
+    (10 r8 regressions: stranger-flood zero history reads, 1-row
+     landing, stale-projection accept admit, ledger-append-fail →
+     FAILED+needsReconcile, SHP-X → SHIPMENT_ID_INVALID, lowercase
+     ok, pre-offer read no stale pin, CANCELLED → 409 route,
+     type mismatch, foreign-chain ref subset)
+  bunx tsc --noEmit → clean
+  bunx eslint → clean; all src files ≤300
+  @agentbadge/database@0.6.79 pinned + installed.
+  Pending: R9 confirmation re-audit — BLOCKED on arc budget guard
+    (usage ~86% of 30-day window > 80% guard); needs window slide
+    or explicit override.

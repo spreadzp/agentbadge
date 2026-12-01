@@ -201,9 +201,10 @@ export async function executeClaimed(
           signal: ac.signal,
           attempt: claimed.attempt ?? 1,
           runtimeChainId: deps.runtimeChainId,
-          // Step-scoped idempotency key (R4 H-3): an executor reaching
-          // an external system dedups on this so a retried/orphaned
-          // attempt can't double-commit.
+          // Step-scoped idempotency key (R4 H-3): forwarded to the
+          // executor so a retried/orphaned attempt CAN dedup — but
+          // honoring it is the executor's contract, inert in the
+          // current impls (the hop jobId is the real anchor).
           idempotencyKey: `${command.processInstanceId}:${command.stepId}`,
         }),
         new Promise<never>((_, reject) => {

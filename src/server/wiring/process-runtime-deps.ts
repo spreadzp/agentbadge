@@ -20,7 +20,7 @@ import {
 } from "../lib/process-runtime/workflows";
 import { resolveExecutor } from "../lib/process-runtime/executors";
 import type { JournalPort } from "../lib/process-runtime/ports";
-import { matchActor, walletRefsOf } from "../lib/process-runtime/checks-actors";
+import { walletRefsOf } from "../lib/process-runtime/checks-actors";
 import { roleBoundExpectedActor } from "./sc-actors";
 import type { ActorRef } from "../lib/process-runtime/types";
 
@@ -146,32 +146,31 @@ export function buildProcessRuntimeDeps(): ProcessRuntimeDeps {
     },
     authorizeStart: (a) => {
       // An authenticated caller may only start AS itself (R6 H-3):
-      // caller ≡ initiator under the deployment chain — a route can't
-      // register a victim's wallet as the recorded cancel authority.
-      // R7 M-1: when the initiator carries chain wallets EVERY one
-      // must be in the caller's set — one shared wallet is not
-      // enough, or a caller holding A could smuggle `initiator =
-      // [A, victimB]` and silently co-opt B as cancel authority.
+      // caller ≡ initiator — a route can't register a victim's wallet
+      // as the recorded cancel authority. R7 M-1/R8 Low-5: EVERY
+      // initiator externalReference (all namespaces, not only
+      // deployment-chain wallets) must be in the caller's set — one
+      // shared wallet let a caller smuggle `initiator = [A, victimB]`
+      // or a victim's foreign-chain/non-wallet ref; the actor type
+      // must match too (a different-typed initiator self-wedges every
+      // later matchActor).
       if (a.caller !== undefined && a.initiator) {
-        const chainId = getConfig().processRuntime?.chainId;
-        const iw = walletRefsOf(a.initiator, chainId);
+        const norm = (r: { namespace: string; value: string }) =>
+          `${r.namespace}#${r.value.toLowerCase()}`;
         const callerHas = new Set(
-          walletRefsOf(a.caller, chainId).map(
-            (r) => `${r.namespace}#${r.value.toLowerCase()}`,
-          ),
+          (a.caller.externalReferences ?? []).map(norm),
         );
         const ok =
-          iw.length > 0
-            ? iw.every((r) =>
-                callerHas.has(`${r.namespace}#${r.value.toLowerCase()}`),
-              )
-            : matchActor(a.initiator, a.caller, chainId).ok;
+          a.initiator.type === a.caller.type &&
+          (a.initiator.externalReferences ?? []).every((r) =>
+            callerHas.has(norm(r)),
+          );
         if (!ok) {
           return {
             ok: false as const,
             code: "CALLER_INITIATOR_MISMATCH",
             message:
-              "the caller's wallet set must contain every initiator wallet",
+              "the caller's type and full reference set must contain every initiator reference",
           };
         }
       }
@@ -210,18 +209,21 @@ export function buildProcessRuntimeDeps(): ProcessRuntimeDeps {
           };
         }
         const shipmentId = a.context?.shipmentId;
-        // ASCII-only binding id (R7 M-1): toLowerCase is Unicode —
-        // "K" folds to "k", so exotic casings alias two ledger ids
-        // onto one pid. The domain charset is already ASCII.
+        // Canonical lowercase ASCII binding id (R7 M-1 → R8 M-3):
+        // the pid derives lowercased while context stores verbatim —
+        // an uppercase id would bind sc:<lowercased> while operating
+        // on a DIFFERENT case-sensitive ledger shipment, and squat
+        // the victim's slot without knowing its exact casing.
+        // Requiring the canonical form makes casing unambiguous.
         if (
           typeof shipmentId !== "string" ||
-          !/^[A-Za-z0-9._:-]{1,128}$/.test(shipmentId)
+          !/^[a-z0-9._:-]{1,128}$/.test(shipmentId)
         ) {
           return {
             ok: false as const,
             code: "SHIPMENT_ID_INVALID",
             message:
-              "context.shipmentId must match ^[A-Za-z0-9._:-]{1,128}$",
+              "context.shipmentId must be lowercase ASCII ^[a-z0-9._:-]{1,128}$",
           };
         }
         // Binding reserves the slot for the FIRST caller (R7 M-1

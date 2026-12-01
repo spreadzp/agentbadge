@@ -30,6 +30,17 @@ export class ShipmentOrderError extends Error {
   }
 }
 
+/** Post-effect ledger failure (R8 M-2): the chain call COMMITTED
+ *  (USDC moved) but the ledger append failed — effect-state-unknown,
+ *  never a refused guard. Distinct from ShipmentOrderError so the
+ *  adapter lands FAILED (retryable) instead of CANCELLED. */
+export class ShipmentLedgerAppendError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ShipmentLedgerAppendError";
+  }
+}
+
 // ─── Per-hop settle lock (audit C-1) ─────────────────────────────
 // Serializes guard→settle→append per (shipmentId, hopIndex) so two
 // concurrent requests can't both pass the "not yet paid" check and

@@ -50,7 +50,10 @@ const opsSystemActor = (principal: string): ActorRef => ({
     {
       namespace: "ops:operator",
       referenceType: "id",
-      value: principal.slice(0, 512),
+      // R8 Low-6: an empty principal value fails the command schema
+      // and surfaces the misleading SYSTEM_KIND_EXTERNAL — degrade
+      // to a recorded placeholder instead of a schema rejection.
+      value: principal.slice(0, 512) || "unknown",
     },
   ],
 });
@@ -100,6 +103,29 @@ export const retryStepHandler =
         404,
         ErrorCodes.REQUEST_NOT_FOUND,
         "process instance not found",
+      );
+    }
+    // Terminal instance or an over-cap history (R8 Low-4): a
+    // CANCELLED/COMPLETED instance can never execute a retry, and a
+    // truncated window can't prove the step-state precondition —
+    // each POST used to land one CANCELLED row until the 20 cap.
+    if (
+      view.instance.status !== "ACTIVE" &&
+      view.instance.status !== "FAILED"
+    ) {
+      return errorResponse(
+        c,
+        409,
+        ErrorCodes.CONFLICT,
+        `instance is ${view.instance.status} — nothing can be retried`,
+      );
+    }
+    if (view.truncated) {
+      return errorResponse(
+        c,
+        409,
+        ErrorCodes.CONFLICT,
+        "instance history exceeds the window — retry preconditions are undecidable",
       );
     }
     // The step must exist in the instance's pinned definition —

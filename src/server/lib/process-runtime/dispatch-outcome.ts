@@ -199,6 +199,7 @@ export async function applyOutcome(a: ApplyArgs): Promise<DispatchOutcome> {
             {
               reasonCode: sanitizeEcho(o.reasonCode, 128),
               message: sanitizeEcho(o.message),
+              ...(o.needsReconcile ? { needsReconcile: true } : {}),
             },
             a.resultAnnotations,
           ),

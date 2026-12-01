@@ -67,7 +67,16 @@ export interface ExecutorContext {
  */
 export type ExecutionOutcome =
   | { status: "DONE"; result?: Record<string, unknown> }
-  | { status: "FAILED"; reasonCode: string; message: string }
+  | {
+      status: "FAILED";
+      reasonCode: string;
+      message: string;
+      /** Effect committed but the journal/ledger write didn't
+       *  (R8 M-2) — lands in the row's result like the sweeper's
+       *  LEASE_EXPIRED flag; an ops surface can alert on it and the
+       *  retry route re-drives convergence. */
+      needsReconcile?: boolean;
+    }
   /**
    * REJECTED (245-9 audit H-3): the executor REFUSED the command —
    * boundary/validation errors that never ran domain code. Journal

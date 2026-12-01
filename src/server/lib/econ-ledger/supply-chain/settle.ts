@@ -12,6 +12,7 @@ import {
   seqFor,
   SHIPMENT_SOURCE,
   ShipmentOrderError,
+  ShipmentLedgerAppendError,
   shipmentState,
   usdcMicros,
   withHopLock,
@@ -143,7 +144,11 @@ export async function settleHop(
         },
       });
     } catch (err) {
-      throw new ShipmentOrderError(
+      // R8 M-2: effect committed (USDC moved) but the ledger append
+      // failed — a distinct error lands FAILED + needsReconcile, so
+      // the ops retry route can re-drive convergence instead of a
+      // CANCELLED row nothing retries.
+      throw new ShipmentLedgerAppendError(
         `settled onchain (jobId=${hop.jobId}${txHash ? `, txHash=${txHash}` : ""}) ` +
         `but ledger write failed — reconcile manually: ${err instanceof Error ? err.message : err}`,
       );

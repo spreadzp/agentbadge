@@ -71,13 +71,15 @@ export function roleBoundExpectedActor(a: {
     const hit = planCache.get(shipmentId);
     if (hit && hit.at + PLAN_CACHE_TTL_MS > Date.now()) return hit.plan;
     // Infra errors THROW (R6 M-2) — the caller's CHECK_ERROR backoff
-    // retries instead of recording a permanent denial. Misses are
-    // NOT cached (R7 nit): a stale `null` would deny STEP_LOCKED for
-    // the TTL — on the sweeper path that's a terminal CANCELLED.
+    // retries instead of recording a permanent denial. Empty plans
+    // are NOT cached (R7 nit, corrected R8 Low-2): shipmentState
+    // never returns null — a pre-offer read returns hops:[], which
+    // would deny STEP_LOCKED for the TTL; on the sweeper path that
+    // lands a terminal CANCELLED on a legitimately queued row.
     const plan = await shipmentState(a.ledger, shipmentId, {
       light: true,
     });
-    if (plan !== null) {
+    if (plan.hops.length > 0 || plan.client !== undefined) {
       if (planCache.size >= PLAN_CACHE_MAX) planCache.clear();
       planCache.set(shipmentId, { at: Date.now(), plan });
     }

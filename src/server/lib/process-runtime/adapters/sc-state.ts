@@ -96,13 +96,11 @@ export function boundShipmentId(
       ),
     };
   }
-  // Case-insensitive like the pid derivation (R6 H-3): the binding is
-  // one business id — `Order`/`ORDER` must not route around it. The
-  // domain call still sees the recorded casing.
-  if (
-    payloadId !== undefined &&
-    payloadId.toLowerCase() !== bound.toLowerCase()
-  ) {
+  // Exact compare (R8 Low-6): authorizeStart admits only canonical
+  // lowercase ids (R8 M-3), so the recorded bound is already
+  // canonical — a differently-cased payload is a real mismatch, and
+  // Unicode folding must not equate ids (Kelvin sign folds to "k").
+  if (payloadId !== undefined && payloadId !== bound) {
     return {
       denied: reject(
         SC_SHIPMENT_MISMATCH,
@@ -166,10 +164,12 @@ export function evmAddressOf(
 export const failOutcome = (
   reasonCode: string,
   message: string,
+  opts?: { needsReconcile?: boolean },
 ): ExecutionOutcome => ({
   status: "FAILED",
   reasonCode,
   message: message.slice(0, 400),
+  ...(opts?.needsReconcile ? { needsReconcile: true } : {}),
 });
 
 export const rejectOutcome = reject;
