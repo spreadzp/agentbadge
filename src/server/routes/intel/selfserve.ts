@@ -8,17 +8,20 @@
 // (Q51); re-registration rotates — the lost-key recovery path (Q53).
 import type { Hono } from "hono";
 import { safeFetch } from "../../../agent-readiness/scanner/ssrf/safe-fetch";
-import { assignPlan } from "../../lib/intel/entitlement";
 import type { IntelRouteDeps } from "./index";
+import {
+  baseUrl,
+  checkVerifyToken,
+  issueSelfserveKey,
+  onboardPage,
+  signVerifyToken,
+} from "./selfserve-bridge";
 
 // Q52 revision: entitlements are per-TENANT and the trial plan covers
 // exactly 1 site — so each self-serve registration gets its own tenant
 // (ss-{domain}), otherwise a second registration would reset coverage
 // and evict the first site. Tenant-per-domain is also the natural
 // upgrade unit when a self-serve user converts to a paid plan.
-const tenantSlugFor = (domain: string) =>
-  `ss-${domain.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`.slice(0, 60);
-const SELFSERVE_PLAN = "trial";
 const NONCE_PATH = "/wp-json/agentbadge/v1/nonce";
 const NONCE_RE = /^[A-Za-z0-9_-]{16,128}$/;
 const DOMAIN_RE =
@@ -72,6 +75,7 @@ function clientIp(c: {
   if (fwd) return fwd.split(",")[0].trim();
   return c.req.header("fly-client-ip") ?? "unknown";
 }
+
 
 export interface NonceProbeResult {
   ok: boolean;
@@ -174,12 +178,17 @@ export function registerSelfserveRoutes(
     // Q50 — the probe: installation control IS the registration proof.
     const probe = await (deps.nonceProbe ?? probeNonceEndpoint)(domain);
     if (!probe.ok) {
+      // Q57 — anti-bot hosts can never be probed from datacenter IPs;
+      // offer the browser-bridge: the admin's own browser reads the
+      // nonce endpoint and posts it back (see /onboard + /confirm).
+      const bt = signVerifyToken(domain, nonce, nowMs);
       return c.json(
         {
           error: "probe_failed",
           message:
             "could not read the agentbadge nonce endpoint on this domain — is the plugin active and the site publicly reachable?",
           detail: probe.error,
+          browser_verify_url: `${baseUrl()}/api/intel/onboard?bt=${encodeURIComponent(bt)}`,
         },
         422,
       );
@@ -194,107 +203,62 @@ export function registerSelfserveRoutes(
       );
     }
 
-    const stores = deps.registryStores;
-    const registry = deps.registry;
-    const nowIso = new Date().toISOString();
+    const issued = await issueSelfserveKey(deps, domain);
+    if (issued.status === 200) issued.body.probe_scheme = probe.scheme;
+    return c.json(issued.body as Record<string, unknown>, issued.status as 200);
+  });
 
-    // Q52r — one tenant per domain: the trial plan covers exactly 1 site
-    // per tenant, and tenant-per-domain is the natural upgrade unit.
-    const slug = tenantSlugFor(domain);
-    const tenant =
-      (await stores.tenants.bySlug(slug)) ??
-      (await registry.createTenant({
-        slug,
-        name: `Self-serve: ${domain}`,
-      }));
-
-    let site = null;
-    const dom = await stores.domains.byHostname(domain);
-    if (dom) site = await stores.sites.byId(dom.siteId);
-    if (site) {
-      // domain re-registered — the site must belong to THIS tenant,
-      // otherwise a hijacked/legacy binding would mint keys into the
-      // wrong commercial unit.
-      const ownerCustomer = await stores.customers.byId(site.customerId);
-      if (!ownerCustomer || ownerCustomer.tenantId !== tenant.id) {
-        return c.json(
-          {
-            error: "domain_bound_elsewhere",
-            message:
-              "this domain is registered under a different account — contact support to transfer",
-          },
-          409,
-        );
-      }
+  // Q57 — browser-bridge confirm: the onboard page posts the nonce it
+  // observed on the domain plus the signed token from the 422 response.
+  // Signature + expiry + nonce match ⇒ identical proof to the probe.
+  app.post("/selfserve/confirm", async (c) => {
+    if (
+      !deps.registry ||
+      !deps.registryStores ||
+      !deps.entitlement ||
+      !deps.entitlementEvents
+    ) {
+      return c.json({ error: "selfserve_unavailable" }, 503);
     }
-    if (!site) {
-      const customerName = `auto:${domain}`;
-      const customers = await stores.customers.forTenant(tenant.id);
-      const customer =
-        customers.find((x) => x.name === customerName) ??
-        (await registry.createCustomer(tenant.id, { name: customerName }));
-      site = await registry.createSite(customer.id, { domains: [domain] });
+    let body: { bt?: unknown; nonce?: unknown };
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "bad_json" }, 400);
     }
-
-    // Trial window discipline: assigned ONCE. Re-registration rotates
-    // the key but never extends the window — otherwise rotation every
-    // 30 days is an infinite free trial. After expiry the answer is
-    // 402 with an upgrade hint, not a fresh window.
-    const existingEnt = await deps.entitlement.getByTenant(tenant.id);
-    if (existingEnt) {
-      const entNow = nowIso;
-      if (
-        existingEnt.status === "expired" ||
-        existingEnt.status === "canceled" ||
-        entNow >= existingEnt.graceUntil
-      ) {
-        return c.json(
-          {
-            error: "trial_expired",
-            message:
-              "the self-serve trial for this domain has ended — upgrade to a paid plan to keep the site connected",
-            valid_until: existingEnt.validUntil,
-          },
-          402,
-        );
-      }
-    } else {
-      await assignPlan(
-        { entitlements: deps.entitlement, events: deps.entitlementEvents },
-        {
-          tenantId: tenant.id,
-          planCode: SELFSERVE_PLAN,
-          tenantSiteIds: [site.id],
-          now: nowIso,
-          actor: { principal: "system", id: "selfserve-register" },
-        },
+    const bt = typeof body.bt === "string" ? body.bt : "";
+    const observed = typeof body.nonce === "string" ? body.nonce : "";
+    const parsed = checkVerifyToken(bt, Date.now());
+    if (!parsed) {
+      return c.json(
+        { error: "token_invalid", message: "verification token is invalid or expired — restart the connection in wp-admin" },
+        403,
       );
     }
+    if (observed !== parsed.nonce) {
+      return c.json(
+        { error: "nonce_mismatch", message: "the nonce exposed by the site does not match the registration" },
+        403,
+      );
+    }
+    const issued = await issueSelfserveKey(deps, parsed.domain);
+    return c.json(issued.body as Record<string, unknown>, issued.status as 200);
+  });
 
-    // Q53 — re-registration rotates the newest active key (recovery path);
-    // first registration mints fresh.
-    const keys = await stores.siteKeys.forSite(site.id);
-    const active = keys
-      .filter((k) => k.status === "active")
-      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-    let rotated = false;
-    const minted =
-      active.length > 0
-        ? ((rotated = true), await registry.rotateSiteKey(active[0].id))
-        : await registry.mintSiteKey(site.id);
-
-    // Key expiry rides the trial window (fixed), never now+30d on
-    // rotation — same anti-extension discipline as the plan itself.
-    const ent = existingEnt ?? (await deps.entitlement.getByTenant(tenant.id));
-    const expiresAt = ent?.validUntil ?? null;
-
-    return c.json({
-      site_id: site.id,
-      site_key: minted.plaintext,
-      plan: SELFSERVE_PLAN,
-      expires_at: expiresAt,
-      rotated,
-      probe_scheme: probe.scheme,
-    });
+  // The onboard page itself — static HTML+JS, no build step. Reads the
+  // nonce endpoint cross-origin (plugin sends ACAO for our origin) and
+  // posts it to /selfserve/confirm. On success renders the minted key
+  // for copy-paste into wp-admin — stateless end to end.
+  app.get("/onboard", (c) => {
+    const bt = c.req.query("bt") ?? "";
+    const parsed = checkVerifyToken(bt, Date.now());
+    if (!parsed) {
+      return c.html(
+        "<h1>Verification link expired</h1><p>Restart the connection from your wp-admin — the link is valid for 15 minutes.</p>",
+        410,
+      );
+    }
+    return c.html(onboardPage(bt, parsed.domain));
   });
 }
+

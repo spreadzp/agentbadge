@@ -175,3 +175,89 @@ describe("self-serve register", () => {
     expect(first.site_id).toBeTruthy();
   });
 });
+
+describe("browser-bridge verify (SLICE-262-41)", () => {
+  const failProbe: NonceProbe = async () => ({
+    ok: false,
+    scheme: null,
+    nonce: null,
+    error: "probe_status_202",
+  });
+
+  const extractBt = (url: string) =>
+    new URL(url, "https://agentbadge.xyz").searchParams.get("bt") ?? "";
+
+  it("probe failure returns a signed browser_verify_url", async () => {
+    probeHolder.probe = failProbe;
+    const res = await register({ domain: DOMAIN, nonce: NONCE });
+    expect(res.status).toBe(422);
+    const body = await res.json();
+    expect(body.error).toBe("probe_failed");
+    expect(body.browser_verify_url).toContain("/api/intel/onboard?bt=");
+  });
+
+  it("confirm with the observed nonce mints the key — same proof as probe", async () => {
+    probeHolder.probe = failProbe;
+    const reg = await register({ domain: DOMAIN, nonce: NONCE });
+    const { browser_verify_url } = await reg.json();
+    const bt = extractBt(browser_verify_url);
+    expect(bt.length).toBeGreaterThan(20);
+
+    const confirm = await app.request("/api/intel/selfserve/confirm", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ bt, nonce: NONCE }),
+    });
+    expect(confirm.status).toBe(200);
+    const body = await confirm.json();
+    expect(body.site_key).toMatch(/^absk_/);
+    expect(body.plan).toBe("trial");
+  });
+
+  it("confirm rejects a wrong observed nonce", async () => {
+    probeHolder.probe = failProbe;
+    const reg = await register({ domain: DOMAIN, nonce: NONCE });
+    const { browser_verify_url } = await reg.json();
+    const confirm = await app.request("/api/intel/selfserve/confirm", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        bt: extractBt(browser_verify_url),
+        nonce: "evilnonce000000000000",
+      }),
+    });
+    expect(confirm.status).toBe(403);
+    expect((await confirm.json()).error).toBe("nonce_mismatch");
+  });
+
+  it("confirm rejects a tampered token", async () => {
+    probeHolder.probe = failProbe;
+    const reg = await register({ domain: DOMAIN, nonce: NONCE });
+    const { browser_verify_url } = await reg.json();
+    const bt = extractBt(browser_verify_url);
+    const tampered = bt.slice(0, -4) + (bt.endsWith("AAAA") ? "BBBB" : "AAAA");
+    const confirm = await app.request("/api/intel/selfserve/confirm", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ bt: tampered, nonce: NONCE }),
+    });
+    expect(confirm.status).toBe(403);
+    expect((await confirm.json()).error).toBe("token_invalid");
+  });
+
+  it("onboard page renders for a valid token and 410s for garbage", async () => {
+    probeHolder.probe = failProbe;
+    const reg = await register({ domain: DOMAIN, nonce: NONCE });
+    const { browser_verify_url } = await reg.json();
+    const page = await app.request(
+      `/api/intel/onboard?bt=${extractBt(browser_verify_url)}`,
+    );
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain(DOMAIN);
+    expect(html).toContain("/api/intel/selfserve/confirm");
+
+    const bad = await app.request("/api/intel/onboard?bt=garbage.sig");
+    expect(bad.status).toBe(410);
+  });
+});
