@@ -23,6 +23,7 @@ import {
   fsyncSync,
 } from "node:fs";
 import { dirname } from "node:path";
+import { withFileLock } from "../json-file-lock";
 import type { Hex } from "viem";
 
 export type AnchorStatus = "pending" | "anchored" | "failed";
@@ -41,6 +42,10 @@ export interface AnchorRecord {
 export interface AnchorStore {
   get(verdictId: Hex): AnchorRecord | undefined;
   put(r: AnchorRecord): void;
+  /** N-34/N-46: atomic insert-if-absent under the lock — REQUIRED:
+   *  an optional method silently falls back to non-atomic get→put.
+   *  Returns false when the row already exists. */
+  putIfAbsent(r: AnchorRecord): boolean;
   /** merge patch — the only mutable update path. */
   patch(verdictId: Hex, patch: Partial<AnchorRecord>): void;
   list(): AnchorRecord[];
@@ -52,7 +57,7 @@ export interface AnchorStore {
 }
 
 /** "anchored" is unwriteable without the confirmation proof. */
-function assertAnchorable(r: AnchorRecord): void {
+export function assertAnchorable(r: AnchorRecord): void {
   if (r.status === "anchored" && (!r.txHash || !r.blockNumber)) {
     throw new Error(
       `anchor record ${r.verdictId}: status "anchored" requires txHash + blockNumber`,
@@ -63,7 +68,7 @@ function assertAnchorable(r: AnchorRecord): void {
 /** Monotonic anchored: no status regression AND the confirmed fields
  *  are immutable (F-5 — a second confirmed tx can't rewrite the
  *  first; identity fields pinned too). */
-function assertNoAnchoredRegression(cur: AnchorRecord, next: AnchorRecord): void {
+export function assertNoAnchoredRegression(cur: AnchorRecord, next: AnchorRecord): void {
   if (cur.status !== "anchored") return;
   if (next.status !== "anchored") {
     throw new Error(
@@ -85,12 +90,37 @@ function loadJson(file: string): AnchorRecord[] {
   if (!Array.isArray(raw)) {
     throw new Error(`anchor store ${file}: file present but malformed`);
   }
+  // N-15/N-25: row-level validation — a garbage row fails closed at
+  // read time; N-36: the SAME validator gates put/patch so a bad write
+  // can't brick the store for every later read.
+  for (const v of raw) assertRowShape(v as AnchorRecord);
   return raw;
+}
+
+export function assertRowShape(r: AnchorRecord): void {
+  if (
+    r === null ||
+    typeof r !== "object" ||
+    Array.isArray(r) ||
+    typeof r.verdictId !== "string" ||
+    !["pending", "anchored", "failed"].includes(r.status) ||
+    typeof r.memoId !== "string" ||
+    typeof r.artifactHash !== "string" ||
+    (r.txHash !== undefined && typeof r.txHash !== "string") ||
+    (r.blockNumber !== undefined && typeof r.blockNumber !== "string") ||
+    (r.lastError !== undefined && typeof r.lastError !== "string") ||
+    !Number.isInteger(r.attempts) ||
+    r.attempts < 0
+    // N-47: NaN/Infinity serialize to null and brick every later read.
+    // anchored-without-proof stays with assertAnchorable's error.
+  ) {
+    throw new Error(`anchor store: malformed row ${r?.verdictId ?? "?"}`);
+  }
 }
 
 function saveJson(file: string, rows: AnchorRecord[]): void {
   mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   const fd = openSync(tmp, "w");
   try {
     writeFileSync(fd, JSON.stringify(rows, null, 2));
@@ -115,6 +145,7 @@ export function createJsonAnchorStore(
   file = ".data/eaas-anchors.json",
 ): AnchorStore {
   const put = (rows: AnchorRecord[], r: AnchorRecord): AnchorRecord[] => {
+    assertRowShape(r); // N-36
     assertAnchorable(r);
     const cur = rows.find((x) => x.verdictId === r.verdictId);
     if (cur) assertNoAnchoredRegression(cur, r);
@@ -122,20 +153,34 @@ export function createJsonAnchorStore(
   };
   return {
     get: (id) => loadJson(file).find((r) => r.verdictId === id),
-    put: (r) => saveJson(file, put(loadJson(file), r)),
-    patch: (id, patch) => {
-      const rows = loadJson(file);
-      const cur = rows.find((r) => r.verdictId === id);
-      if (!cur) throw new Error(`anchor record ${id}: patch on missing row`);
-      const next = { ...cur, ...patch };
-      assertAnchorable(next);
-      assertNoAnchoredRegression(cur, next);
-      saveJson(file, rows.map((r) => (r.verdictId === id ? next : r)));
-    },
+    put: (r) =>
+      // N-8: read→mutate→write under the lock (cross-process writers).
+      withFileLock(file, () => saveJson(file, put(loadJson(file), r))),
+    putIfAbsent: (r) =>
+      withFileLock(file, () => {
+        const rows = loadJson(file);
+        if (rows.some((x) => x.verdictId === r.verdictId)) return false;
+        saveJson(file, put(rows, r));
+        return true;
+      }),
+    patch: (id, patch) =>
+      withFileLock(file, () => {
+        const rows = loadJson(file);
+        const cur = rows.find((r) => r.verdictId === id);
+        if (!cur)
+          throw new Error(`anchor record ${id}: patch on missing row`);
+        const next = { ...cur, ...patch };
+        assertRowShape(next); // N-36
+        assertAnchorable(next);
+        assertNoAnchoredRegression(cur, next);
+        saveJson(file, rows.map((r) => (r.verdictId === id ? next : r)));
+      }),
     list: () => loadJson(file),
     getByTxHash: (txHash) => {
       const h = txHash.toLowerCase();
-      return loadJson(file).find((r) => r.txHash?.toLowerCase() === h);
+      return loadJson(file).find(
+        (r) => typeof r.txHash === "string" && r.txHash.toLowerCase() === h,
+      );
     },
     getByMemoId: (memoId) => {
       const h = memoId.toLowerCase();
@@ -156,12 +201,24 @@ export function createMemoryAnchorStore(): AnchorStore {
   return {
     get: (id) => map.get(id),
     put: (r) => {
+      assertRowShape(r);
       assertAnchorable(r);
       const cur = map.get(r.verdictId);
       if (cur) assertNoAnchoredRegression(cur, r);
       map.set(r.verdictId, { ...r });
     },
-    patch: (id, p) => map.set(id, merge(map.get(id), p)),
+    putIfAbsent: (r) => {
+      if (map.has(r.verdictId)) return false;
+      assertRowShape(r);
+      assertAnchorable(r);
+      map.set(r.verdictId, { ...r });
+      return true;
+    },
+    patch: (id, p) => {
+      const next = merge(map.get(id), p);
+      assertRowShape(next);
+      map.set(id, next);
+    },
     list: () => [...map.values()].map((r) => ({ ...r })),
     getByTxHash: (txHash) => {
       const h = txHash.toLowerCase();

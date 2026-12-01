@@ -169,7 +169,7 @@ export const article: BlogArticle = {
     {
       id: "c70-trial-scope",
       status: "VERIFIED",
-      text: "The pilot runs inside a Sluzen issuer-testnet trial claimed 2026-11-28: one active route, XRPL testnet only, price floor 0.001 XRP (1000 drops), key expires 2026-12-12. The server stores no payment keys - the buyer signs from their own wallet and settlement lands on issuer rNFTtkgvyWy69pXp9NnA5CYha2rV97tAzn, registered on Sluzen's side.",
+      text: "The pilot runs inside a Sluzen issuer-testnet trial claimed 2026-11-28: one active route, XRPL testnet only, price floor 0.001 XRP (1000 drops); the key's original 2026-12-12 expiry was extended through 2027-01-11 by Sluzen after publish. The server stores no payment keys - the buyer signs from their own wallet and settlement lands on issuer rNFTtkgvyWy69pXp9NnA5CYha2rV97tAzn, registered on Sluzen's side.",
       evidence: [
         {
           type: "github",

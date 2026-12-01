@@ -1,0 +1,401 @@
+[
+  {
+    "id": "table.receiptPullSig",
+    "label": "Create table \"receiptPullSig\"",
+    "summary": "Creates table \"receiptPullSig\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "receiptPullSig"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"receiptPullSig\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"receiptPullSig\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"receiptPullSig\"",
+        "sql": "CREATE TABLE \"public\".\"receiptPullSig\" (\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"expiresAtMs\" int8 NOT NULL,\n  \"sigHash\" text NOT NULL,\n  PRIMARY KEY (\"sigHash\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"receiptPullSig\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"receiptPullSig\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.refundRecord",
+    "label": "Create table \"refundRecord\"",
+    "summary": "Creates table \"refundRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "refundRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"refundRecord\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"refundRecord\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"refundRecord\"",
+        "sql": "CREATE TABLE \"public\".\"refundRecord\" (\n  \"amountAtomic\" text,\n  \"asset\" text,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"network\" text,\n  \"nonce\" text,\n  \"payer\" text NOT NULL,\n  \"paymentTx\" text,\n  \"reason\" text NOT NULL,\n  \"refundTx\" text,\n  \"source\" text NOT NULL,\n  \"state\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"refundRecord\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"refundRecord\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.verifiedPayment",
+    "label": "Create table \"verifiedPayment\"",
+    "summary": "Creates table \"verifiedPayment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "verifiedPayment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"verifiedPayment\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"verifiedPayment\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"verifiedPayment\"",
+        "sql": "CREATE TABLE \"public\".\"verifiedPayment\" (\n  \"amountAtomic\" text,\n  \"asset\" text,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"expiresAtMs\" int8 NOT NULL,\n  \"flipLoggedAtMs\" int8,\n  \"id\" text NOT NULL,\n  \"network\" text NOT NULL,\n  \"nonce\" text NOT NULL,\n  \"payer\" text NOT NULL,\n  \"paymentTx\" text,\n  \"requirements\" json NOT NULL,\n  \"resource\" text NOT NULL,\n  \"state\" text NOT NULL,\n  \"verifiedAtMs\" int8 NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"verifiedPayment\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"verifiedPayment\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.usageRecord.nonce",
+    "label": "Add column \"nonce\" to \"usageRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "nonce",
+        "table": "usageRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"nonce\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "usageRecord",
+          "nonce"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"nonce\"",
+        "sql": "ALTER TABLE \"public\".\"usageRecord\" ADD COLUMN \"nonce\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"nonce\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "usageRecord",
+          "nonce"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.refundRecord.refundRecord_network_payer_nonce_key",
+    "label": "Add unique constraint on \"refundRecord\" (network, payer, nonce)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "refundRecord_network_payer_nonce_key",
+        "table": "refundRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"refundRecord_network_payer_nonce_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "refundRecord_network_payer_nonce_key",
+          "public",
+          "\"public\".\"refundRecord\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"refundRecord_network_payer_nonce_key\"",
+        "sql": "ALTER TABLE \"public\".\"refundRecord\" ADD CONSTRAINT \"refundRecord_network_payer_nonce_key\" UNIQUE (\"network\", \"payer\", \"nonce\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"refundRecord_network_payer_nonce_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "refundRecord_network_payer_nonce_key",
+          "public",
+          "\"public\".\"refundRecord\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.verifiedPayment.verifiedPayment_network_payer_nonce_key",
+    "label": "Add unique constraint on \"verifiedPayment\" (network, payer, nonce)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "verifiedPayment_network_payer_nonce_key",
+        "table": "verifiedPayment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"verifiedPayment_network_payer_nonce_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "verifiedPayment_network_payer_nonce_key",
+          "public",
+          "\"public\".\"verifiedPayment\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"verifiedPayment_network_payer_nonce_key\"",
+        "sql": "ALTER TABLE \"public\".\"verifiedPayment\" ADD CONSTRAINT \"verifiedPayment_network_payer_nonce_key\" UNIQUE (\"network\", \"payer\", \"nonce\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"verifiedPayment_network_payer_nonce_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "verifiedPayment_network_payer_nonce_key",
+          "public",
+          "\"public\".\"verifiedPayment\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.receiptPullSig.receiptPullSig_expiresAtMs_idx_89d46aa4",
+    "label": "Create index \"receiptPullSig_expiresAtMs_idx_89d46aa4\" on \"receiptPullSig\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "receiptPullSig_expiresAtMs_idx_89d46aa4",
+        "table": "receiptPullSig"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"receiptPullSig_expiresAtMs_idx_89d46aa4\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"receiptPullSig_expiresAtMs_idx_89d46aa4\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"receiptPullSig_expiresAtMs_idx_89d46aa4\"",
+        "sql": "CREATE INDEX \"receiptPullSig_expiresAtMs_idx_89d46aa4\" ON \"public\".\"receiptPullSig\" (\"expiresAtMs\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"receiptPullSig_expiresAtMs_idx_89d46aa4\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"receiptPullSig_expiresAtMs_idx_89d46aa4\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.refundRecord.refundRecord_state_createdAt_idx_f9712fdb",
+    "label": "Create index \"refundRecord_state_createdAt_idx_f9712fdb\" on \"refundRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "refundRecord_state_createdAt_idx_f9712fdb",
+        "table": "refundRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"refundRecord_state_createdAt_idx_f9712fdb\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"refundRecord_state_createdAt_idx_f9712fdb\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"refundRecord_state_createdAt_idx_f9712fdb\"",
+        "sql": "CREATE INDEX \"refundRecord_state_createdAt_idx_f9712fdb\" ON \"public\".\"refundRecord\" (\"state\", \"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"refundRecord_state_createdAt_idx_f9712fdb\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"refundRecord_state_createdAt_idx_f9712fdb\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.usageRecord.usageRecord_payment_nonce_once_e93e195e",
+    "label": "Create index \"usageRecord_payment_nonce_once_e93e195e\" on \"usageRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "usageRecord_payment_nonce_once_e93e195e",
+        "table": "usageRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"usageRecord_payment_nonce_once_e93e195e\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"usageRecord_payment_nonce_once_e93e195e\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"usageRecord_payment_nonce_once_e93e195e\"",
+        "sql": "CREATE UNIQUE INDEX \"usageRecord_payment_nonce_once_e93e195e\" ON \"public\".\"usageRecord\" (\"network\", \"payerAddress\", \"nonce\") WHERE ((\"nonce\" IS NOT NULL))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"usageRecord_payment_nonce_once_e93e195e\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"usageRecord_payment_nonce_once_e93e195e\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.verifiedPayment.verifiedPayment_state_expiresAtMs_idx_851d3f10",
+    "label": "Create index \"verifiedPayment_state_expiresAtMs_idx_851d3f10\" on \"verifiedPayment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "verifiedPayment_state_expiresAtMs_idx_851d3f10",
+        "table": "verifiedPayment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"verifiedPayment_state_expiresAtMs_idx_851d3f10\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"verifiedPayment_state_expiresAtMs_idx_851d3f10\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"verifiedPayment_state_expiresAtMs_idx_851d3f10\"",
+        "sql": "CREATE INDEX \"verifiedPayment_state_expiresAtMs_idx_851d3f10\" ON \"public\".\"verifiedPayment\" (\"state\", \"expiresAtMs\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"verifiedPayment_state_expiresAtMs_idx_851d3f10\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"verifiedPayment_state_expiresAtMs_idx_851d3f10\""
+        ]
+      }
+    ]
+  }
+]

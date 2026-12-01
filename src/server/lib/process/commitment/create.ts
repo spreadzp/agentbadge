@@ -16,6 +16,7 @@
  *     projection's createdAt source) and code:"EXISTS" on dedup hits.
  */
 import { canonicalJson } from "../../eaas/verdict";
+import { logger } from "@agentbadge/passport/logger";
 import { artifactIntegrityIssues } from "./integrity";
 import {
   artifactHashOf,
@@ -172,6 +173,22 @@ export async function createCommitment(
   }
 }
 
+/** N-16: a corrupt/missing anchor row must not break create — the
+ *  artifact is already durable; sweepUnanchored heals the gap later. */
+function enqueueSafe(
+  deps: CreateCommitmentDeps,
+  artifact: StateTransitionCommitment,
+): void {
+  try {
+    deps.anchors?.enqueue(artifact);
+  } catch (e) {
+    logger.warn("commitment anchor enqueue failed — sweepable later", {
+      commitmentId: artifact.commitmentId.value,
+      err: e instanceof Error ? e.message : String(e),
+    });
+  }
+}
+
 async function createBody(
   c: TransitionCandidate,
   policyHash: UnsignedCommitment["policyHash"],
@@ -188,9 +205,11 @@ async function createBody(
     // F-18: a tampered stored row surfaces as a conflict — never as
     // an ok:true "EXISTS" that a caller might trust.
     conflicts.push(
-      ...artifactIntegrityIssues(existing.artifact).map(
-        (i) => `stored artifact integrity: ${i}`,
-      ),
+      ...artifactIntegrityIssues(existing.artifact, {
+        // N-12: full signature leg — deps.signer IS the expected signer.
+        expectedSigner: deps.signer.address,
+        chainId: deps.signer.chainId,
+      }).map((i) => `stored artifact integrity: ${i}`),
     );
     if (conflicts.length > 0) {
       return {
@@ -200,7 +219,7 @@ async function createBody(
         conflicts,
       };
     }
-    deps.anchors?.enqueue(existing.artifact);
+    enqueueSafe(deps, existing.artifact);
     return {
       ok: true,
       artifact: existing.artifact,
@@ -236,6 +255,13 @@ async function createBody(
   if (!put.created) {
     // lost a multi-process race — the winner's content still rules.
     const conflicts = contentConflicts(put.stored.artifact, unsigned);
+    // N-12: the race branch gets the same integrity+signature gate.
+    conflicts.push(
+      ...artifactIntegrityIssues(put.stored.artifact, {
+        expectedSigner: deps.signer.address,
+        chainId: deps.signer.chainId,
+      }).map((i) => `stored artifact integrity: ${i}`),
+    );
     if (conflicts.length > 0) {
       return {
         ok: false,
@@ -244,7 +270,7 @@ async function createBody(
         conflicts,
       };
     }
-    deps.anchors?.enqueue(put.stored.artifact);
+    enqueueSafe(deps, put.stored.artifact);
     return {
       ok: true,
       artifact: put.stored.artifact,
@@ -253,7 +279,7 @@ async function createBody(
       code: "EXISTS",
     };
   }
-  deps.anchors?.enqueue(artifact.data);
+  enqueueSafe(deps, artifact.data);
   return {
     ok: true,
     artifact: artifact.data,

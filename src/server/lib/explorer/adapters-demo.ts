@@ -21,6 +21,40 @@ import type {
 
 const ISO = (ms: number) => new Date(ms).toISOString();
 
+/** Timeline `detail` is `.passthrough()` on the source schema — copy
+ *  only DECLARED keys. An undeclared future field is dropped, never
+ *  leaked through the open record (D-266-10: under-sharing is the
+ *  safe failure direction). */
+const DETAIL_WHITELIST = new Set([
+  "eventKind",
+  "prNumber",
+  "commitSha",
+  "actorLogin",
+  "url",
+  "conclusion",
+  "decision",
+  "reasonCodes",
+  "txHash",
+  "amount",
+  "signalKind",
+  "usedTokens",
+  "budgetTokens",
+  "state",
+  "stateReason",
+  "headSha",
+  "baseSha",
+  "reason",
+]);
+const detailOf = (
+  detail: DemoTimelineItem["detail"],
+): Record<string, unknown> | undefined => {
+  if (detail === undefined) return undefined;
+  const out = Object.fromEntries(
+    Object.entries(detail).filter(([k, v]) => DETAIL_WHITELIST.has(k) && v !== undefined),
+  );
+  return Object.keys(out).length === 0 ? undefined : out;
+};
+
 /** Evidence card only when the source names a verifiable artifact
  *  (digest or link) — a card with no reference proves nothing, so the
  *  item is honestly omitted, never placeholder-hashed. */
@@ -148,7 +182,7 @@ export function demoTaskToExplorer(
         kind: t.kind,
         ts: ISO(t.at),
         producer: t.source,
-        detail: t.detail,
+        detail: detailOf(t.detail),
       }),
     ),
     steps: [...execSteps, ...obligationSteps],

@@ -1,0 +1,23 @@
+{
+  "map": {
+    "ref": {
+      "mapId": "pof-map",
+      "version": "0.1.0",
+      "shellApiVersion": "shell.v1",
+      "schemaVersion": "explorer.v1"
+    },
+    "coordinateSpace": {
+      "id": "pof-schematic",
+      "type": "SCHEMATIC"
+    },
+    "contentInterpretation": "ABSTRACT",
+    "servedSourceTypes": [
+      "shipment"
+    ]
+  },
+  "snapshot": {
+    "snapshotVersion": "registry:fd3589fa4e5b8e5f",
+    "generatedAt": "2026-11-30T14:29:00.574Z",
+    "consistency": "CONSISTENT"
+  }
+}

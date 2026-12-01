@@ -27,6 +27,7 @@ import {
   fsyncSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { withFileLock } from "../../json-file-lock";
 import type { Hex } from "viem";
 
 export type CommitmentAnchorStatus =
@@ -49,6 +50,10 @@ export interface CommitmentAnchorRecord {
 export interface CommitmentAnchorStore {
   get(commitmentId: string): CommitmentAnchorRecord | undefined;
   put(r: CommitmentAnchorRecord): void;
+  /** N-24: atomic check+insert under the lock — returns false when the
+   *  row already exists (upsert-free enqueue; a second process can't
+   *  reset a live row's attempt budget). */
+  putIfAbsent(r: CommitmentAnchorRecord): boolean;
   /** merge patch — the only mutable update path. */
   patch(commitmentId: string, patch: Partial<CommitmentAnchorRecord>): void;
   list(): CommitmentAnchorRecord[];
@@ -110,7 +115,40 @@ function readJsonFile(path: string): Record<string, CommitmentAnchorRecord> {
   ) {
     throw new Error(`anchor store ${path}: file present but malformed`);
   }
+  // N-15/N-25: row-level validation — a garbage row fails closed at
+  // READ time (one bad row stops the store — deliberate; the operator
+  // runbook is: fix or delete the row, never let it sail silently).
+  for (const [k, v] of Object.entries(raw.anchors)) {
+    try {
+      assertRowShape(v);
+    } catch {
+      throw new Error(`anchor store ${path}: malformed row "${k}"`);
+    }
+  }
   return raw.anchors;
+}
+
+/** N-36: the read-side validator also gates every WRITE — a malformed
+ *  put/patch must not persist a row the next read would reject (one
+ *  bad row bricks the whole store: get/list all throw). */
+function assertRowShape(r: CommitmentAnchorRecord): void {
+  if (
+    r === null ||
+    typeof r !== "object" ||
+    Array.isArray(r) ||
+    !["pending", "anchored", "failed_final"].includes(r.status) ||
+    !Number.isInteger(r.attempts) || // N-47: NaN bricks later reads
+    r.attempts < 0 ||
+    typeof r.memoId !== "string" ||
+    typeof r.artifactHash !== "string" ||
+    (r.txHash !== undefined && typeof r.txHash !== "string") ||
+    (r.blockNumber !== undefined && typeof r.blockNumber !== "string") ||
+    (r.lastError !== undefined && typeof r.lastError !== "string")
+    // anchored-without-proof is checked by assertAnchorable with its
+    // specific error — keep the order: shape first, invariant second.
+  ) {
+    throw new Error(`anchor store: malformed row ${r?.commitmentId ?? "?"}`);
+  }
 }
 
 function writeJsonFile(
@@ -121,7 +159,7 @@ function writeJsonFile(
   // 237-10 C-1 + F-13: per-process tmp + fsync + rename + dir fsync —
   // a mid-write crash tears staging, never the live file; a power loss
   // can't revert the last rename on fsync-capable fs.
-  const tmp = `${path}.${process.pid}.tmp`;
+  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
   const fd = openSync(tmp, "w");
   try {
     writeFileSync(fd, JSON.stringify({ anchors }, null, 2));
@@ -146,27 +184,47 @@ export function createJsonCommitmentAnchorStore(
   path = join(process.cwd(), ".data", "process-commitment-anchors.json"),
 ): CommitmentAnchorStore {
   return {
-    get: (id) => readJsonFile(path)[id],
-    put: (r) => {
-      assertAnchorable(r);
-      const data = readJsonFile(path);
-      const cur = data[r.commitmentId];
-      if (cur) assertNoAnchoredRegression(cur, r);
-      data[r.commitmentId] = r;
-      writeJsonFile(path, data);
+    get: (id) => {
+      const m = readJsonFile(path);
+      // N-15: own-property only — "constructor" keys stay absent.
+      return Object.hasOwn(m, id) ? m[id] : undefined;
     },
-    patch: (id, patch) => {
-      const data = readJsonFile(path);
-      const cur = data[id];
-      // 237-10 C-1: silent no-op on a missing row hid the "anchor row
-      // lost mid-send" path — a missing row now throws loudly.
-      if (!cur) throw new Error(`anchor record ${id}: patch on missing row`);
-      const next = { ...cur, ...patch };
-      assertAnchorable(next);
-      assertNoAnchoredRegression(cur, next);
-      data[id] = next;
-      writeJsonFile(path, data);
-    },
+    put: (r) =>
+      // N-8: read→mutate→write under the lock (cross-process writers).
+      withFileLock(path, () => {
+        assertRowShape(r); // N-36
+        assertAnchorable(r);
+        const data = readJsonFile(path);
+        const cur = data[r.commitmentId];
+        if (cur) assertNoAnchoredRegression(cur, r);
+        data[r.commitmentId] = r;
+        writeJsonFile(path, data);
+      }),
+    putIfAbsent: (r) =>
+      withFileLock(path, () => {
+        assertRowShape(r); // N-36
+        assertAnchorable(r);
+        const data = readJsonFile(path);
+        if (Object.hasOwn(data, r.commitmentId)) return false;
+        data[r.commitmentId] = r;
+        writeJsonFile(path, data);
+        return true;
+      }),
+    patch: (id, patch) =>
+      withFileLock(path, () => {
+        const data = readJsonFile(path);
+        const cur = data[id];
+        // 237-10 C-1: silent no-op on a missing row hid the "anchor row
+        // lost mid-send" path — a missing row now throws loudly.
+        if (!cur)
+          throw new Error(`anchor record ${id}: patch on missing row`);
+        const next = { ...cur, ...patch };
+        assertRowShape(next); // N-36
+        assertAnchorable(next);
+        assertNoAnchoredRegression(cur, next);
+        data[id] = next;
+        writeJsonFile(path, data);
+      }),
     list: () => Object.values(readJsonFile(path)),
   };
 }
@@ -178,15 +236,24 @@ export function createMemoryCommitmentAnchorStore(): CommitmentAnchorStore {
   return {
     get: (id) => rows.get(id),
     put: (r) => {
+      assertRowShape(r); // N-36
       assertAnchorable(r);
       const cur = rows.get(r.commitmentId);
       if (cur) assertNoAnchoredRegression(cur, r);
       rows.set(r.commitmentId, { ...r });
     },
+    putIfAbsent: (r) => {
+      if (rows.has(r.commitmentId)) return false;
+      assertRowShape(r); // N-36
+      assertAnchorable(r);
+      rows.set(r.commitmentId, { ...r });
+      return true;
+    },
     patch: (id, patch) => {
       const cur = rows.get(id);
       if (!cur) throw new Error(`anchor record ${id}: patch on missing row`);
       const next = { ...cur, ...patch };
+      assertRowShape(next); // N-36
       assertAnchorable(next);
       assertNoAnchoredRegression(cur, next);
       rows.set(id, next);

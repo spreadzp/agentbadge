@@ -29,7 +29,7 @@ export const arcC70SluzenXrplContent = `
 
 <p><strong>The server stores no keys.</strong> The buyer signs from their own wallet. Settlement goes to a separate issuer address (<code>rNFTtkgvyWy69pXp9NnA5CYha2rV97tAzn</code>) we control, but the server never sees its seed - the route is registered on Sluzen's side.<br/>
 <strong>Price floor on trial is 0.001 XRP</strong> (1000 drops). That is what the pilot charges.<br/>
-<strong>Trial scope.</strong> Our Sluzen key is a 14-day issuer-testnet trial claimed 2026-11-28: one active route, testnet only, expires 2026-12-12. Everything in this article is inside that scope, said plainly.</p>
+<strong>Trial scope.</strong> Our Sluzen key is a 14-day issuer-testnet trial claimed 2026-11-28: one active route, testnet only. It expired 2026-12-12 as written - Sluzen then extended it through 2027-01-11 after this article went out. Everything here stays inside the trial sandbox, said plainly.</p>
 
 <p><img src="/images/blog/arc-c70-sluzen-xrpl-i2.webp" alt="A cross-section of a narrow security checkpoint booth between two zones labeled caller and origin; inside, a clerk's desk facing a wall phone labeled Sluzen facilitator, a conveyor carrying an XRP-marked coin past" /></p>
 
@@ -100,7 +100,7 @@ export const arcC70SluzenXrplContent = `
 
 <h2>Honest residuals</h2>
 
-<p>This is a pilot, and it says so. One route, one price floor, testnet XRP, and a facilitator trial key that dies on 2026-12-12 - if nothing renews, the gate honestly returns <code>sluzen_unavailable</code>, never free content. The trial also has no discovery, take-rate, or credit mechanics, and buyer-side tools are thin: today the buyer needs an XRPL testnet wallet and the willingness to spend faucet money. The network derivation trusts Sluzen's hostnames; a custom facilitator deployment must set <code>SLUZEN_NETWORK</code> explicitly.</p>
+<p>This is a pilot, and it says so. One route, one price floor, testnet XRP, and a facilitator trial key now extended to 2027-01-11 - if nothing renews after that, the gate honestly returns <code>sluzen_unavailable</code>, never free content. The trial also has no discovery, take-rate, or credit mechanics, and buyer-side tools are thin: today the buyer needs an XRPL testnet wallet and the willingness to spend faucet money. The network derivation trusts Sluzen's hostnames; a custom facilitator deployment must set <code>SLUZEN_NETWORK</code> explicitly.</p>
 
 <p>Next steps on the roadmap, unstarted: an <code>xrpl:0</code> mainnet route, a real SKU price instead of the floor, RLUSD alongside XRP, and a reusable paywall wrapper so any endpoint can opt into the rail without hand-wiring.</p>
 

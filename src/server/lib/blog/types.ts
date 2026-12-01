@@ -18,7 +18,8 @@ export interface BlogExternalLink {
   | "qiita"
   | "zenn"
   | "velog"
-  | "hsoub";
+  | "hsoub"
+  | "facebook";
   url: string;
 }
 

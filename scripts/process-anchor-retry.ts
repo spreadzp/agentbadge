@@ -23,6 +23,7 @@ import {
   commitmentProjector,
   getTransitionProjectionStore,
 } from "../src/server/lib/process/commitment/projection";
+import { createFindAnchor, createMirrorLogs } from "../src/server/lib/verify/find-anchor";
 
 const commitmentId = process.argv[2];
 if (!commitmentId) {
@@ -68,6 +69,20 @@ const anchorer = createCommitmentAnchorer({
   send,
   expectedSigner,
   chainId: chain.id,
+  // F-4 heal path — chain lookup before a resend; expectedSender pins
+  // the lookup to OUR sender so a squatter's memo can't shadow it.
+  findAnchor: createFindAnchor({
+    read,
+    memo: net.memo,
+    expectedSender: ops.account.address,
+    // N-18: the mirror node answers by topic — no relay-cap paging;
+    // the RPC scan is only a fallback bounded to the lookback window.
+    mirrorLogs: createMirrorLogs(
+      process.env.ARC_MIRROR_URL ??
+        "https://testnet.mirrornode.hedera.com",
+    ),
+    lookbackBlocks: 20_000n // N-49: must fit the 30s lookup deadline,
+  }),
   // 237-6 hook: a manual retry that confirms still refreshes the
   // projection row (missing row warns inside onAnchor — never fatal).
   onAnchored: (rec) =>
@@ -82,4 +97,8 @@ console.log(
     2,
   ),
 );
+// N-16/N-26: onAnchored is fire-and-forget inside the engine — drain
+// the actual notify promise (→ prisma write) before exit, not a
+// fixed timeout that can lose the projection refresh.
+await anchorer.drainNotify();
 if (!res.ok) process.exit(2);

@@ -1,13 +1,8 @@
-/**
- * 237-10: the anchor-attempt engine — split from anchor-outbox.ts
- * (300-line limit). Owns the in-flight coalescing map (H-6), the
- * timer-chain generation guard (F-19), the heal paths (C-2, F-4), the
- * pre-send integrity gate (H-4/F-3), the retryable send split (C-2),
- * and the fire-and-forget consumer notification (F-10/F-11). The
- * send is the ONLY step whose failure reschedules.
- */
+/** 237-10: the anchor-attempt engine (split from anchor-outbox.ts).
+ *  The send is the ONLY step whose failure reschedules. */
 import type { Hex } from "viem";
 import { logger } from "@agentbadge/passport/logger";
+import { LOOKUP_TIMEOUT_MS, withDeadline } from "../../with-deadline";
 import { anchorCommitment } from "./anchor";
 import type { CommitmentAnchorerDeps } from "./anchor-outbox";
 import type { CommitmentAnchorRecord } from "./anchor-store";
@@ -28,6 +23,8 @@ export interface AttemptEngine {
   ): void;
   /** Invalidate timers armed by the current chain (retry() pre-empt). */
   invalidate(commitmentId: string): void;
+  /** Await outstanding consumer notifications (script drain — N-26). */
+  drainNotify(): Promise<void>;
 }
 
 export function createAttemptEngine(
@@ -42,6 +39,12 @@ export function createAttemptEngine(
   /** F-19: timers armed by an older chain no-op — retry() can't stack
    *  a second timer chain that accrues attempts twice. */
   const chainGen = new Map<string, number>();
+  /** N-21: read-RPC failures get their own budget — an outage must not
+   *  burn the 8 send attempts to failed_final in ~10 minutes. */
+  const lookupFails = new Map<string, number>();
+  const LOOKUP_MAX = 25;
+  /** N-26: last consumer notification — drainable before process exit. */
+  let lastNotify: Promise<void> = Promise.resolve();
 
   const armTimer = (
     commitmentId: string,
@@ -63,17 +66,66 @@ export function createAttemptEngine(
     );
   };
 
-  /** F-10/F-11: consumer notification — fired (never awaited) for the
-   *  send-confirm AND the heal path so the projection always learns. */
+  /** F-10/F-11/N-26: consumer notify — fired (never awaited); a
+   *  store throw lands in the warn path, not the attempt. */
   const notify = (commitmentId: string) => {
-    const updated = deps.store.get(commitmentId);
-    if (!updated) return;
-    Promise.resolve(deps.onAnchored?.(updated)).catch((e) =>
-      logger.warn("commitment anchor consumer failed", {
-        commitmentId,
-        err: e instanceof Error ? e.message : String(e),
-      }),
-    );
+    lastNotify = Promise.resolve()
+      .then(() => deps.store.get(commitmentId))
+      .then((updated) => updated && deps.onAnchored?.(updated))
+      .then(() => undefined)
+      .catch((e) =>
+        logger.warn("commitment anchor consumer failed", {
+          commitmentId,
+          err: e instanceof Error ? e.message : String(e),
+        }),
+      );
+  };
+
+  /** Shared failure accounting (send, or terminal lookup error — N-21):
+   *  attempts++ → patch → reschedule, or failed_final + notify (N-11).
+   *  A patch failure stops the chain loudly (F-7). */
+  const failAttempt = (
+    commitmentId: string,
+    artifact: StateTransitionCommitment,
+    rec: CommitmentAnchorRecord,
+    err: unknown,
+    what: "send" | "lookup",
+  ) => {
+    const fresh = deps.store.get(commitmentId) ?? rec; // post-await re-read
+    const attempts = fresh.attempts + 1;
+    const msg = err instanceof Error ? err.message : String(err);
+    logger.warn(`commitment anchor ${what} failed`, {
+      commitmentId,
+      attempts,
+      err: msg,
+    });
+    try {
+      deps.store.patch(commitmentId, {
+        attempts,
+        lastError: `${what}: ${msg}`,
+        // D-237-Q3: terminal after N attempts — no endless pending.
+        status: attempts >= retries ? "failed_final" : "pending",
+      });
+    } catch (pe) {
+      logger.error(
+        "commitment anchor failure write failed — chain stopped",
+        {
+          commitmentId,
+          err: pe instanceof Error ? pe.message : String(pe),
+        },
+      );
+      return;
+    }
+    if (attempts < retries) {
+      // F-9: free in-flight BEFORE re-arm — a sync scheduler can't
+      // swallow the retry.
+      inflight.delete(commitmentId);
+      armTimer(commitmentId, artifact, backoffMs * 2 ** (attempts - 1));
+    } else {
+      // N-16/N-35: terminal — prune both maps
+      chainGen.delete(commitmentId); lookupFails.delete(commitmentId);
+      notify(commitmentId); // N-11: failed_final reaches the projection
+    }
   };
 
   const doAttempt = async (
@@ -83,65 +135,97 @@ export function createAttemptEngine(
     const rec = deps.store.get(commitmentId);
     if (!rec || rec.status === "anchored") return;
 
-    // C-2 heal: row already carries a confirmed tx — finish the
-    // record, never resend (covers pre-fix pending+txHash rows).
+    // C-2 heal: row carries a confirmed tx — finish it.
     if (rec.txHash && rec.blockNumber) {
       deps.store.patch(commitmentId, {
         status: "anchored",
         lastError: undefined,
       });
+      chainGen.delete(commitmentId); lookupFails.delete(commitmentId); // N-26/N-35
       notify(commitmentId);
       return;
     }
 
-    // F-4: a retry consults the chain first — a confirmed anchor whose
-    // record write failed heals instead of duplicating the memo.
-    if (rec.attempts > 0 && deps.findAnchor) {
+    // F-4 (N-1): EVERY attempt consults the chain first — a confirmed-
+    // but-unrecorded anchor heals instead of a duplicate memo. N-2:
+    // heal ONLY on senderMatch===true (squatter-proof).
+    if (deps.findAnchor) {
+      let hit: {
+        txHash: Hex;
+        blockNumber: bigint;
+        memoData: Hex;
+        senderMatch?: boolean;
+      } | null;
       try {
-        const hit = await deps.findAnchor(rec.memoId);
-        if (
-          hit &&
-          hit.memoData.toLowerCase() === rec.artifactHash.toLowerCase()
-        ) {
-          deps.store.patch(commitmentId, {
-            status: "anchored",
-            txHash: hit.txHash,
-            blockNumber: hit.blockNumber.toString(),
-            lastError: undefined,
-          });
-          logger.info("commitment anchor healed from chain", {
-            commitmentId,
-            txHash: hit.txHash,
-          });
-          notify(commitmentId);
+        hit = await withDeadline(deps.findAnchor(rec.memoId), LOOKUP_TIMEOUT_MS);
+      } catch (e) {
+        // N-4/N-21: no blind-send on a down RPC; read outages use a
+        // separate budget (LOOKUP_MAX misses still go terminal).
+        const n = (lookupFails.get(commitmentId) ?? 0) + 1;
+        lookupFails.set(commitmentId, n);
+        if (n >= LOOKUP_MAX) {
+          failAttempt(commitmentId, artifact, rec, e, "lookup");
           return;
         }
-      } catch {
-        /* lookup down → fall through to the send path */
+        const msg = e instanceof Error ? e.message : String(e);
+        logger.warn("commitment anchor lookup failed", {
+          commitmentId, lookupFails: n, err: msg });
+        try {
+          deps.store.patch(commitmentId, { lastError: `lookup: ${msg}` });
+        } catch (pe) {
+          logger.error("commitment anchor lookup-error write failed", {
+            commitmentId, err: pe instanceof Error ? pe.message : String(pe) });
+          return;
+        }
+        inflight.delete(commitmentId); // F-9 ordering
+        armTimer(commitmentId, artifact, Math.max(backoffMs, 30_000));
+        return;
+      }
+      lookupFails.delete(commitmentId); // read path healthy again
+      if (
+        hit &&
+        hit.senderMatch === true &&
+        hit.memoData.toLowerCase() === rec.artifactHash.toLowerCase()
+      ) {
+        deps.store.patch(commitmentId, {
+          status: "anchored", txHash: hit.txHash,
+          blockNumber: hit.blockNumber.toString(), lastError: undefined });
+        logger.info("commitment anchor healed from chain", {
+          commitmentId, txHash: hit.txHash });
+        // N-26/N-35: terminal — prune both maps
+        chainGen.delete(commitmentId); lookupFails.delete(commitmentId);
+        notify(commitmentId);
+        return;
+      }
+      if (hit && hit.senderMatch !== true) {
+        logger.warn("commitment anchor lookup: only squatter logs — sending",
+          { commitmentId });
       }
     }
 
-    // H-4 pre-send gate — never spend gas on a tampered artifact or a
-    // hash the row doesn't attest. Deterministic → failed_final
-    // (retrying cannot fix content).
+    // H-4 pre-send gate — never spend gas on a tampered artifact or
+    // an unattested hash. Deterministic → failed_final.
     const integrity = artifactIntegrityIssues(artifact, {
       expectedSigner: deps.expectedSigner,
       chainId: deps.chainId,
     });
-    if (rec.artifactHash !== artifact.artifactHash.value) {
+    // N-43/N-55: artifactHash may not exist post schema-fail — flag
+    // it as its own issue rather than silently skipping the compare.
+    if (artifact.artifactHash?.value === undefined) {
+      integrity.push("artifact artifactHash missing");
+    } else if (rec.artifactHash !== artifact.artifactHash.value) {
       integrity.push(
         `anchor row hash ${rec.artifactHash} ≠ artifact ${artifact.artifactHash.value}`,
       );
     }
     if (integrity.length > 0) {
       logger.error("commitment anchor refused: artifact integrity", {
-        commitmentId,
-        issues: integrity,
-      });
+        commitmentId, issues: integrity });
       deps.store.patch(commitmentId, {
         status: "failed_final",
-        lastError: `artifact integrity: ${integrity.join("; ")}`,
-      });
+        lastError: `artifact integrity: ${integrity.join("; ")}` });
+      chainGen.delete(commitmentId); lookupFails.delete(commitmentId); // N-26/N-35
+      notify(commitmentId); // N-11: failed_final reaches the projection
       return;
     }
 
@@ -150,51 +234,16 @@ export function createAttemptEngine(
     try {
       sendRes = await anchorCommitment(
         artifact,
-        {
-          memo: deps.memo,
-          selfAddress: deps.selfAddress,
-          send: deps.send,
-        },
+        { memo: deps.memo, selfAddress: deps.selfAddress, send: deps.send },
         deps.target,
       );
     } catch (e) {
-      const fresh = deps.store.get(commitmentId) ?? rec; // post-await re-read
-      const attempts = fresh.attempts + 1;
-      const msg = e instanceof Error ? e.message : String(e);
-      logger.warn("commitment anchor attempt failed", {
-        commitmentId,
-        attempts,
-        err: msg,
-      });
-      try {
-        deps.store.patch(commitmentId, {
-          attempts,
-          lastError: msg,
-          // D-237-Q3: terminal after N attempts — never endless pending.
-          status: attempts >= retries ? "failed_final" : "pending",
-        });
-      } catch (pe) {
-        logger.error(
-          "commitment anchor failure write failed — chain stopped",
-          {
-            commitmentId,
-            err: pe instanceof Error ? pe.message : String(pe),
-          },
-        );
-        return; // F-7: loud stop — never reschedule on a broken store
-      }
-      if (attempts < retries) {
-        // F-9: free the in-flight slot BEFORE arming the next timer so
-        // a synchronous/microtask scheduler can't swallow the retry.
-        inflight.delete(commitmentId);
-        armTimer(commitmentId, artifact, backoffMs * 2 ** (attempts - 1));
-      }
+      failAttempt(commitmentId, artifact, rec, e, "send");
       return;
     }
 
-    // 2. confirmed onchain — the record write is NOT reschedulable.
-    //    A lost row is reconstructed via put; a still-failing store
-    //    surfaces loudly — never a resend.
+    // 2. confirmed onchain — the record write is NOT reschedulable;
+    //    a still-failing store surfaces loudly — never a resend.
     const anchored: CommitmentAnchorRecord = {
       ...rec,
       status: "anchored",
@@ -208,22 +257,17 @@ export function createAttemptEngine(
     } catch (e) {
       logger.error(
         "anchor confirmed onchain but record write failed — manual repair required",
-        {
-          commitmentId,
-          txHash: sendRes.txHash,
+        { commitmentId, txHash: sendRes.txHash,
           blockNumber: anchored.blockNumber,
-          err: e instanceof Error ? e.message : String(e),
-        },
-      );
+          err: e instanceof Error ? e.message : String(e) });
       return;
     }
     logger.info("commitment anchored", {
-      commitmentId,
-      txHash: sendRes.txHash,
-    });
+      commitmentId, txHash: sendRes.txHash });
+    // N-16/N-35: terminal — prune both maps
+    chainGen.delete(commitmentId); lookupFails.delete(commitmentId);
 
-    // 3. consumer notification — fired, never awaited (F-11: a hung
-    //    consumer can't stall this flight or a later retry()).
+    // 3. consumer notify — fired, never awaited (F-11).
     notify(commitmentId);
   };
 
@@ -245,6 +289,8 @@ export function createAttemptEngine(
     armTimer,
     invalidate(commitmentId) {
       chainGen.set(commitmentId, (chainGen.get(commitmentId) ?? 0) + 1);
+      lookupFails.delete(commitmentId); // N-35: retry gets fresh budget
     },
+    drainNotify: () => lastNotify,
   };
 }

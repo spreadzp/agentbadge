@@ -5810,13 +5810,63 @@ paths:
         UNSUPPORTED rows with TYPE_UNKNOWN issues."
       responses:
         "200":
-          description: "{source, sourceId, events[]}"
+          description: "{source, sourceId, events[]} — a well-formed but unknown or empty
+            stream is 200 with events:[] (append-only ledger: an absent stream
+            can't be told apart from 'no events yet')"
         "400":
-          description: Missing/invalid source or sourceId
+          description: Missing/empty/malformed source or sourceId
         "429":
           description: Rate limited
         "503":
           description: Ledger disabled or read failed
+  /api/v1/process/{id}:
+    get:
+      operationId: getApiV1ProcessById
+      tags:
+        - Process Runtime
+      summary: Get process instance (admin)
+      description: Ops read surface — instance status, currentSteps and the bounded
+        journal tail (attempts, newest last). Requires an operator credential.
+      responses:
+        "200":
+          description: Process instance + journal tail
+        "401":
+          description: Missing/invalid operator credential
+        "404":
+          description: Unknown instance id or runtime disabled
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+  /api/v1/process/{id}/steps/{stepId}/retry:
+    post:
+      operationId: postApiV1ProcessByIdStepsByStepIdRetry
+      tags:
+        - Process Runtime
+      summary: Retry a failed step (operator)
+      description: Issues a RetryStep system command for a FAILED step on an
+        ACTIVE-or-FAILED instance — operator recovery, dedup'd per request.
+        Requires an operator credential.
+      responses:
+        "200":
+          description: Retry command outcome
+        "401":
+          description: Missing/invalid operator credential
+        "404":
+          description: Unknown instance id or runtime disabled
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+        - schema:
+            type: string
+          in: path
+          name: stepId
+          required: true
   /what-is-agent-readiness:
     get:
       operationId: getWhatIsAgentReadiness

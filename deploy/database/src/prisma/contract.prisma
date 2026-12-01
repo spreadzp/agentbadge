@@ -774,6 +774,13 @@ model PaymentEvent {
 // 223-1: per-paid-request usage record written by the x402 gateway for
 // every settled call (spec 3.5 — mandatory). Append-only; requestId is
 // the idempotency anchor deduping client retries (D-223-3).
+// 282-1: `nonce` persists the EIP-3009 authorization.nonce (EVM) /
+// txHash on self-settle rail (D-282-Q8) — the pull-endpoint lookup key
+// (network, payerAddress, nonce) (C17). The partial unique index makes
+// EIP-3009 one-shotness a DB constraint (C16) and doubles as the pull
+// lookup index (pull queries always filter nonce non-NULL); historical
+// NULL rows stay valid. No separate plain index — redundant on an
+// append-only table.
 model UsageRecord {
   id           String            @id
   paymentId    String // → Payment.id
@@ -784,6 +791,7 @@ model UsageRecord {
   currency     String            @default("USDC")
   network      String // CAIP-2, e.g. eip155:1874
   payerAddress String
+  nonce        String? // EIP-3009 authorization.nonce / self-settle txHash (D-282-Q8)
   txHash       String?
   createdAtMs  BigInt
   payload      Json
@@ -794,6 +802,12 @@ model UsageRecord {
   @@index([resource, createdAtMs])
   @@index([payerAddress])
   @@index([txHash])
+  @@index(
+    [network, payerAddress, nonce],
+    unique: true,
+    where: "(\"nonce\" IS NOT NULL)",
+    name: "usageRecord_payment_nonce_once"
+  )
 }
 
 // 208-1c (D-208-39): internal analytics for rescue CLI runs. Minimal,
@@ -2941,4 +2955,101 @@ model StateTransitionProjection {
 
   @@index([subjectNamespace, subjectRefType, subjectValue, createdAt], name: "stp_subject_created")
   @@index([createdAt], name: "stp_created")
+}
+
+// ExecutionJournalEntry (EPIC-245, D-245-Q3): durable TECHNICAL journal
+// of execution attempts — dispatch, claim, retry, lease, wake. Separate
+// from the business ledger (ADR-03): these rows never become econ-events;
+// business state is re-derived from the ledger only. commandId is the
+// idempotency anchor — UNIQUE, a repeat dispatch returns the recorded
+// result and never re-executes (financial safety).
+model ExecutionJournalEntry {
+  id                String            @id @default(uuid())
+  commandId         String            @unique
+  processInstanceId String
+  stepId            String
+  kind              String // command kind — closed set lives server-side
+  status            String // PENDING|RUNNING|DONE|FAILED|CANCELLED
+  attempt           Int // execution attempt number, starts at 1
+  leaseOwner        String? // sweeper/dispatch owner — single-replica lease
+  leaseUntilMs      BigInt? // lease expiry, epoch ms
+  scheduledAtMs     BigInt? // deferred wake time, epoch ms (wait/retry backoff)
+  lastError         String?
+  payload           Json
+  result            Json?
+  createdAt         TimestamptzString @default(now())
+  updatedAt         temporal.updatedAtString()
+
+  @@index([status, scheduledAtMs], map: "ejr_status_scheduled")
+  @@index([status, leaseUntilMs], map: "ejr_status_lease")
+  @@index([processInstanceId, createdAt], map: "ejr_instance_created")
+}
+
+// ─── EPIC-282: x402 receipt-pull (seller-side x402receipt1) ───────────
+//
+// VerifiedPayment (282-1, D-282-Q2): the two-phase settle window —
+// written inside verifyPhase BEFORE the handle is exposed to the route
+// (C1); UsageRecord stays "settled only". Unique (network,payer,nonce)
+// is the unified payment identity (C17); insert-conflict → caller reads
+// the existing row, never overwrites (D-282-Q12). Rows are NOT deleted
+// on commit — pending→committed|refused state flip + TTL sweep on
+// expiresAtMs (C2, D-282-Q15); flipLoggedAtMs marks rows whose failed
+// flip was logged as anomaly (C9).
+model VerifiedPayment {
+  id             String            @id @default(uuid())
+  network        String // CAIP-2, e.g. eip155:1874
+  payer          String
+  nonce          String // EIP-3009 authorization.nonce / self-settle txHash
+  paymentTx      String? // known at verify on self-settle; null on facilitator until settle
+  amountAtomic   String? // decimal string at the edge; filled when known
+  asset          String?
+  resource       String // paid-resource id
+  requirements   Json // matched PaymentRequirements verbatim
+  verifiedAtMs   BigInt
+  expiresAtMs    BigInt // verifiedAtMs + RECEIPT_PULL_VERIFIED_TTL_MS (10m default)
+  state          String // pending|committed|refused
+  flipLoggedAtMs BigInt? // failed-flip anomaly bookkeeping stamp (C9)
+  createdAt      TimestamptzString @default(now())
+
+  @@unique([network, payer, nonce])
+  @@index([state, expiresAtMs])
+}
+
+// ReceiptPullSig (282-1, D-282-Q3): replay cache for receipt-pull
+// signatures — verify→insert is atomic in one guarded flow, unique
+// conflict → 401 (C3). Lazy delete by expiresAtMs; never
+// "allow first, record later".
+model ReceiptPullSig {
+  sigHash     String            @id
+  expiresAtMs BigInt
+  createdAt   TimestamptzString @default(now())
+
+  @@index([expiresAtMs])
+}
+
+// RefundRecord (282-1 model / 282-4 semantics, D-282-Q13/Q14):
+// reconciliation evidence + refund execution in one table with explicit
+// state transitions (C12). Unique (network,payer,nonce) — create-or-get
+// idempotent recon keyed on the unified payment identity (C11/C17);
+// Postgres NULL semantics keep nonce-null "existing"-source rows
+// distinct (each is its own refund, JSON-log parity).
+// needs_enrichment never authorizes a send — the worker must fill
+// paymentTx/amountAtomic/asset from AuthorizationUsed and flip to
+// pending first (C13).
+model RefundRecord {
+  id           String            @id @default(uuid())
+  network      String? // CAIP-2; null only on legacy records
+  payer        String
+  nonce        String? // EIP-3009 nonce / self-settle txHash; null = legacy
+  amountAtomic String? // decimal string; null until enrichment
+  asset        String?
+  paymentTx    String? // the charged tx (enrichment result)
+  refundTx     String? // the refund tx once sent
+  state        String // needs_enrichment|pending|sending|sent|failed
+  reason       String
+  source       String // existing|receipt_pull
+  createdAt    TimestamptzString @default(now())
+
+  @@unique([network, payer, nonce])
+  @@index([state, createdAt])
 }

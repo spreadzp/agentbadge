@@ -37,6 +37,7 @@ import {
   checkEvidence,
   checkPolicy,
   checkTransition,
+  eventKeyOf,
   portCall,
   refKeyOf,
   refMatchesEvent,
@@ -185,6 +186,26 @@ export async function verifyCandidate(
       field: "subjectAssetRef",
       message: "no causation event attests the primary subject ref",
     });
+  }
+
+  // 2c. N-13: every NON-verdict causation event must attest the primary
+  // subject — an unrelated resolvable ledger event can otherwise pad
+  // the causation set, minting extra commitmentIds for the same
+  // transition (and smuggling foreign evidence into checks).
+  const verdictEventKey = candidate.causationEventRefs.at(-1)?.id;
+  if (subjectAttested && primary !== undefined) {
+    const unbound = events.filter(
+      (ev) =>
+        eventKeyOf(ev) !== verdictEventKey &&
+        !attestsAsset(ev, primary.value),
+    );
+    if (unbound.length > 0) {
+      push({
+        code: VERIFICATION_REJECTION.ASSET_UNRESOLVED,
+        field: "causationEventRefs",
+        message: `${unbound.length} causation event(s) do not attest the primary subject ref`,
+      });
+    }
   }
 
   // 3–6 delegated to verification-checks.ts (same collect-all push).

@@ -18,7 +18,7 @@
         "@agentbadge/pass-auth": "^0.1.1",
         "@agentbadge/passport": "^0.3.1",
         "@agentbadge/payment-forensics": "^0.1.1",
-        "@agentbadge/payments": "^0.1.1",
+        "@agentbadge/payments": "0.1.4",
         "@agentbadge/webmcp": "^0.5.1",
         "@agentbadge/x402-payto-proof": "^0.2.2",
         "@hashgraph/sdk": "^2.55.0",
@@ -107,7 +107,7 @@
 
     "@agentbadge/payment-forensics": ["@agentbadge/payment-forensics@0.1.1", "", {}, "sha512-niTssw6tkaxkxq2PSdoh58XUeRe3/yBTE9h8y/QyWjPo4RoVlbATZ4eRvUef1Lxi8kFr5gyirMC5c+tIo8Oizw=="],
 
-    "@agentbadge/payments": ["@agentbadge/payments@0.1.1", "", { "dependencies": { "viem": "^2.56.7" } }, "sha512-Wa9KL/MLQViFAC9R/L1y2OjfTObzFLWg90pm4WbQtlt2PD140LhxtE5Ny1io4ocO3VJhlXTnaXfdhRZ9rKu4YA=="],
+    "@agentbadge/payments": ["@agentbadge/payments@0.1.4", "", { "dependencies": { "viem": "^2.56.7" } }, "sha512-JN4ANV2Ebp8mMdlzBYA5Zo24EBI4e4V7UB08CI7AHV1NSsNSRe8SfhhCXx2hP9edBYSVOI60TL7kKKJArwrWSg=="],
 
     "@agentbadge/verify-verdict": ["@agentbadge/verify-verdict@0.1.0", "", { "dependencies": { "@agentbadge/circle-payments": "0.1.18", "viem": "^2.0.0" }, "bin": { "verify-verdict": "dist/cli.js" } }, "sha512-yzjLoy7JVrlHC/UExa0M7oM5nqW4kTvWoxmjl70zFRKoUt7MU4pieewQGjc3DXcBgyJ2s1VeEcxoV5awJEFh7w=="],
 

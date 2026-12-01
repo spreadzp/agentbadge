@@ -30,7 +30,7 @@
  *   ARC_EAAS_ASYNC_TIMEOUT_S — async verdict budget (default 120s).
  */
 
-import type { EaasEnvConfig } from "./types";
+import type { EaasEnvConfig } from "./eaas-types";
 import { booleanFlag, requiredString } from "./validators";
 
 const KEY_RE = /^(0x)?[0-9a-fA-F]{64}$/;

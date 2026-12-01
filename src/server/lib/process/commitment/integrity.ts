@@ -83,8 +83,14 @@ export function artifactIntegrityIssues(
   }
 
   if (opts.expectedSigner !== undefined && opts.chainId !== undefined) {
-    if (!verifyCommitmentSignature(a, opts.expectedSigner, opts.chainId)) {
-      issues.push(`signature does not recover ${opts.expectedSigner}`);
+    // N-56a: an unrecoverable signature can THROW (bad v/r/s) — that
+    // must fail the gate, not the attempt (stuck-pending class).
+    try {
+      if (!verifyCommitmentSignature(a, opts.expectedSigner, opts.chainId)) {
+        issues.push(`signature does not recover ${opts.expectedSigner}`);
+      }
+    } catch {
+      issues.push("signature malformed");
     }
   }
   return issues;

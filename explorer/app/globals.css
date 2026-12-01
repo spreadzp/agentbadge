@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+/* ─── Design tokens — explorer shell, same "evidence ledger" family
+ *  as the process-demo app (shared brand ground). Accents carry
+ *  MEANING only: ok=live/consistent, warn=recorded/degraded/hidden,
+ *  bad=error, link=canonical refs. Data is mono. */
+:root {
+  --bg: #0a0d0e;
+  --panel: #0e1214;
+  --panel-2: #12171a;
+  --line: #1c2426;
+  --line-soft: #161d1f;
+  --ink: #d9e2d9;
+  --dim: #7c8a81;
+  --faint: #4d5a53;
+  --ok: #56e39b;
+  --warn: #e8b45e;
+  --bad: #e87b6b;
+  --link: #6fc7e8;
+  --accent-soft: rgba(86, 227, 155, 0.09);
+  --warn-soft: rgba(232, 180, 94, 0.09);
+  --bad-soft: rgba(232, 123, 107, 0.09);
+  --link-soft: rgba(111, 199, 232, 0.09);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-ink: var(--ink);
+  --color-dim: var(--dim);
+  --color-faint: var(--faint);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-link: var(--link);
+  --color-accent-soft: var(--accent-soft);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad-soft: var(--bad-soft);
+  --color-link-soft: var(--link-soft);
+}
+
+body {
+  background: var(--bg);
+}
+
+/* Keyboard-visible focus — accent meaning stays intact (focus is
+   chrome, not data), link color reads on the dark ledger ground. */
+:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.ledger-bg {
+  background-image:
+    linear-gradient(var(--line-soft) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line-soft) 1px, transparent 1px);
+  background-size: 44px 44px;
+  background-position: -1px -1px;
+}

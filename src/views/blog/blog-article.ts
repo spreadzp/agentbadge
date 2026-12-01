@@ -27,6 +27,7 @@ export const PLATFORM_NAMES: Record<BlogExternalLink["platform"], string> = {
   zenn: "Zenn",
   velog: "Velog",
   hsoub: "Hsoub",
+  facebook: "Facebook",
 };
 
 function RulesBlock(article: BlogArticle) {
