@@ -34,9 +34,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'1c32c410f4f93ed870a23fce3cfa5ebb266fc93687ad6919f98a08eae49db231'>;
+  StorageHashBase<'e1a960a31620d646d53839acb6a31efbfaf571268f5510d5799c63a14273fccc'>;
 export type ExecutionHash =
-  ExecutionHashBase<'a2683b69a6f1969f53a947544299e6e46ffc9a9f272fcf7f58a42db3086448c3'>;
+  ExecutionHashBase<'94b539d7d122ad2dc4f44dd012738674c4e48c8e694a814ec4401cfd663e6512'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -446,6 +446,32 @@ export type FieldOutputTypes = {
       readonly lastMessageId: CodecTypes['pg/int8@1']['output'] | null;
       readonly note: CodecTypes['pg/text@1']['output'] | null;
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
+    readonly Asset: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly tenant: CodecTypes['pg/text@1']['output'];
+      readonly domain: CodecTypes['pg/text@1']['output'];
+      readonly assetType: CodecTypes['pg/text@1']['output'];
+      readonly createdByActorRef: CodecTypes['pg/json@1']['output'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
+    readonly AssetExternalReference: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly assetId: CodecTypes['pg/text@1']['output'];
+      readonly tenant: CodecTypes['pg/text@1']['output'];
+      readonly namespace: CodecTypes['pg/text@1']['output'];
+      readonly referenceType: CodecTypes['pg/text@1']['output'];
+      readonly value: CodecTypes['pg/text@1']['output'];
+    };
+    readonly AssetRelationship: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly parentAssetId: CodecTypes['pg/text@1']['output'];
+      readonly childAssetId: CodecTypes['pg/text@1']['output'];
+      readonly relationType: CodecTypes['pg/text@1']['output'];
+      readonly operationEventRef: CodecTypes['pg/json@1']['output'];
+      readonly quantity: CodecTypes['pg/numeric@1']['output'] | null;
+      readonly unit: CodecTypes['pg/text@1']['output'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
     readonly AutomationPolicy: {
       readonly id: CodecTypes['pg/text@1']['output'];
@@ -2265,6 +2291,32 @@ export type FieldInputTypes = {
       readonly note: CodecTypes['pg/text@1']['input'] | null;
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
+    readonly Asset: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly tenant: CodecTypes['pg/text@1']['input'];
+      readonly domain: CodecTypes['pg/text@1']['input'];
+      readonly assetType: CodecTypes['pg/text@1']['input'];
+      readonly createdByActorRef: CodecTypes['pg/json@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
+    readonly AssetExternalReference: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly assetId: CodecTypes['pg/text@1']['input'];
+      readonly tenant: CodecTypes['pg/text@1']['input'];
+      readonly namespace: CodecTypes['pg/text@1']['input'];
+      readonly referenceType: CodecTypes['pg/text@1']['input'];
+      readonly value: CodecTypes['pg/text@1']['input'];
+    };
+    readonly AssetRelationship: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly parentAssetId: CodecTypes['pg/text@1']['input'];
+      readonly childAssetId: CodecTypes['pg/text@1']['input'];
+      readonly relationType: CodecTypes['pg/text@1']['input'];
+      readonly operationEventRef: CodecTypes['pg/json@1']['input'];
+      readonly quantity: CodecTypes['pg/numeric@1']['input'] | null;
+      readonly unit: CodecTypes['pg/text@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
     readonly AutomationPolicy: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly scenario: CodecTypes['pg/text@1']['input'];
@@ -4083,6 +4135,32 @@ export type StorageColumnTypes = {
       readonly throughAt: CodecTypes['pg/int8@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
+    readonly asset: {
+      readonly assetType: CodecTypes['pg/text@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly createdByActorRef: CodecTypes['pg/json@1']['output'] | null;
+      readonly domain: CodecTypes['pg/text@1']['output'];
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly tenant: CodecTypes['pg/text@1']['output'];
+    };
+    readonly assetExternalReference: {
+      readonly assetId: CodecTypes['pg/text@1']['output'];
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly namespace: CodecTypes['pg/text@1']['output'];
+      readonly referenceType: CodecTypes['pg/text@1']['output'];
+      readonly tenant: CodecTypes['pg/text@1']['output'];
+      readonly value: CodecTypes['pg/text@1']['output'];
+    };
+    readonly assetRelationship: {
+      readonly childAssetId: CodecTypes['pg/text@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly operationEventRef: CodecTypes['pg/json@1']['output'];
+      readonly parentAssetId: CodecTypes['pg/text@1']['output'];
+      readonly quantity: CodecTypes['pg/numeric@1']['output'] | null;
+      readonly relationType: CodecTypes['pg/text@1']['output'];
+      readonly unit: CodecTypes['pg/text@1']['output'] | null;
+    };
     readonly automationPolicy: {
       readonly confidenceThreshold: CodecTypes['pg/float8@1']['output'] | null;
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
@@ -5900,6 +5978,32 @@ export type StorageColumnInputTypes = {
       readonly stream: CodecTypes['pg/text@1']['input'];
       readonly throughAt: CodecTypes['pg/int8@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
+    readonly asset: {
+      readonly assetType: CodecTypes['pg/text@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly createdByActorRef: CodecTypes['pg/json@1']['input'] | null;
+      readonly domain: CodecTypes['pg/text@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly tenant: CodecTypes['pg/text@1']['input'];
+    };
+    readonly assetExternalReference: {
+      readonly assetId: CodecTypes['pg/text@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly namespace: CodecTypes['pg/text@1']['input'];
+      readonly referenceType: CodecTypes['pg/text@1']['input'];
+      readonly tenant: CodecTypes['pg/text@1']['input'];
+      readonly value: CodecTypes['pg/text@1']['input'];
+    };
+    readonly assetRelationship: {
+      readonly childAssetId: CodecTypes['pg/text@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly operationEventRef: CodecTypes['pg/json@1']['input'];
+      readonly parentAssetId: CodecTypes['pg/text@1']['input'];
+      readonly quantity: CodecTypes['pg/numeric@1']['input'] | null;
+      readonly relationType: CodecTypes['pg/text@1']['input'];
+      readonly unit: CodecTypes['pg/text@1']['input'] | null;
     };
     readonly automationPolicy: {
       readonly confidenceThreshold: CodecTypes['pg/float8@1']['input'] | null;
@@ -9466,6 +9570,35 @@ export namespace Models {
     createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
     readonly [RelationKeys]?: never;
   };
+  export type public_Asset = {
+    id: CodecTypes['pg/text@1']['output'];
+    tenant: CodecTypes['pg/text@1']['output'];
+    domain: CodecTypes['pg/text@1']['output'];
+    assetType: CodecTypes['pg/text@1']['output'];
+    createdByActorRef: CodecTypes['pg/json@1']['output'] | null;
+    createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_AssetExternalReference = {
+    id: CodecTypes['pg/text@1']['output'];
+    assetId: CodecTypes['pg/text@1']['output'];
+    tenant: CodecTypes['pg/text@1']['output'];
+    namespace: CodecTypes['pg/text@1']['output'];
+    referenceType: CodecTypes['pg/text@1']['output'];
+    value: CodecTypes['pg/text@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_AssetRelationship = {
+    id: CodecTypes['pg/text@1']['output'];
+    parentAssetId: CodecTypes['pg/text@1']['output'];
+    childAssetId: CodecTypes['pg/text@1']['output'];
+    relationType: CodecTypes['pg/text@1']['output'];
+    operationEventRef: CodecTypes['pg/json@1']['output'];
+    quantity: CodecTypes['pg/numeric@1']['output'] | null;
+    unit: CodecTypes['pg/text@1']['output'] | null;
+    createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
 }
 
 export declare const models: {
@@ -9608,6 +9741,9 @@ export declare const models: {
     VerifiedPayment: Models.public_VerifiedPayment;
     ReceiptPullSig: Models.public_ReceiptPullSig;
     RefundRecord: Models.public_RefundRecord;
+    Asset: Models.public_Asset;
+    AssetExternalReference: Models.public_AssetExternalReference;
+    AssetRelationship: Models.public_AssetRelationship;
   };
 };
 
@@ -10908,6 +11044,162 @@ type ContractBase = Omit<
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [{ readonly columns: readonly ['stream'] }];
               indexes: readonly [];
+              foreignKeys: readonly [];
+            };
+            readonly asset: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly tenant: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'default'>;
+                  };
+                };
+                readonly domain: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly assetType: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly createdByActorRef: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: true;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [];
+            };
+            readonly assetExternalReference: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly assetId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly tenant: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'default'>;
+                  };
+                };
+                readonly namespace: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly referenceType: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly value: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [
+                { readonly columns: readonly ['tenant', 'namespace', 'referenceType', 'value'] },
+              ];
+              indexes: readonly [
+                {
+                  readonly name: 'assetExternalReference_assetId_idx_4ebe630a';
+                  readonly prefix: 'assetExternalReference_assetId_idx';
+                  readonly columns: readonly ['assetId'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
+            readonly assetRelationship: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly parentAssetId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly childAssetId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly relationType: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly operationEventRef: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly quantity: {
+                  readonly nativeType: 'numeric';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly nullable: true;
+                };
+                readonly unit: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'assetRelationship_parentAssetId_idx_935b517c';
+                  readonly prefix: 'assetRelationship_parentAssetId_idx';
+                  readonly columns: readonly ['parentAssetId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'assetRelationship_childAssetId_idx_3b72cc3a';
+                  readonly prefix: 'assetRelationship_childAssetId_idx';
+                  readonly columns: readonly ['childAssetId'];
+                  readonly unique: false;
+                },
+              ];
               foreignKeys: readonly [];
             };
             readonly automationPolicy: {
@@ -21223,6 +21515,15 @@ type ContractBase = Omit<
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'RefundRecord';
     };
+    readonly asset: { readonly namespace: 'public' & NamespaceId; readonly model: 'Asset' };
+    readonly assetExternalReference: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'AssetExternalReference';
+    };
+    readonly assetRelationship: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'AssetRelationship';
+    };
   };
   readonly domain: {
     readonly namespaces: {
@@ -22346,6 +22647,145 @@ type ContractBase = Omit<
                 readonly lastMessageId: { readonly column: 'lastMessageId' };
                 readonly note: { readonly column: 'note' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
+          readonly Asset: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly tenant: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly domain: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly assetType: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly createdByActorRef: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'asset';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly tenant: { readonly column: 'tenant' };
+                readonly domain: { readonly column: 'domain' };
+                readonly assetType: { readonly column: 'assetType' };
+                readonly createdByActorRef: { readonly column: 'createdByActorRef' };
+                readonly createdAt: { readonly column: 'createdAt' };
+              };
+            };
+          };
+          readonly AssetExternalReference: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly assetId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly tenant: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly namespace: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly referenceType: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly value: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'assetExternalReference';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly assetId: { readonly column: 'assetId' };
+                readonly tenant: { readonly column: 'tenant' };
+                readonly namespace: { readonly column: 'namespace' };
+                readonly referenceType: { readonly column: 'referenceType' };
+                readonly value: { readonly column: 'value' };
+              };
+            };
+          };
+          readonly AssetRelationship: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly parentAssetId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly childAssetId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly relationType: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly operationEventRef: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly quantity: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/numeric@1' };
+              };
+              readonly unit: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'assetRelationship';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly parentAssetId: { readonly column: 'parentAssetId' };
+                readonly childAssetId: { readonly column: 'childAssetId' };
+                readonly relationType: { readonly column: 'relationType' };
+                readonly operationEventRef: { readonly column: 'operationEventRef' };
+                readonly quantity: { readonly column: 'quantity' };
+                readonly unit: { readonly column: 'unit' };
+                readonly createdAt: { readonly column: 'createdAt' };
               };
             };
           };
@@ -31440,6 +31880,30 @@ type ContractBase = Omit<
           };
           readonly onCreate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
           readonly onUpdate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'asset';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'assetExternalReference';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'assetRelationship';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
         },
         {
           readonly ref: {

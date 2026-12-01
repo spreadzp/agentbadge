@@ -3053,3 +3053,48 @@ model RefundRecord {
   @@unique([network, payer, nonce])
   @@index([state, createdAt])
 }
+
+// ─── EPIC-239: universal asset lineage registry ─────────────────────
+// Identity-only asset registry (D-235-20): quantity/custodian/location
+// intentionally absent. Asset identity is immutable; corrections are
+// compensating relationships/events rather than updates.
+model Asset {
+  id                String            @id @default(uuid())
+  tenant            String            @default("default")
+  domain            String
+  assetType         String
+  createdByActorRef Json?
+  createdAt         TimestamptzString @default(now())
+}
+
+// External identifiers by which process events refer to an asset.
+// Uniqueness is tenant-scoped (D-239-Q2); assetId supports hydration of
+// all references for one asset without table scans.
+model AssetExternalReference {
+  id            String   @id @default(uuid())
+  assetId       String // → Asset.id
+  tenant        String   @default("default")
+  namespace     String
+  referenceType String
+  value         String
+
+  @@unique([tenant, namespace, referenceType, value])
+  @@index([assetId])
+}
+
+// Append-only lineage/containment edge. quantity/unit belong to the edge,
+// never to Asset; operationEventRef is mandatory provenance for the
+// split/merge/containment operation that created this edge (D-235-20).
+model AssetRelationship {
+  id                String            @id @default(uuid())
+  parentAssetId     String // → Asset.id
+  childAssetId      String // → Asset.id
+  relationType      String
+  operationEventRef Json
+  quantity          Decimal?
+  unit              String?
+  createdAt         TimestamptzString @default(now())
+
+  @@index([parentAssetId])
+  @@index([childAssetId])
+}

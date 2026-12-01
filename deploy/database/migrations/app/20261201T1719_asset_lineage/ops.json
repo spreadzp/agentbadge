@@ -1,0 +1,278 @@
+[
+  {
+    "id": "table.asset",
+    "label": "Create table \"asset\"",
+    "summary": "Creates table \"asset\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "asset"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"asset\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"asset\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"asset\"",
+        "sql": "CREATE TABLE \"public\".\"asset\" (\n  \"assetType\" text NOT NULL,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"createdByActorRef\" json,\n  \"domain\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"tenant\" text DEFAULT 'default' NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"asset\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"asset\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.assetExternalReference",
+    "label": "Create table \"assetExternalReference\"",
+    "summary": "Creates table \"assetExternalReference\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "assetExternalReference"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"assetExternalReference\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"assetExternalReference\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"assetExternalReference\"",
+        "sql": "CREATE TABLE \"public\".\"assetExternalReference\" (\n  \"assetId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"namespace\" text NOT NULL,\n  \"referenceType\" text NOT NULL,\n  \"tenant\" text DEFAULT 'default' NOT NULL,\n  \"value\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"assetExternalReference\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"assetExternalReference\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.assetRelationship",
+    "label": "Create table \"assetRelationship\"",
+    "summary": "Creates table \"assetRelationship\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "assetRelationship"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"assetRelationship\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"assetRelationship\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"assetRelationship\"",
+        "sql": "CREATE TABLE \"public\".\"assetRelationship\" (\n  \"childAssetId\" text NOT NULL,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"operationEventRef\" json NOT NULL,\n  \"parentAssetId\" text NOT NULL,\n  \"quantity\" numeric,\n  \"relationType\" text NOT NULL,\n  \"unit\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"assetRelationship\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"assetRelationship\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.assetExternalReference.assetExternalReference_tenant_namespace_referenceType_value_key",
+    "label": "Add unique constraint on \"assetExternalReference\" (tenant, namespace, referenceType, value)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "assetExternalReference_tenant_namespace_referenceType_value_key",
+        "table": "assetExternalReference"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"assetExternalReference_tenant_namespace_referenceType_value_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "assetExternalReference_tenant_namespace_referenceType_value_key",
+          "public",
+          "\"public\".\"assetExternalReference\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"assetExternalReference_tenant_namespace_referenceType_value_key\"",
+        "sql": "ALTER TABLE \"public\".\"assetExternalReference\" ADD CONSTRAINT \"assetExternalReference_tenant_namespace_referenceType_value_key\" UNIQUE (\"tenant\", \"namespace\", \"referenceType\", \"value\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"assetExternalReference_tenant_namespace_referenceType_value_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "assetExternalReference_tenant_namespace_referenceType_value_key",
+          "public",
+          "\"public\".\"assetExternalReference\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.assetExternalReference.assetExternalReference_assetId_idx_4ebe630a",
+    "label": "Create index \"assetExternalReference_assetId_idx_4ebe630a\" on \"assetExternalReference\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "assetExternalReference_assetId_idx_4ebe630a",
+        "table": "assetExternalReference"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"assetExternalReference_assetId_idx_4ebe630a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"assetExternalReference_assetId_idx_4ebe630a\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"assetExternalReference_assetId_idx_4ebe630a\"",
+        "sql": "CREATE INDEX \"assetExternalReference_assetId_idx_4ebe630a\" ON \"public\".\"assetExternalReference\" (\"assetId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"assetExternalReference_assetId_idx_4ebe630a\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"assetExternalReference_assetId_idx_4ebe630a\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.assetRelationship.assetRelationship_childAssetId_idx_3b72cc3a",
+    "label": "Create index \"assetRelationship_childAssetId_idx_3b72cc3a\" on \"assetRelationship\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "assetRelationship_childAssetId_idx_3b72cc3a",
+        "table": "assetRelationship"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"assetRelationship_childAssetId_idx_3b72cc3a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"assetRelationship_childAssetId_idx_3b72cc3a\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"assetRelationship_childAssetId_idx_3b72cc3a\"",
+        "sql": "CREATE INDEX \"assetRelationship_childAssetId_idx_3b72cc3a\" ON \"public\".\"assetRelationship\" (\"childAssetId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"assetRelationship_childAssetId_idx_3b72cc3a\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"assetRelationship_childAssetId_idx_3b72cc3a\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.assetRelationship.assetRelationship_parentAssetId_idx_935b517c",
+    "label": "Create index \"assetRelationship_parentAssetId_idx_935b517c\" on \"assetRelationship\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "assetRelationship_parentAssetId_idx_935b517c",
+        "table": "assetRelationship"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"assetRelationship_parentAssetId_idx_935b517c\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"assetRelationship_parentAssetId_idx_935b517c\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"assetRelationship_parentAssetId_idx_935b517c\"",
+        "sql": "CREATE INDEX \"assetRelationship_parentAssetId_idx_935b517c\" ON \"public\".\"assetRelationship\" (\"parentAssetId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"assetRelationship_parentAssetId_idx_935b517c\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"assetRelationship_parentAssetId_idx_935b517c\""
+        ]
+      }
+    ]
+  }
+]
