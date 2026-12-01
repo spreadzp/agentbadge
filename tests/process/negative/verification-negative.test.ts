@@ -133,7 +133,7 @@ describe("negative case 3 — missing evidence is its own rejection", () => {
     const c = await dogfoodCandidate();
     const codes = await reject(c, makeDeps({
       events: {
-        get: async (ref) => {
+        get: async (ref: { id: string }) => {
           const ev = eventById.get(ref.id) ?? null;
           if (!ev || ev.kind !== "handoff") return ev;
           return { ...ev, payload: { ...ev.payload, evidence: [] } };

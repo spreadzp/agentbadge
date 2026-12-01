@@ -1,7 +1,6 @@
 /**
  * SLICE-151-9: venue chain layer — single active network via ARC_NETWORK
- * (D13-151). Read-only: getJob status pull for the htmx poll + ERC-8004
- * ownerOf for the provider gate (D5). No indexer — direct readContract.
+ * (D13-151). Read-only: getJob pull + ERC-8004 ownerOf (D5). No indexer.
  */
 import {
   createPublicClient,
@@ -43,7 +42,6 @@ export interface VenueNetwork {
 const OWNER_OF_ABI = parseAbi([
   "function ownerOf(uint256 tokenId) view returns (address)",
 ]);
-
 const IDENTITY_LOOKUP_ABI = parseAbi([
   "function ownerOf(uint256 tokenId) view returns (address)",
   "function tokenURI(uint256 tokenId) view returns (string)",
@@ -64,7 +62,7 @@ function validateArcRpcUrl(raw: string): string {
   try {
     url = new URL(raw);
   } catch {
-    throw new Error(`ARC_RPC_URL is not a valid URL: ${raw}`);
+    throw new Error(`ARC_RPC_URL invalid: ${raw}`);
   }
   const local = ARC_RPC_LOCAL_HOSTS.has(url.hostname);
   const ok = local
@@ -87,12 +85,17 @@ function validateRefAddress(raw: string | undefined): `0x${string}` | undefined 
     console.warn(`[venue] ERC8183_REF_ADDRESS invalid, using default: ${raw}`);
     return undefined;
   }
-  return raw as `0x${string}`;
+  return raw;
 }
 
-export function resolveVenueNetwork(): VenueNetwork {
+export function resolveVenueNetwork(
+  override?: VenueNetworkName,
+): VenueNetwork {
+  // 245-10: explicit override — the sc executor contour is independent
+  // of ARC_NETWORK (prod venue on mainnet, dogfood escrow on testnet).
   const name: VenueNetworkName =
-    process.env.ARC_NETWORK === "mainnet" ? "mainnet" : "testnet";
+    override ??
+    (process.env.ARC_NETWORK === "mainnet" ? "mainnet" : "testnet");
   const base = arcExplorers[name];
   if (name === "mainnet") {
     return {
@@ -111,22 +114,19 @@ export function resolveVenueNetwork(): VenueNetwork {
   return {
     name,
     // rpc.testnet.arc.network is geo-blocked (CF 1009) — ARC_RPC_URL
-    // override, blockdaemon testnet fallback (contracts/.env convention).
-    // Validated: this URL receives every signed tx — a poisoned env
-    // could exfiltrate raw payloads (arc-audit C-2).
+    // override, blockdaemon fallback. Validated: signed txs go through
+    // this URL — a poisoned env could exfiltrate payloads (C-2).
     chain: {
       ...ARC_TESTNET,
       rpcUrl: validateArcRpcUrl(
-        process.env.ARC_RPC_URL ??
-        "https://rpc.blockdaemon.testnet.arc.io",
+        process.env.ARC_RPC_URL ?? "https://rpc.blockdaemon.testnet.arc.io",
       ),
     },
-    // ERC8183_REF_ADDRESS (EPIC-199): our vendored ERC-8183 proxy deploy;
-    // falls back to Circle's protocol deploy when unset.
-    // Ledger: contracts/deployments/arc-testnet-erc8183.json
-    agenticCommerce: validateRefAddress(
-      process.env.ERC8183_REF_ADDRESS,
-    ) ?? ARC_CONTRACTS.agenticCommerce,
+    // ERC8183_REF_ADDRESS (EPIC-199): our vendored proxy deploy; falls
+    // back to Circle's protocol deploy. Ledger: contracts/deployments/.
+    agenticCommerce:
+      validateRefAddress(process.env.ERC8183_REF_ADDRESS) ??
+      ARC_CONTRACTS.agenticCommerce,
     identityRegistry: ARC_CONTRACTS.identityRegistry,
     reputationRegistry: ARC_CONTRACTS.reputationRegistry,
     memo: ARC_CONTRACTS.memo,

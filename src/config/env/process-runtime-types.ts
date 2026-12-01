@@ -20,4 +20,28 @@ export interface ProcessRuntimeEnvConfig {
   /** PROCESS_RUNTIME_SINGLE_RUNNER — when true, boot refuses unless
    *  this is the only sweeper/dispatch replica (R2 H-5 advisory). */
   singleRunner: boolean;
+  /** PROCESS_SC_EXECUTOR_ENABLED — chain executor wiring (245-10). */
+  scExecutor?: ProcessScExecutorConfig;
+}
+
+/**
+ * Supply-chain chain-executor section (SLICE-245-10). Present only
+ * when PROCESS_SC_EXECUTOR_ENABLED=true. Absent → settle refuses
+ * SC_EXECUTOR_UNCONFIGURED (fail-closed, no live funds — the 245-9
+ * audit gate posture stays the default).
+ *
+ * Isolation invariant: the executor contour is INDEPENDENT of
+ * ARC_NETWORK — prod serves venue on mainnet while the supply-chain
+ * dogfood runs on testnet. PROCESS_RUNTIME_CHAIN_ID pins the wallet
+ * identity chain; the executor must agree with it.
+ */
+export interface ProcessScExecutorConfig {
+  /** PROCESS_SC_USDC_TOKEN — ERC-20 the hop escrows move. */
+  usdcToken: `0x${string}`;
+  /** PROCESS_SC_RPC_URL — validated by the same host allowlist as
+   *  the venue contour (arc-audit C-2: signed txs go through it). */
+  rpcUrl?: string;
+  /** PROCESS_SC_EVALUATOR — onchain evaluator EOA override; default
+   *  resolves from the ops signing key at wire time. */
+  evaluator?: `0x${string}`;
 }

@@ -22,6 +22,7 @@ import { resolveExecutor } from "../lib/process-runtime/executors";
 import type { JournalPort } from "../lib/process-runtime/ports";
 import { walletRefsOf } from "../lib/process-runtime/checks-actors";
 import { roleBoundExpectedActor } from "./sc-actors";
+import { wireScExecutor } from "./sc-executor-wire";
 import type { ActorRef } from "../lib/process-runtime/types";
 
 // Actor map lives in sc-actors.ts (max-lines split) — re-export keeps
@@ -113,7 +114,12 @@ export function buildRuntimeDispatchDeps(): DispatchDeps {
     // until the 245-9 audit gate lifts — supply-chain.settle refuses
     // SC_EXECUTOR_UNCONFIGURED (fail-closed, no live funds).
     executorDeps: {
-      shipment: { ledger: getDatabase().econLedger },
+      shipment: {
+        ledger: getDatabase().econLedger,
+        // 245-10: undefined unless PROCESS_SC_EXECUTOR_ENABLED — the
+        // adapter keeps refusing SC_EXECUTOR_UNCONFIGURED otherwise.
+        executor: wireScExecutor(),
+      },
     },
   };
 }

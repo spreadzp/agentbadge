@@ -5,7 +5,63 @@
  */
 
 import type { ProcessRuntimeEnvConfig } from "./types";
+import type { ProcessScExecutorConfig } from "./process-runtime-types";
 import { booleanFlag } from "./validators";
+
+const HEX_ADDR = /^0x[0-9a-fA-F]{40}$/;
+
+/**
+ * 245-10: chain-executor contour — independent of ARC_NETWORK (prod
+ * venue stays mainnet; the sc dogfood runs testnet). Fail-closed:
+ * any malformed value is a boot error, never a silent skip — the
+ * executor moves real escrow.
+ */
+function loadScExecutor(
+  errors: string[],
+  chainId: number | undefined,
+): ProcessScExecutorConfig | undefined {
+  if (!booleanFlag("PROCESS_SC_EXECUTOR_ENABLED")) return undefined;
+  const usdcRaw = process.env.PROCESS_SC_USDC_TOKEN ?? "";
+  if (!HEX_ADDR.test(usdcRaw)) {
+    errors.push(
+      "PROCESS_SC_USDC_TOKEN is required when PROCESS_SC_EXECUTOR_ENABLED=true (0x + 40 hex)",
+    );
+  }
+  const evalRaw = process.env.PROCESS_SC_EVALUATOR;
+  if (evalRaw !== undefined && evalRaw !== "" && !HEX_ADDR.test(evalRaw)) {
+    errors.push("Invalid PROCESS_SC_EVALUATOR: expected 0x + 40 hex");
+  }
+  // Default pins the public arc-testnet endpoint (mirror of the
+  // chain.ts testnet fallback) — crucially we NEVER inherit
+  // ARC_RPC_URL here: that variable belongs to the venue contour,
+  // which is mainnet in prod; silently reusing it would sign
+  // testnet-context txs against mainnet.
+  const rpcUrl = process.env.PROCESS_SC_RPC_URL;
+  if (rpcUrl !== undefined && rpcUrl !== "" && !/^https:\/\//.test(rpcUrl)) {
+    errors.push("Invalid PROCESS_SC_RPC_URL: https only — signed txs go through it");
+  }
+  // Contour agreement: testnet executor on a mainnet-pinned runtime
+  // (or vice versa) is a config error — wallets and escrow must live
+  // on the same chain. 5042 = Arc mainnet, 5042002 = Arc testnet.
+  const TESTNET = 5042002;
+  if (chainId !== TESTNET) {
+    errors.push(
+      `PROCESS_SC_EXECUTOR requires PROCESS_RUNTIME_CHAIN_ID=${TESTNET} ` +
+      `(arc testnet) — got ${chainId ?? "unset"}; mainnet escrow is not wired`,
+    );
+  }
+  return {
+    usdcToken: usdcRaw as `0x${string}`,
+    rpcUrl:
+      rpcUrl === undefined || rpcUrl === ""
+        ? "https://rpc.blockdaemon.testnet.arc.io"
+        : rpcUrl,
+    evaluator:
+      evalRaw === undefined || evalRaw === ""
+        ? undefined
+        : (evalRaw as `0x${string}`),
+  };
+}
 
 export function loadProcessRuntime(
   errors: string[],
@@ -69,5 +125,14 @@ export function loadProcessRuntime(
   // already make multi-replica safe, this is the stricter posture.
   const singleRunner = booleanFlag("PROCESS_RUNTIME_SINGLE_RUNNER");
 
-  return { enabled: true, sweepIntervalMs, executorTimeoutMs, chainId, singleRunner };
+  const scExecutor = loadScExecutor(errors, chainId);
+
+  return {
+    enabled: true,
+    sweepIntervalMs,
+    executorTimeoutMs,
+    chainId,
+    singleRunner,
+    scExecutor,
+  };
 }
