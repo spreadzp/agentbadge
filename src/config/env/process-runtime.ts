@@ -9,6 +9,7 @@ import type { ProcessScExecutorConfig } from "./process-runtime-types";
 import { booleanFlag } from "./validators";
 
 const HEX_ADDR = /^0x[0-9a-fA-F]{40}$/;
+const HEX_KEY = /^0x[0-9a-fA-F]{64}$/;
 
 /**
  * 245-10: chain-executor contour — independent of ARC_NETWORK (prod
@@ -36,6 +37,21 @@ function loadScExecutor(
   // ARC_RPC_URL here: that variable belongs to the venue contour,
   // which is mainnet in prod; silently reusing it would sign
   // testnet-context txs against mainnet.
+  // SC-scoped role keys (245-10): the ref contract enforces
+  // client != provider != evaluator — with ops alone the contour
+  // cannot even create a job. Both keys are REQUIRED when the
+  // executor is enabled; reusing venue keys is refused by design
+  // (they sign on mainnet, their compromise blast radius is ours).
+  const providerKey = process.env.PROCESS_SC_PROVIDER_KEY;
+  const evaluatorKey = process.env.PROCESS_SC_EVALUATOR_KEY;
+  for (const [name, key] of [
+    ["PROCESS_SC_PROVIDER_KEY", providerKey],
+    ["PROCESS_SC_EVALUATOR_KEY", evaluatorKey],
+  ] as const) {
+    if (!key || !HEX_KEY.test(key)) {
+      errors.push(`${name} is required when PROCESS_SC_EXECUTOR_ENABLED=true (0x + 64 hex)`);
+    }
+  }
   const rpcUrl = process.env.PROCESS_SC_RPC_URL;
   if (rpcUrl !== undefined && rpcUrl !== "" && !/^https:\/\//.test(rpcUrl)) {
     errors.push("Invalid PROCESS_SC_RPC_URL: https only — signed txs go through it");
@@ -60,6 +76,14 @@ function loadScExecutor(
       evalRaw === undefined || evalRaw === ""
         ? undefined
         : (evalRaw as `0x${string}`),
+    providerKey:
+      providerKey && HEX_KEY.test(providerKey)
+        ? (providerKey as `0x${string}`)
+        : undefined,
+    evaluatorKey:
+      evaluatorKey && HEX_KEY.test(evaluatorKey)
+        ? (evaluatorKey as `0x${string}`)
+        : undefined,
   };
 }
 

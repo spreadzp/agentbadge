@@ -42,6 +42,12 @@ export interface ProcessScExecutorConfig {
    *  the venue contour (arc-audit C-2: signed txs go through it). */
   rpcUrl?: string;
   /** PROCESS_SC_EVALUATOR — onchain evaluator EOA override; default
-   *  resolves from the ops signing key at wire time. */
+   *  derives from evaluatorKey. */
   evaluator?: `0x${string}`;
+  /** PROCESS_SC_PROVIDER_KEY — signs provider-only calls (setBudget,
+   *  submit). SC-scoped deliberately: ARC_VENUE_* keys belong to the
+   *  live mainnet venue and are never reused here. */
+  providerKey?: `0x${string}`;
+  /** PROCESS_SC_EVALUATOR_KEY — signs complete(). Same scoping. */
+  evaluatorKey?: `0x${string}`;
 }
