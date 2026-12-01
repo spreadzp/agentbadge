@@ -66,6 +66,11 @@ export class Erc8183HopExecutor implements HopJobExecutor {
     private readonly keyForProvider?: (
       provider: `0x${string}`,
     ) => `0x${string}` | undefined,
+    /** 245-10: explicit evaluator signing key — when present, complete()
+     *  signs via sendAsAccount instead of the venue-role resolution.
+     *  The sc contour must not inherit ARC_VENUE_* role keys: venue is
+     *  a different (mainnet) deployment, its key posture is not ours. */
+    private readonly evaluatorKey?: `0x${string}`,
   ) { }
 
   async createJob(spec: HopJobSpec): Promise<HopJobRef> {
@@ -202,11 +207,18 @@ export class Erc8183HopExecutor implements HopJobExecutor {
         throw new Error(`provider submit of job ${jobId} failed onchain`);
       }
     }
-    const hashes = await sendAsRole(
-      "evaluator",
-      [refCompleteTx(this.net, BigInt(jobId), deliverableHash(`hop:${jobId}:settled`))],
-      this.rpcUrl,
+    const completeTx = refCompleteTx(
+      this.net,
+      BigInt(jobId),
+      deliverableHash(`hop:${jobId}:settled`),
     );
+    const hashes = this.evaluatorKey
+      ? await sendAsAccount(
+        privateKeyToAccount(this.evaluatorKey),
+        [completeTx],
+        this.rpcUrl,
+      )
+      : await sendAsRole("evaluator", [completeTx], this.rpcUrl);
     if (!hashes?.length) {
       throw new Error(`settle(complete) of job ${jobId} failed onchain`);
     }

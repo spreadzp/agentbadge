@@ -60,13 +60,21 @@ const fail = (msg: string): never => {
 const ops = opsKey() ?? fail("ARC_OPS_KEY absent — the driver signs as ops");
 const opsAddr = privateKeyToAccount(ops).address;
 const chainId = getConfig().processRuntime?.chainId ?? 5042002;
+// Role EOAs (245-10): the ref contract requires client!=provider!=evaluator.
+// client = ops; provider/evaluator come from the SC-scoped keys — the same
+// resolution the executor wiring enforces, so a missing key fails here
+// before any tx is signed.
+const providerKey = process.env.PROCESS_SC_PROVIDER_KEY as `0x${string}` | undefined;
+const providerAddr = providerKey ? privateKeyToAccount(providerKey).address : undefined;
 
-const opsActor: ActorRef = {
+const actorOf = (addr: `0x${string}`): ActorRef => ({
   type: "AI_AGENT",
   externalReferences: [
-    { namespace: `eip155:${chainId}`, referenceType: "wallet", value: opsAddr },
+    { namespace: `eip155:${chainId}`, referenceType: "wallet", value: addr },
   ],
-};
+});
+const opsActor = actorOf(opsAddr);
+const providerActor = providerAddr ? actorOf(providerAddr) : undefined;
 
 /** Dogfood gate: RELEASE every hop — the quality-gate seam is a
  *  pass-through here; what we verify is the runtime+escrow path. */
@@ -93,9 +101,10 @@ function buildDeps() {
   };
 }
 
-type Leg = { stepId: string; payload: Record<string, unknown> };
+type Leg = { stepId: string; payload: Record<string, unknown>; actor: ActorRef };
 
 function legsFor(shipmentId: string, hops: number, amount: string): Leg[] {
+  const receiver = providerAddr ?? fail("PROCESS_SC_PROVIDER_KEY absent — the hop receiver is the provider EOA");
   const sfx = (base: string, i: number) => (hops === 1 ? base : `${base}-${i}`);
   const legs: Leg[] = [
     {
@@ -103,19 +112,22 @@ function legsFor(shipmentId: string, hops: number, amount: string): Leg[] {
       payload: {
         shipmentId,
         hops: Array.from({ length: hops }, () => ({
-          receiver: opsAddr,
+          receiver,
           amountUsdc: amount,
         })),
       },
+      actor: opsActor,
     },
   ];
   for (let i = 0; i < hops; i++) {
     legs.push(
-      { stepId: sfx("accept", i), payload: { shipmentId, hopIndex: i, offerRef: "offer-1" } },
-      { stepId: sfx("handoff", i), payload: { shipmentId, hopIndex: i, proofOfDelivery: `pod-${i}` } },
-      { stepId: sfx("gate", i), payload: {} },
-      { stepId: sfx("settle", i), payload: { shipmentId, hopIndex: i, rail: "escrow" } },
-      { stepId: sfx("verify", i), payload: { shipmentId, hopIndex: i, outcome: "pass", score: 1 } },
+      // accept signs as the receiver (provider) — custody binding in
+      // the ownership leg requires the role's wallet.
+      { stepId: sfx("accept", i), payload: { shipmentId, hopIndex: i, offerRef: "offer-1" }, actor: providerActor ?? opsActor },
+      { stepId: sfx("handoff", i), payload: { shipmentId, hopIndex: i, proofOfDelivery: `pod-${i}` }, actor: opsActor },
+      { stepId: sfx("gate", i), payload: {}, actor: opsActor },
+      { stepId: sfx("settle", i), payload: { shipmentId, hopIndex: i, rail: "escrow" }, actor: opsActor },
+      { stepId: sfx("verify", i), payload: { shipmentId, hopIndex: i, outcome: "pass", score: 1 }, actor: opsActor },
     );
   }
   return legs;
@@ -125,6 +137,7 @@ async function boot() {
   const sc = getConfig().processRuntime?.scExecutor;
   console.log("contour:");
   console.log(`  ops EOA:        ${opsAddr}`);
+  console.log(`  provider EOA:   ${providerAddr ?? "MISSING — PROCESS_SC_PROVIDER_KEY unset"}`);
   console.log(`  chainId:        ${chainId}`);
   console.log(`  runtime enabled: ${getConfig().processRuntime?.enabled === true}`);
   console.log(`  executor wired:  ${sc ? "yes" : "NO — SC_EXECUTOR_UNCONFIGURED posture"}`);
@@ -176,7 +189,7 @@ async function run() {
         stepId: leg.stepId,
         kind: "CompleteStep",
         payload: leg.payload,
-        actorRef: opsActor,
+        actorRef: leg.actor,
         issuedAt: new Date().toISOString(),
       },
       deps,
