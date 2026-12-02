@@ -27,6 +27,7 @@ import { RECEIPT_PULL_LINK } from "./x402-gateway/protocol.js";
 
 export {
   createSettleSeamTwoPhase,
+  SettleOutcomeError,
   type PaymentHandle,
   type TwoPhaseSeamOptions,
 } from "./x402-settle-seam-two-phase.js";

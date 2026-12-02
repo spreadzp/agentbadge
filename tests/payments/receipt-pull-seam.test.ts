@@ -336,6 +336,41 @@ describe("receipt-pull seam (282-2)", () => {
     expect(usages).not.toBeNull();
   });
 
+  it("D-282-CN-9: definitive settle failure is typed — honest 402, no money moved", async () => {
+    const stores = createInMemoryReceiptPullStores();
+    const router = mockRouter({
+      settle: async () => ({ success: false, errorReason: "insufficient_funds" }),
+    });
+    const seam = createSettleSeamTwoPhase({
+      router,
+      amountAtomic: () => "1000000",
+      resourceUrl: "https://api.test/work",
+      verifiedPayments: stores.verifiedPayments,
+      usageRecords: createInMemoryPaymentStores().usageRecords,
+    });
+    const app = new Hono();
+    app.post("/work", async (c: Context) => {
+      const h = await seam(c);
+      if (!h) return c.json({ error: "payment required" }, 402);
+      try {
+        const r = await h.commit();
+        return c.json({ payer: r.payer });
+      } catch (err) {
+        const { SettleOutcomeError } = await import("../../src/server/lib/x402-settle-seam");
+        if (err instanceof SettleOutcomeError && err.kind === "definitive")
+          return c.json({ error: "payment required" }, 402);
+        c.header("Retry-After", "15");
+        return c.json({ error: "settlement_unavailable" }, 503);
+      }
+    });
+    const res = await post(app, exactHeader());
+    expect(res.status).toBe(402); // honest re-challenge — nothing moved
+    // row stays pending (no false refused/refund semantics) — a legit
+    // retry with a funded authorization remains possible within the TTL
+    const row = await stores.verifiedPayments.getByKey("eip155:84532", PAYER, NONCE);
+    expect(row?.state).toBe("pending");
+  });
+
   it("atomic seam surfaces nonce but never writes verified rows", async () => {
     const stores = createInMemoryReceiptPullStores();
     const seam = createSettleSeam({

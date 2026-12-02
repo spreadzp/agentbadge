@@ -14,6 +14,14 @@
  * - flipVerified (C9): commit/refuse state flips are best-effort —
  *   UsageRecord precedence makes a stuck flip harmless (D-282-Q11);
  *   failures log `verified_flip_failed` and stamp flipLoggedAtMs.
+ *
+ * Provenance semantics (D-282-CN-8): a verified_payments row is a
+ * mutable verification PROJECTION, not a canonical payment fact.
+ * verifiedAtMs is the observation time of the verify event;
+ * expiresAtMs is its freshness boundary — after it the observation
+ * says nothing about current external state and the chain probe
+ * becomes authoritative. Canonical economic identity stays
+ * (network,payer,nonce); the row id is never part of it (D-282-CN-3).
  */
 import {
   ARC_SELF_SETTLE_SCHEME,

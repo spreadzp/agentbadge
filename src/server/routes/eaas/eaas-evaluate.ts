@@ -23,6 +23,7 @@ import {
   GasCapError,
 } from "../../lib/eaas/eval";
 import { settlerAddressOf } from "../../lib/eaas/keys";
+import { SettleOutcomeError } from "../../lib/x402-settle-seam";
 import {
   consumerKey,
   createRateLimiter,
@@ -33,6 +34,27 @@ import { respondAsync } from "../../lib/eaas/requests";
 import { validateEvaluate, type EvalInput } from "../../lib/eaas/eval-request";
 import { EAAS_EVALUATE_X_EXAMPLES } from "../api/openapi-examples";
 import { upsertWitnessJob, WITNESS_JOBS_PATH } from "../../lib/witness/jobs";
+
+/** D-282-CN-9 typed settle-outcome response. `definitive` — facilitator
+ *  affirmatively reported no settlement: money did NOT move, an honest
+ *  402 re-challenge. `unknown` — transport/broadcast uncertainty: money
+ *  MAY be on-chain, so never 402; 503+Retry-After invites a retry with
+ *  the SAME payment proof (persistVerified re-drives the same pending
+ *  payment idempotently) while receipt-pull chain recon resolves truth. */
+function settleFailureResponse(c: Context, err: unknown, where: string) {
+  if (err instanceof SettleOutcomeError && err.kind === "definitive") {
+    console.error(`eaas-evaluate: ${where} — settle definitively failed`, {
+      error: err.message,
+    });
+    return c.json({ error: "payment required" }, 402);
+  }
+  console.error(`eaas-evaluate: ${where} — settlement outcome unknown`, {
+    error: err instanceof Error ? err.message : String(err),
+  });
+  c.header("Retry-After", "15");
+  return c.json({ error: "settlement_unavailable" }, 503);
+}
+
 import { bazaarExtensionFor } from "../../lib/service-catalog/bazaar";
 import type {
   EaasJobsRoutesDeps,
@@ -136,16 +158,7 @@ export function registerEvaluateRoute(
         try {
           await handle.commit();
         } catch (err) {
-          // D-282-CN-9: post-verify settle failure is UNKNOWN external
-          // outcome — never 402 (pay-again double-charge semantics).
-          // 503+Retry-After invites a retry with the SAME payment proof;
-          // persistVerified treats it as the same pending payment and
-          // commit can be re-driven (idempotent recovery).
-          console.error("eaas-evaluate: async commit failed — settlement outcome unknown", {
-            error: err instanceof Error ? err.message : String(err),
-          });
-          c.header("Retry-After", "15");
-          return c.json({ error: "settlement_unavailable" }, 503);
+          return settleFailureResponse(c, err, "async accept");
         }
       }
 
@@ -203,14 +216,7 @@ export function registerEvaluateRoute(
           try {
             await handle.commit();
           } catch (err) {
-            // D-282-CN-9: same unknown-outcome rule as the async accept —
-            // 503+Retry-After, retry with the SAME payment proof; never
-            // a 402 re-challenge for an already-verified payment.
-            console.error("eaas-evaluate: commit failed after successful evaluation — settlement outcome unknown", {
-              error: err instanceof Error ? err.message : String(err),
-            });
-            c.header("Retry-After", "15");
-            return c.json({ error: "settlement_unavailable" }, 503);
+            return settleFailureResponse(c, err, "post-evaluation commit");
           }
         }
         // SLICE-185-3: write-only witness projection feed — evaluator

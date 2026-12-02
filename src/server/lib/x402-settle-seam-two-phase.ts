@@ -80,6 +80,22 @@ export interface PaymentHandle {
 
 type SeamPhase = "verified" | "committed" | "refused";
 
+/** D-282-CN-9 typed settle outcome. `definitive` — the facilitator
+ *  affirmatively reported no settlement (money did NOT move; a fresh
+ *  402 re-challenge is honest). `unknown` — transport/broadcast
+ *  uncertainty (money MAY have moved; never a 402 — retry the same
+ *  payment or resolve via receipt-pull chain recon). */
+export class SettleOutcomeError extends Error {
+  constructor(
+    public readonly kind: "definitive" | "unknown",
+    reason: string,
+    public readonly cause?: unknown,
+  ) {
+    super(reason);
+    this.name = "SettleOutcomeError";
+  }
+}
+
 export function createSettleSeamTwoPhase(
   opts: TwoPhaseSeamOptions,
 ): (c: Context) => Promise<PaymentHandle | null> {
@@ -130,9 +146,25 @@ export function createSettleSeamTwoPhase(
 
       async commit() {
         if (phase !== "verified") throw new SeamStateError(phase, "commit");
-        const r = await settlePhase(v, opts);
+        let r;
+        try {
+          r = await settlePhase(v, opts);
+        } catch (err) {
+          // router.settle threw — transport/broadcast uncertainty. The
+          // payment may be on-chain; the outcome is INDETERMINATE and
+          // must never become pay-again semantics (D-282-CN-9).
+          throw new SettleOutcomeError(
+            "unknown",
+            "settlement outcome unknown — retry the same payment or pull the receipt",
+            err,
+          );
+        }
         if (!r) {
-          throw new Error(
+          // Facilitator affirmatively reported failure — definitive:
+          // no money moved. The verified row stays pending until the
+          // TTL sweep (a fresh verify+settle retry remains possible).
+          throw new SettleOutcomeError(
+            "definitive",
             "payment settlement failed — see PAYMENT-REQUIRED header",
           );
         }
