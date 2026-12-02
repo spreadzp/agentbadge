@@ -69,7 +69,6 @@ export function measurementFixture(
     },
     registryRecord: {
       deviceRef,
-      secureElement: false,
       note: "measurement ingest test fixture",
     },
   };

@@ -106,11 +106,6 @@ function registerServiceParity(
   });
 }
 
-let database: Database | undefined;
-afterAll(async () => {
-  await database?.close();
-});
-
 export function registerMeasurementParitySuites(
   label: string,
   registerTests: RegisterMeasurementTests,
@@ -122,6 +117,14 @@ export function registerMeasurementParitySuites(
   }), registerTests);
 
   describe.skipIf(!HAS_PG)(`PostgreSQL ${label}`, () => {
+    // Keep the PG handle suite-scoped. A module-global handle is unsafe when
+    // several measurement files execute in one Bun process: the first file's
+    // afterAll close must not poison still-running parity suites.
+    let database: Database | undefined;
+    afterAll(async () => {
+      await database?.close();
+      database = undefined;
+    });
     registerServiceParity(`postgres ${label}`, () => {
       database ??= createDatabase({ enabled: true, url: process.env.DATABASE_URL });
       return {

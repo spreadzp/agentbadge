@@ -9,9 +9,9 @@
  * ACCEPTED row under the database CAS guard. A lost CAS race is re-read and
  * mapped to duplicate/sequence-gap — never a generic 500.
  *
- * Trust: v1 assesses a valid registered-device signature to the immutable
- * SIGNED_DEVICE floor (D-240-Q6). Sender-declared trustLevel is audit data,
- * never evidence of physical accuracy. Higher ladder levels are 240-2.
+ * Trust is assessed once at ingest (D-240-Q6) by the SLICE-240-2 ladder and
+ * persisted immutably in assessedTrustLevel. Sender-declared trustLevel is
+ * audit data, never evidence of physical accuracy or an assessment input.
  */
 import { randomUUID } from "node:crypto";
 
@@ -31,6 +31,7 @@ import {
 } from "./outcome";
 import { lookupDevice } from "./registry";
 import { validateObservationSignature } from "./signature";
+import { assessTrust } from "./trust";
 import { validateSequenceChain } from "./sequence";
 import {
   MEASUREMENT_ARTIFACT_KIND,
@@ -233,7 +234,9 @@ export async function ingestMeasurement(
     });
   }
 
-  const receivedAt = (deps.now?.() ?? new Date()).toISOString();
+  const receivedAtDate = deps.now?.() ?? new Date();
+  const assessedTrustLevel = assessTrust(observation, hit.record, receivedAtDate);
+  const receivedAt = receivedAtDate.toISOString();
   try {
     const row = await deps.measurementIngests.insertMeasurementIngest(
       {
@@ -246,7 +249,7 @@ export async function ingestMeasurement(
         observedAt: observation.observedAt,
         receivedAt,
         declaredTrustLevel: observation.trustLevel,
-        assessedTrustLevel: "SIGNED_DEVICE",
+        assessedTrustLevel,
         status: "ACCEPTED",
         payload: null,
       },

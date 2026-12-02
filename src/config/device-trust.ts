@@ -21,6 +21,16 @@
  * this registry implements the decision strictly ("address").
  */
 
+export interface DeviceTrustSecureElement {
+  /** Pointer/reference to secure-element attestation evidence. Presence of
+   *  this object alone is insufficient: validTo must cover the conservative
+   *  assessment boundary before SECURE_DEVICE is assigned. */
+  readonly attestationRef: string;
+  /** ISO date/datetime after which the attestation no longer counts. */
+  readonly validTo: string;
+  readonly body?: unknown;
+}
+
 export interface DeviceTrustCalibration {
   /** AssetRef-like pointer to the calibration certificate artifact. */
   readonly certificateRef: string;
@@ -45,8 +55,9 @@ export interface DeviceTrustRecord {
       readonly value: string;
     }[];
   };
-  /** true when the key lives in a secure element (trust ladder input, 240-2). */
-  readonly secureElement?: boolean;
+  /** Secure-element attestation metadata. A bare boolean is deliberately
+   *  not accepted: undated config presence must not elevate trust. */
+  readonly secureElement?: DeviceTrustSecureElement;
   readonly calibrations?: readonly DeviceTrustCalibration[];
   readonly verifications?: readonly DeviceTrustVerification[];
   /** Wedge exit (D-240-Q4): re-registration lineage note when a device
@@ -65,6 +76,53 @@ export const DEVICE_REGISTRY: readonly DeviceTrustRecord[] = [];
 
 const EIP155_NAMESPACE_RE = /^eip155:\d+$/;
 const EVM_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ISO_DATETIME_RE =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+const validUtcDateParts = (year: number, month: number, day: number): boolean => {
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  return (
+    probe.getUTCFullYear() === year &&
+    probe.getUTCMonth() === month - 1 &&
+    probe.getUTCDate() === day
+  );
+};
+
+const validTimeParts = (hour: number, minute: number, second: number): boolean =>
+  hour <= 23 && minute <= 59 && second <= 59;
+
+const validOffset = (zone: string): boolean => {
+  if (zone === "Z") return true;
+  const hour = Number(zone.slice(1, 3));
+  const minute = Number(zone.slice(4, 6));
+  return validTimeParts(hour, minute, 0);
+};
+
+/** Parse registry validity dates deterministically. A date-only validTo means
+ *  valid through the end of that UTC day. Calendar/time/offset components are
+ *  range-checked before Date.parse because JavaScript normalizes some invalid
+ *  ISO dates (for example Feb 31) instead of returning NaN. */
+export function trustValidToMillis(value: string): number | null {
+  const dateOnly = DATE_ONLY_RE.exec(value);
+  if (dateOnly) {
+    const [, y, mo, d] = dateOnly;
+    if (!validUtcDateParts(Number(y), Number(mo), Number(d))) return null;
+    return Date.parse(`${value}T23:59:59.999Z`);
+  }
+  const dateTime = ISO_DATETIME_RE.exec(value);
+  if (!dateTime) return null;
+  const [, y, mo, d, h, mi, sec, zone] = dateTime;
+  if (
+    !validUtcDateParts(Number(y), Number(mo), Number(d)) ||
+    !validTimeParts(Number(h), Number(mi), Number(sec)) ||
+    !validOffset(zone!)
+  ) {
+    return null;
+  }
+  const millis = Date.parse(value);
+  return Number.isFinite(millis) ? millis : null;
+}
 
 /**
  * Derive the unique EVM signing address from a deviceRef (D-240-Q15).
@@ -124,6 +182,72 @@ export interface DeviceRegistryValidationIssue {
  * unique. Throws on the first issue: a bad registry fails fast at startup
  * rather than mis-binding device identity at runtime.
  */
+const SENSITIVE_KEY_RE = /(private[_-]?key|secret|password|token|mnemonic|seed)/i;
+
+function scanNoSecrets(
+  value: unknown,
+  path: string,
+  issues: DeviceRegistryValidationIssue[],
+  index: number,
+  depth = 0,
+): void {
+  if (value === null || value === undefined) return;
+  if (depth > 8) {
+    issues.push({ index, message: `${path} exceeds validation depth; possible cyclic/non-plain config` });
+    return;
+  }
+  if (typeof value === "string") {
+    if (/process\.env\b/i.test(value) || /\benv\s*[:=]/i.test(value)) {
+      issues.push({ index, message: `${path} must not reference environment variables` });
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, i) => scanNoSecrets(item, `${path}[${i}]`, issues, index, depth + 1));
+    return;
+  }
+  if (typeof value !== "object") return;
+  for (const [key, nested] of Object.entries(value)) {
+    if (SENSITIVE_KEY_RE.test(key)) {
+      issues.push({ index, message: `${path}.${key} looks like a secret-bearing field` });
+    }
+    scanNoSecrets(nested, `${path}.${key}`, issues, index, depth + 1);
+  }
+}
+
+function validateTrustMetadata(
+  record: DeviceTrustRecord,
+  index: number,
+  issues: DeviceRegistryValidationIssue[],
+): void {
+  const badDate = (path: string, value: string) => {
+    if (trustValidToMillis(value) === null) {
+      issues.push({ index, message: `${path} must be ISO date/datetime validTo` });
+    }
+  };
+  const nonEmpty = (path: string, value: string | undefined) => {
+    if (!value || value.trim().length === 0 || value.length > 512) {
+      issues.push({ index, message: `${path} must be a non-empty bounded reference` });
+    }
+  };
+  if (record.secureElement) {
+    nonEmpty("secureElement.attestationRef", record.secureElement.attestationRef);
+    badDate("secureElement.validTo", record.secureElement.validTo);
+  }
+  record.calibrations?.forEach((calibration, i) => {
+    nonEmpty(`calibrations[${i}].certificateRef`, calibration.certificateRef);
+    badDate(`calibrations[${i}].validTo`, calibration.validTo);
+  });
+  record.verifications?.forEach((verification, i) => {
+    nonEmpty(`verifications[${i}].verifierRef`, verification.verifierRef);
+    nonEmpty(`verifications[${i}].evidenceRef`, verification.evidenceRef);
+    if (verification.validTo !== undefined) {
+      badDate(`verifications[${i}].validTo`, verification.validTo);
+    }
+  });
+  scanNoSecrets(record, "record", issues, index);
+}
+
 export function assertDeviceRegistryValid(
   records: readonly DeviceTrustRecord[] = DEVICE_REGISTRY,
 ): void {
@@ -131,6 +255,7 @@ export function assertDeviceRegistryValid(
   const addresses = new Set<string>();
   const refKeys = new Set<string>();
   records.forEach((record, index) => {
+    validateTrustMetadata(record, index, issues);
     const address = deriveDeviceSigningAddress(record.deviceRef);
     if (!address) {
       issues.push({
