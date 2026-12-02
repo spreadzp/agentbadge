@@ -35,6 +35,13 @@ export {
   checkerX402ChallengeDecodable,
   checkerX402PaymentHeader,
 } from "./x402-live-challenge";
+export {
+  checkerX402FieldPayto,
+  checkerX402FieldAmount,
+  checkerX402FieldFacilitator,
+  checkerX402BazaarDiscoverable,
+  checkerX402BazaarService,
+} from "./x402-payment-fields";
 // SLICE-259-40: credential_security / aauth / auth_probe / ai_sitemap rules
 export {
   checkerCredentialOauth2Preferred,
@@ -94,6 +101,13 @@ import {
   checkerX402PaymentHeader,
 } from "./x402-live-challenge";
 import {
+  checkerX402FieldPayto,
+  checkerX402FieldAmount,
+  checkerX402FieldFacilitator,
+  checkerX402BazaarDiscoverable,
+  checkerX402BazaarService,
+} from "./x402-payment-fields";
+import {
   checkerCredentialOauth2Preferred,
   checkerCredentialHeaderTransport,
   checkerCredentialNoStaticKeys,
@@ -147,6 +161,11 @@ export const SEMANTIC_CHECKERS: Record<string, SemanticChecker> = {
   x402_live_402: checkerX402Live402,
   x402_challenge_decodable: checkerX402ChallengeDecodable,
   x402_payment_header: checkerX402PaymentHeader,
+  x402_field_payto: checkerX402FieldPayto,
+  x402_field_amount: checkerX402FieldAmount,
+  x402_field_facilitator: checkerX402FieldFacilitator,
+  x402_bazaar_discoverable: checkerX402BazaarDiscoverable,
+  x402_bazaar_service: checkerX402BazaarService,
   // SLICE-259-40: bot_auth + sitemap families — replaces dead cross_evidence
   credential_oauth2_preferred: checkerCredentialOauth2Preferred,
   credential_header_transport: checkerCredentialHeaderTransport,

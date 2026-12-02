@@ -21,26 +21,36 @@ import type { GapSummary } from "../../../src/agent-readiness/gap-engine/gap-eng
  * Full pipeline (rule engine → scoring → gap engine) on the rich-API fixture.
  * Hand-documented expected gap set derived from fixture design + spec §8 derivation rules.
  *
- * ─── Expected Gaps (12 total) ───
+ * ─── Expected Gaps (13 total) ───
  *
  * #  gap_id                          priority   type          freq  related_rules
  * 1  gap:evidence:actionability      CRITICAL   evidence      1     AB-007
- * 2  gap:capability:bot_auth         CRITICAL   capability    17    AB-023,AB-128..AB-145,AB-153
- * 3  gap:semantic:actionability      HIGH       semantic      2     AB-074,AB-075
- * 4  gap:documentation:discovery     HIGH       documentation 2     AB-111,AB-114
- * 5  gap:semantic:error_semantics    HIGH       semantic      1     AB-149
- * 6  gap:semantic:verification       HIGH       semantic      1     AB-152
- * 7  gap:semantic:agent_policy       MEDIUM     semantic      1     AB-157
- * 8  gap:capability:identity         MEDIUM     capability    2     AB-057,AB-112
- * 9  gap:documentation:openapi       MEDIUM     documentation 1     AB-077
- * 10 gap:semantic:rate_limits        MEDIUM     semantic      1     AB-151
- * 11 gap:semantic:retry_semantics    MEDIUM     semantic      1     AB-154
- * 12 gap:documentation:webmcp        LOW        documentation 1     AB-102
+ * 2  gap:capability:bot_auth         CRITICAL   capability    2     AB-023,AB-153
+ * 3  gap:documentation:discovery     CRITICAL   documentation 3     AB-111,AB-114,AB-161
+ * 4  gap:capability:payments         CRITICAL   capability    6     AB-030..AB-034,AB-038
+ * 5  gap:semantic:actionability      HIGH       semantic      2     AB-074,AB-075
+ * 6  gap:capability:bazaar           HIGH       capability    2     AB-036,AB-037
+ * 7  gap:semantic:error_semantics    HIGH       semantic      1     AB-149
+ * 8  gap:semantic:verification       HIGH       semantic      1     AB-152
+ * 9  gap:semantic:agent_policy       MEDIUM     semantic      1     AB-157
+ * 10 gap:capability:identity         MEDIUM     capability    2     AB-057,AB-112
+ * 11 gap:semantic:rate_limits        MEDIUM     semantic      1     AB-151
+ * 12 gap:semantic:retry_semantics    MEDIUM     semantic      1     AB-154
+ * 13 gap:documentation:webmcp        LOW        documentation 1     AB-102
+ *
+ * Semantic-conversion drift notes:
+ * - bot_auth freq 17→2: EPIC-259 converted AB-128..AB-145 to semantic_validation;
+ *   the fixture carries no bot_auth sources → those rules are NOT_APPLICABLE, not GAP.
+ * - documentation:openapi removed: AB-077 is semantic_validation and the fixture has
+ *   no openapi_standard source → NOT_APPLICABLE.
+ * - payments/bazaar gaps added: EPIC-234 (slices 44/45) closed the manifest-only
+ *   false-positive — fixture x402 manifest is `{enabled:false}` with no live 402
+ *   probes, so payment-field and bazaar rules are correctly GAP.
  *
  * ─── Expected Summary ───
- * total: 12
- * by_priority: { CRITICAL: 2, HIGH: 4, MEDIUM: 5, LOW: 1 }
- * by_type: { documentation: 3, semantic: 6, capability: 2, evidence: 1 }
+ * total: 13
+ * by_priority: { CRITICAL: 4, HIGH: 4, MEDIUM: 4, LOW: 1 }
+ * by_type: { documentation: 2, semantic: 6, capability: 4, evidence: 1 }
  *
  * ─── Priority Spot-Checks ───
  * - bot_auth gap: CRITICAL (severity=critical, floor applied)
@@ -71,23 +81,24 @@ interface ExpectedGap {
 
 const EXPECTED_GAPS: ExpectedGap[] = [
   { gap_id: "gap:evidence:actionability", priority: "CRITICAL", type: "evidence", frequency: 1, related_rules: ["AB-007"], fix_hint: "manual" },
-  { gap_id: "gap:capability:bot_auth", priority: "CRITICAL", type: "capability", frequency: 17, related_rules: ["AB-023", "AB-128", "AB-129", "AB-130", "AB-131", "AB-132", "AB-133", "AB-134", "AB-136", "AB-137", "AB-138", "AB-139", "AB-141", "AB-142", "AB-143", "AB-145", "AB-153"], fix_hint: "manual" },
+  { gap_id: "gap:capability:bot_auth", priority: "CRITICAL", type: "capability", frequency: 2, related_rules: ["AB-023", "AB-153"], fix_hint: "manual" },
+  { gap_id: "gap:capability:payments", priority: "CRITICAL", type: "capability", frequency: 6, related_rules: ["AB-030", "AB-031", "AB-032", "AB-033", "AB-034", "AB-038"], fix_hint: "manual" },
   { gap_id: "gap:semantic:actionability", priority: "HIGH", type: "semantic", frequency: 2, related_rules: ["AB-074", "AB-075"], fix_hint: "assisted" },
+  { gap_id: "gap:capability:bazaar", priority: "HIGH", type: "capability", frequency: 2, related_rules: ["AB-036", "AB-037"], fix_hint: "manual" },
   { gap_id: "gap:documentation:discovery", priority: "CRITICAL", type: "documentation", frequency: 3, related_rules: ["AB-111", "AB-114", "AB-161"], fix_hint: "deterministic" },
   { gap_id: "gap:semantic:error_semantics", priority: "HIGH", type: "semantic", frequency: 1, related_rules: ["AB-149"], fix_hint: "assisted" },
   { gap_id: "gap:semantic:verification", priority: "HIGH", type: "semantic", frequency: 1, related_rules: ["AB-152"], fix_hint: "assisted" },
   { gap_id: "gap:semantic:agent_policy", priority: "MEDIUM", type: "semantic", frequency: 1, related_rules: ["AB-157"], fix_hint: "assisted" },
   { gap_id: "gap:capability:identity", priority: "MEDIUM", type: "capability", frequency: 2, related_rules: ["AB-057", "AB-112"], fix_hint: "manual" },
-  { gap_id: "gap:documentation:openapi", priority: "MEDIUM", type: "documentation", frequency: 1, related_rules: ["AB-077"], fix_hint: "deterministic" },
   { gap_id: "gap:semantic:rate_limits", priority: "MEDIUM", type: "semantic", frequency: 1, related_rules: ["AB-151"], fix_hint: "assisted" },
   { gap_id: "gap:semantic:retry_semantics", priority: "MEDIUM", type: "semantic", frequency: 1, related_rules: ["AB-154"], fix_hint: "assisted" },
   { gap_id: "gap:documentation:webmcp", priority: "LOW", type: "documentation", frequency: 1, related_rules: ["AB-102"], fix_hint: "deterministic" },
 ];
 
 const EXPECTED_SUMMARY: GapSummary = {
-  total: 12,
-  by_priority: { CRITICAL: 3, HIGH: 3, MEDIUM: 5, LOW: 1 },
-  by_type: { documentation: 3, semantic: 6, capability: 2, evidence: 1 },
+  total: 13,
+  by_priority: { CRITICAL: 4, HIGH: 4, MEDIUM: 4, LOW: 1 },
+  by_type: { documentation: 2, semantic: 6, capability: 4, evidence: 1 },
 };
 
 describe("SLICE-96-8: Golden Gap Fixture — exact gap set on rich-API fixture", () => {
@@ -103,8 +114,8 @@ describe("SLICE-96-8: Golden Gap Fixture — exact gap set on rich-API fixture",
 
   // ─── Gap count ───
 
-  it("produces exactly 12 gaps", () => {
-    expect(gaps).toHaveLength(12);
+  it("produces exactly 13 gaps", () => {
+    expect(gaps).toHaveLength(13);
   });
 
   // ─── Exact gap set: ids, types, priorities, frequencies, related_rules ───
