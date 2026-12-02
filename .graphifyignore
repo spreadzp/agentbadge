@@ -57,3 +57,47 @@ agentbadge-report.json
 *.snap
 *.ipynb
 *.tsbuildinfo
+
+# === 2026-12-02 additions ===
+# deploy/database is a generated rsync mirror of packages/database
+# (committed only so CI checkouts carry migration assets). The canonical
+# source is scanned in the packages/database graph — indexing the copy
+# here duplicated thousands of nodes and pulled in nested tool dirs
+# (.claude/.cursor/.devin/.agents) plus its own node_modules.
+deploy/database/
+
+# root dotfiles — editor/shell configs, not scannable code (they only
+# produced "not classified" noise on every update)
+/.bash_profile
+/.bashrc
+/.zprofile
+/.zshrc
+/.profile
+/.gitconfig
+/.gitmodules
+/.codeiumignore
+/.dockerignore
+/.dependency-cruiser.pilot.cjs
+/.env.example
+/.env.testnet.example
+/.mcp.json
+/.prettierrc
+/.ripgreprc
+/.idea/
+/.vscode/
+devin-pack/.mcp.json
+# extensionless config/keeper files and diagram sources — not parseable
+# code, they only produce "not classified" noise in the scan log
+.gitignore
+.gitkeep
+*.d2
+.graphifyignore
+.idea
+.vscode
+Dockerfile
+LICENSE
+*.b64
+# non-code assets graphify cannot parse anyway
+fly.toml
+sitemap.xml
+*.css
