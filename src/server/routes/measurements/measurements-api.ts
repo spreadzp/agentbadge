@@ -26,6 +26,8 @@ import type {
 } from "../../lib/process/measurement/ingest";
 import { ingestMeasurement } from "../../lib/process/measurement/ingest";
 import { MEASUREMENT_ERROR, type MeasurementErrorCode } from "../../lib/process/measurement/types";
+import { parseStoredDocumentArtifact } from "../../lib/process/document/ingest";
+import { normalizedDocumentDigest } from "../../lib/process/document/canonical";
 
 /** Measurement bodies are small — a signed observation is ~1-2KB; 64KB is
  *  generous headroom, not a streaming contract (D-240-Q17 payload cap). */
@@ -204,12 +206,72 @@ export function createMeasurementRoutes(
       if (!artifact) {
         return errorResponse(c, 404, ErrorCodes.RESOURCE_NOT_FOUND, "artifact not found");
       }
+      const document = artifact.kind === "document-artifact/1"
+        ? parseStoredDocumentArtifact(artifact.canonicalJson)
+        : null;
       return new Response(artifact.canonicalJson, {
         status: 200,
         headers: {
           "content-type": "application/json; charset=utf-8",
           "x-artifact-kind": artifact.kind,
           "x-artifact-digest": artifact.digest,
+          "x-artifact-bytes": artifact.bytes === null ? "false" : "true",
+          ...(document
+            ? {
+                "x-document-content-digest": normalizedDocumentDigest(document.contentDigest.value),
+                "x-document-content-type": document.mimeType,
+                ...(artifact.bytes !== null
+                  ? { "x-document-bytes-url": `/api/v1/artifacts/${artifact.digest}/bytes` }
+                  : {}),
+              }
+            : {}),
+          "cache-control": "public, max-age=31536000, immutable",
+        },
+      });
+    },
+  );
+
+  routes.get(
+    "/api/v1/artifacts/:digest/bytes",
+    describeRoute({
+      description:
+        "Byte-exact evidence download for artifacts that carry optional bytes. " +
+        "For DocumentArtifact uploads the response content type is the declared mimeType " +
+        "and x-document-content-digest is the recomputed-at-upload content digest. " +
+        "This is byte availability/integrity plumbing, not a semantic truth claim.",
+      responses: {
+        200: { description: "Exact stored bytes" },
+        400: { description: "Malformed digest" },
+        404: { description: "No artifact or no bytes with this digest" },
+      },
+    }),
+    async (c) => {
+      const digest = c.req.param("digest").toLowerCase();
+      if (!/^0x[0-9a-f]{64}$/.test(digest)) {
+        return errorResponse(c, 400, ErrorCodes.INVALID_INPUT, "digest must be 0x + 64 hex chars");
+      }
+      const artifact = await deps.artifacts.getArtifact(digest);
+      if (!artifact || artifact.bytes === null) {
+        return errorResponse(c, 404, ErrorCodes.RESOURCE_NOT_FOUND, "artifact bytes not found");
+      }
+      const document = artifact.kind === "document-artifact/1"
+        ? parseStoredDocumentArtifact(artifact.canonicalJson)
+        : null;
+      return new Response(Buffer.from(artifact.bytes), {
+        status: 200,
+        headers: {
+          "content-type": document?.mimeType ?? "application/octet-stream",
+          "content-length": String(artifact.bytes.byteLength),
+          "x-artifact-kind": artifact.kind,
+          "x-artifact-digest": artifact.digest,
+          ...(document
+            ? { "x-document-content-digest": normalizedDocumentDigest(document.contentDigest.value) }
+            : {}),
+          // Evidence bytes are attacker-controlled content. Preserve the declared
+          // media type for correct retrieval semantics, but never let it execute
+          // as same-origin active content.
+          "content-security-policy": "sandbox",
+          "x-content-type-options": "nosniff",
           "cache-control": "public, max-age=31536000, immutable",
         },
       });

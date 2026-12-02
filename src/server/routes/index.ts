@@ -106,6 +106,7 @@ import { createInboxOpsDigestRoutes } from "./agent-requests/agent-requests-ops-
 import { createAgentSurveyRoutes } from "./agent-surveys/agent-surveys-api";
 import { wireIntel } from "../wiring/intel";
 import { wireMeasurements } from "../wiring/measurements";
+import { wireDocuments } from "../wiring/documents";
 import { createAgentSurveyOpsRoutes } from "./agent-surveys/agent-surveys-ops-api";
 import { pickRequestInboxStores } from "../lib/request-inbox/db-stores";
 import { getDatabase } from "../lib/database";
@@ -346,6 +347,7 @@ export function registerApiRoutes(app: Hono): void {
   // — INTEL_ENABLED off → no-op (zero surface). No payment deps; the
   // well-known doc mounts here (after gates) since its path is ungated.
   wireIntel(app);
-  // EPIC-240 SLICE-240-1: measurement ingest + generic artifact read.
+  // EPIC-240 SLICE-240-1/240-4: measurement ingest, artifact read, document evidence upload.
   wireMeasurements(app);
+  wireDocuments(app);
 }

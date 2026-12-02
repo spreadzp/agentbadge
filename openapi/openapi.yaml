@@ -10004,6 +10004,98 @@ paths:
           required: true
       tags:
         - Measurements
+  /api/v1/artifacts/{digest}/bytes:
+    get:
+      operationId: getApiV1ArtifactsByDigestBytes
+      description: Byte-exact evidence download for artifacts that carry optional
+        bytes. For DocumentArtifact uploads the response content type is the
+        declared mimeType and x-document-content-digest is the
+        recomputed-at-upload content digest. This is byte availability/integrity
+        plumbing, not a semantic truth claim.
+      responses:
+        "200":
+          description: Exact stored bytes
+        "400":
+          description: Malformed digest
+        "404":
+          description: No artifact or no bytes with this digest
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: digest
+          required: true
+      tags:
+        - Measurements
+  /api/v1/documents:
+    post:
+      operationId: postApiV1Documents
+      description: Upload a typed DocumentArtifact plus raw evidence bytes. The server
+        recomputes the declared contentDigest over exact bytes
+        (sha256/keccak256), stores canonical artifact JSON and bytes atomically
+        in the content-addressed artifact store, and returns the distinct
+        artifactHash. Reference-valid is not content-verified in the semantic
+        sense and no document-content truth claim is made.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              artifact:
+                schema: document-artifact/1
+                documentType: supply-chain.packing-list
+                contentDigest:
+                  algorithm: sha256
+                  value: "0x9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+                uri: ipfs://bafybeihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku
+                mimeType: application/pdf
+                issuer:
+                  type: ORGANIZATION
+                  externalReferences:
+                    - namespace: eip155:5042002
+                      referenceType: wallet
+                      value: "0x0000000000000000000000000000000000000001"
+                issuedAt: 2026-12-02T14:00:00.000Z
+              bytesBase64: dGVzdA==
+      responses:
+        "200":
+          description: Idempotent duplicate — same artifact digest and bytes already stored
+          content:
+            application/json:
+              example:
+                ok: true
+                duplicate: true
+                bytesAttached: false
+                artifactDigest: "0x2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b\
+                  9824"
+                contentDigest: "0x9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00\
+                  a08"
+                artifactUri: https://agentbadge.xyz/api/v1/artifacts/0x9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+                bytes: 4
+        "201":
+          description: Stored — artifactHash/contentDigest/artifactUri returned
+          content:
+            application/json:
+              example:
+                ok: true
+                duplicate: false
+                bytesAttached: false
+                artifactDigest: "0x2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b\
+                  9824"
+                contentDigest: "0x9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00\
+                  a08"
+                artifactUri: https://agentbadge.xyz/api/v1/artifacts/0x9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+                bytes: 4
+        "400":
+          description: Malformed JSON body
+        "401":
+          description: Transport wallet signature missing/invalid
+        "409":
+          description: Artifact digest conflict (stable code in body)
+        "413":
+          description: Body/bytes over cap
+        "422":
+          description: Domain rejection — stable DOCUMENT_* code in body
   /api/scan-packs:
     get:
       operationId: getApiScanPacks
