@@ -171,7 +171,9 @@ export function commitmentKeyOf(
 /** evidenceRoot — sha256(JCS(sorted UNIQUE evidence hashes)) under the
  *  `agentbadge.evidence-root` separator. Hashes-of-hashes only —
  *  never document bytes (Landmine). Empty evidence → root of []. */
-export function evidenceRootOf(candidate: TransitionCandidate) {
+export function evidenceRootOf(candidate: {
+  evidenceRefs: readonly { hash: string }[];
+}) {
   const hashes = [
     ...new Set(candidate.evidenceRefs.map((r) => r.hash.toLowerCase())),
   ].sort();
