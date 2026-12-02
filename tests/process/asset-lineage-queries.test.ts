@@ -11,7 +11,10 @@ import {
 } from "@agentbadge/database";
 import { ASSET_LINEAGE_DEPTH_LIMIT } from "../../src/server/lib/process/asset/limits";
 import { assetCompensationOperationRef } from "../../src/server/lib/process/asset/compensation";
-import { splitAsset } from "../../src/server/lib/process/asset/operations";
+import {
+  ASSET_OPERATION_ERROR,
+  splitAsset,
+} from "../../src/server/lib/process/asset/operations";
 import {
   descendantsOf,
   lineageOf,
@@ -170,7 +173,7 @@ function registerParitySuite(label: string, makeStore: () => AssetStore) {
       });
     });
 
-    it("compensation is append-only: corrected split preserves the original edge and carries a marker", async () => {
+    it("compensation is append-only under single-use split: parent re-split rejects, correction consumes the wrong child", async () => {
       const s = getStore();
       const parent = await registerLineageAsset(s, "comp-parent");
       const wrong = await registerLineageAsset(s, "comp-wrong");
@@ -184,27 +187,42 @@ function registerParitySuite(label: string, makeStore: () => AssetStore) {
         operationEventRef: originalOp,
       }, s);
       expect(original).toMatchObject({ ok: true });
+      if (!original.ok) return;
 
       const compensationRef = assetCompensationOperationRef({
         compensates: originalOp,
         correction: lineageOpRef("comp-correction"),
         reason: "wrong destination batch",
       });
-      const correction = await splitAsset({
+      const parentReSplit = await splitAsset({
         tenant: LINEAGE_TENANT,
         parent: { assetRef: parent.assetRef, quantity: "60", unit: "kg" },
         children: [{ assetRef: corrected.assetRef, quantity: "60", unit: "kg" }],
         operationEventRef: compensationRef,
       }, s);
+      expect(parentReSplit).toMatchObject({
+        ok: false,
+        rejection: { code: ASSET_OPERATION_ERROR.PARENT_ALREADY_SPLIT },
+      });
+
+      const correction = await splitAsset({
+        tenant: LINEAGE_TENANT,
+        parent: { assetRef: wrong.assetRef, quantity: "60", unit: "kg" },
+        children: [{ assetRef: corrected.assetRef, quantity: "60", unit: "kg" }],
+        operationEventRef: compensationRef,
+      }, s);
       expect(correction).toMatchObject({ ok: true });
 
-      const history = await s.childrenOf(parent.row.id);
-      expect(history).toHaveLength(2);
-      const originalEdge = history.find((e) => e.childAssetId === wrong.row.id);
-      const correctedEdge = history.find((e) => e.childAssetId === corrected.row.id);
-      expect(originalEdge?.operationEventRef).toEqual(originalOp);
-      expect(correctedEdge?.operationEventRef).toEqual(compensationRef);
-      expect(correctedEdge?.operationEventRef).toMatchObject({
+      const parentHistory = await s.childrenOf(parent.row.id);
+      expect(parentHistory).toHaveLength(1);
+      expect(parentHistory[0]?.childAssetId).toBe(wrong.row.id);
+      expect(parentHistory[0]?.operationEventRef).toEqual(originalOp);
+
+      const wrongHistory = await s.childrenOf(wrong.row.id);
+      expect(wrongHistory).toHaveLength(1);
+      expect(wrongHistory[0]?.childAssetId).toBe(corrected.row.id);
+      expect(wrongHistory[0]?.operationEventRef).toEqual(compensationRef);
+      expect(wrongHistory[0]?.operationEventRef).toMatchObject({
         spec: "asset-lineage-compensation/1",
         compensates: originalOp,
       });

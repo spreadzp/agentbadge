@@ -124,6 +124,12 @@ async function splitBody(
   if (await operationAlreadyExists(existing, "SPLIT_FROM", operationKey)) {
     return reject(ASSET_OPERATION_ERROR.OPERATION_DUPLICATE, "split operationEventRef already exists");
   }
+  if (existing.some((edge) => edge.relationType === "SPLIT_FROM")) {
+    return reject(
+      ASSET_OPERATION_ERROR.PARENT_ALREADY_SPLIT,
+      "parent asset already has a split operation; total splits are consumptive and single-use in v1",
+    );
+  }
   for (const childId of childIds) {
     const cycle = await lineageCycleRejection(store, parentId, childId);
     if (cycle) return { ok: false, rejection: cycle };

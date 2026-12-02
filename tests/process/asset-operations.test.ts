@@ -147,6 +147,42 @@ function registerParitySuite(label: string, makeStore: () => AssetStore) {
       expect(parentRow).toBeNull();
     });
 
+    it("operationEventRef is bounded plain JSON: oversize, circular, Date and deep refs reject as input", async () => {
+      const s = getStore();
+      const circular: { id: string; self?: unknown } = { id: "circular" };
+      circular.self = circular;
+      let deep: unknown = { leaf: true };
+      for (let i = 0; i < 40; i++) deep = { next: deep };
+
+      const cases = [
+        {
+          label: "oversize",
+          ref: { spec: "asset-operation-test/1", id: "oversize", payload: "x".repeat(9000) },
+        },
+        { label: "circular", ref: circular },
+        { label: "date", ref: { spec: "asset-operation-test/1", at: new Date(0) } },
+        { label: "deep", ref: deep },
+      ];
+
+      for (const testCase of cases) {
+        const parent = assetRef(`parent-${testCase.label}`);
+        const result = await splitAsset({
+          tenant: TENANT,
+          parent: { assetRef: parent, quantity: "1", unit: "kg" },
+          children: [{ assetRef: assetRef(`child-${testCase.label}`), quantity: "1", unit: "kg" }],
+          operationEventRef: testCase.ref,
+        }, s);
+        expect(result, testCase.label).toMatchObject({
+          ok: false,
+          rejection: { code: ASSET_OPERATION_ERROR.INPUT_INVALID },
+        });
+        expect(
+          await s.findByRef({ tenant: TENANT, ...parent.externalReferences[0]! }),
+          testCase.label,
+        ).toBeNull();
+      }
+    });
+
     it("duplicate split by operationEventRef rejects and does not duplicate relationships", async () => {
       const s = getStore();
       const input = {
@@ -174,6 +210,38 @@ function registerParitySuite(label: string, makeStore: () => AssetStore) {
         splitAsset(input, s),
       ]);
       expect(concurrent.every((r) => !r.ok)).toBe(true);
+      expect(await s.childrenOf(first.assets.parentIds[0]!)).toHaveLength(2);
+    });
+
+    it("cross-operation conservation: a second total split of the same parent with a new operationEventRef rejects", async () => {
+      const s = getStore();
+      const parent = assetRef("parent");
+      const first = await splitAsset({
+        tenant: TENANT,
+        parent: { assetRef: parent, quantity: "10", unit: "kg" },
+        children: [
+          { assetRef: assetRef("left"), quantity: "6", unit: "kg" },
+          { assetRef: assetRef("right"), quantity: "4", unit: "kg" },
+        ],
+        operationEventRef: opRef("cross-operation-first"),
+      }, s);
+      expect(first).toMatchObject({ ok: true });
+      if (!first.ok) return;
+
+      const second = await splitAsset({
+        tenant: TENANT,
+        parent: { assetRef: parent, quantity: "10", unit: "kg" },
+        children: [
+          { assetRef: assetRef("left-second"), quantity: "7", unit: "kg" },
+          { assetRef: assetRef("right-second"), quantity: "3", unit: "kg" },
+        ],
+        operationEventRef: opRef("cross-operation-second"),
+      }, s);
+
+      expect(second).toMatchObject({
+        ok: false,
+        rejection: { code: ASSET_OPERATION_ERROR.PARENT_ALREADY_SPLIT },
+      });
       expect(await s.childrenOf(first.assets.parentIds[0]!)).toHaveLength(2);
     });
 
