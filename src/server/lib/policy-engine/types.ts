@@ -54,6 +54,21 @@ export const ExecutionCommandSchema = z
   .strict();
 export type ExecutionCommand = z.infer<typeof ExecutionCommandSchema>;
 
+/**
+ * Policy reference snapshot mirrored from process/1. The engine needs only
+ * policyId+version for the code registry; uri/hash remain part of the
+ * step-authored evidence reference and are carried verbatim for audit ctx.
+ */
+export const PolicyRefSchema = z
+  .object({
+    policyId: z.string().min(1).max(128).optional(),
+    version: z.string().min(1).max(32),
+    uri: z.string().min(1).max(512),
+    hash: z.string().min(1).max(128),
+  })
+  .strict();
+export type PolicyRef = z.infer<typeof PolicyRefSchema>;
+
 // ---------- preload snapshot shapes ----------
 
 export const PolicyStepStateSchema = z
@@ -157,25 +172,64 @@ export const PolicyDecisionSchema = z.union([
   z
     .object({
       kind: z.literal("ALLOW"),
-      reasons: z.array(PolicyReasonSchema),
+      reasons: z.array(PolicyReasonSchema).min(1),
       obligations: z.array(ObligationSchema),
     })
     .strict(),
   z
     .object({
       kind: z.literal("DENY"),
-      reasons: z.array(PolicyReasonSchema),
+      reasons: z.array(PolicyReasonSchema).min(1),
     })
     .strict(),
   z
     .object({
       kind: z.literal("REQUIRE_APPROVAL"),
-      reasons: z.array(PolicyReasonSchema),
+      reasons: z.array(PolicyReasonSchema).min(1),
       approver: ActorRefSchema,
     })
     .strict(),
 ]);
 export type PolicyDecision = z.infer<typeof PolicyDecisionSchema>;
+
+// ---------- policy-authored partial decisions ----------
+
+/**
+ * Policy authors do not stamp their own identity. The engine adds
+ * policyId/policyVersion after evaluation so audit identity cannot be forged
+ * or accidentally drift from the registered version.
+ */
+export const PolicyReasonInputSchema = z
+  .object({
+    code: z.string().min(1).max(128),
+    message: z.string().min(1).max(500),
+  })
+  .strict();
+export type PolicyReasonInput = z.infer<typeof PolicyReasonInputSchema>;
+
+export const PartialDecisionSchema = z.union([
+  z
+    .object({
+      kind: z.literal("ALLOW"),
+      reasons: z.array(PolicyReasonInputSchema).min(1),
+      obligations: z.array(ObligationSchema),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("DENY"),
+      reasons: z.array(PolicyReasonInputSchema).min(1),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("REQUIRE_APPROVAL"),
+      reasons: z.array(PolicyReasonInputSchema).min(1),
+      approver: ActorRefSchema,
+    })
+    .strict(),
+]);
+export type PartialDecision = z.infer<typeof PartialDecisionSchema>;
 
 // ---------- evaluation context ----------
 
@@ -194,6 +248,8 @@ export const PolicyEvalCtxSchema = z
     spendCheck: SpendCheckResultSchema.nullable(),
     consentResult: ConsentResultSchema,
     escrowState: EscrowStateSchema.nullable(),
+    /** Optional additive contract approved in 246-2: step policy refs to resolve. */
+    policyRefs: z.array(PolicyRefSchema).max(16).optional(),
   })
   .strict();
 export type PolicyEvalCtx = z.infer<typeof PolicyEvalCtxSchema>;

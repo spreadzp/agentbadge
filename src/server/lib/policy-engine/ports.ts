@@ -1,17 +1,21 @@
 /**
- * SLICE-246-1: policy-engine seam contracts + standalone skeleton port.
- * The registry/evaluator arrive in 246-2; until then the only honest
- * decisions are explicit ALLOW bypass reasons — never silent success.
+ * SLICE-246-1/246-2: policy-engine seam contracts + port factory.
+ * Disabled mode remains an explicit ALLOW bypass; enabled mode constructs
+ * the standalone 246-2 evaluator. No silent success in either mode.
  */
+import { PolicyEngine, type PolicyEngineDeps } from "./engine";
 import type {
   ActorRef,
   ConsentResult,
   DelegationScope,
+  EscrowState,
   ExecutionCommand,
   PolicyDecision,
   PolicyEvalCtx,
   PolicyReason,
+  PolicyStepState,
   ResolvedDelegation,
+  SpendCheckResult,
 } from "./types";
 
 /** Frozen contract for the future process-runtime seam (D-246-Q1). */
@@ -30,6 +34,19 @@ export interface DelegationPort {
 /** Consent seam placeholder; real implementation belongs to EPIC-249. */
 export interface ConsentPort {
   check(actor: ActorRef, cmd: ExecutionCommand): Promise<ConsentResult> | ConsentResult;
+}
+
+/** Pure-core spend checker seam; real implementation lands in SLICE-246-5. */
+export interface SpendCheckPort {
+  check(cmd: ExecutionCommand, actor: ActorRef): Promise<SpendCheckResult> | SpendCheckResult;
+}
+
+/** Escrow snapshot reader seam; domain implementation is supplied by wiring. */
+export interface EscrowStatePort {
+  read(
+    cmd: ExecutionCommand,
+    stepState: PolicyStepState | null,
+  ): Promise<EscrowState | null> | EscrowState | null;
 }
 
 const systemReason = (
@@ -51,26 +68,22 @@ const allow = (
   obligations: [],
 });
 
-export interface PolicyPortSkeletonOptions {
+export interface PolicyPortSkeletonOptions extends PolicyEngineDeps {
   /** POLICY_ENGINE_ENABLED resolution; default false = explicit bypass. */
   enabled?: boolean;
 }
 
 /**
- * Standalone skeleton. It intentionally has no registry dependency: an
- * enabled but empty engine allows with `no_policies`; a disabled engine
- * allows with `policy_engine_disabled` so audit output can distinguish
- * feature bypass from absence of matching policies.
+ * Standalone factory. An enabled engine evaluates refs through the code
+ * registry (empty refs allow with `no_policies`); a disabled engine allows
+ * with `policy_engine_disabled` so audit output can distinguish feature
+ * bypass from absence of matching policies.
  */
 export function createPolicyPort(options: PolicyPortSkeletonOptions = {}): PolicyPort {
   const enabled = options.enabled ?? false;
+  if (enabled) return new PolicyEngine(options);
   return {
     check: () =>
-      enabled
-        ? allow("no_policies", "no policies are registered for this step")
-        : allow(
-            "policy_engine_disabled",
-            "POLICY_ENGINE_ENABLED is off; policy evaluation bypassed",
-          ),
+      allow("policy_engine_disabled", "POLICY_ENGINE_ENABLED is off; policy evaluation bypassed"),
   };
 }
