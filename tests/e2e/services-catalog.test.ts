@@ -7,6 +7,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
 import { makeTestApp, setupMockEnv } from "./helpers";
+import { resetConfigCache } from "../../src/config/env";
 import { metaRoutes } from "../../src/server/routes/meta/meta";
 import { catalogRoutes } from "../../src/server/routes/services/catalog";
 import {
@@ -15,8 +16,16 @@ import {
 } from "../../src/server/lib/service-catalog";
 
 describe("GET /api/v1/services", () => {
-  beforeEach(() => setupMockEnv());
-  afterEach(() => vi.unstubAllEnvs());
+  beforeEach(() => {
+    setupMockEnv();
+    // SLICE-234-46: isolate the no-payment-config contract from local .env.
+    vi.stubEnv("CIRCLE_PAYMENTS_ENABLED", "false");
+    resetConfigCache();
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetConfigCache();
+  });
 
   async function get(path = "/api/v1/services") {
     const app = makeTestApp();
@@ -31,7 +40,13 @@ describe("GET /api/v1/services", () => {
     expect(body.total).toBe(body.services.length);
     expect(body.total).toBe(allSkus(defaultSources()).length);
     expect(body.generated_at).toBeDefined();
-    expect(body.network).toMatch(/^eip155:\d+$/);
+    expect(body.network).toBe("eip155:5042");
+    expect(body.payment_networks).toEqual([]);
+    expect(body.payment_negotiation).toEqual({
+      protocol: "x402",
+      canonical_source: "runtime_402_accepts",
+      note: "payment_networks is a capability inventory. The exact live accepts[] for a specific endpoint and moment is authoritative only in the HTTP 402 response.",
+    });
     expect(body.links.openapi).toContain("/api/specs");
     expect(body.links.llms).toContain("/llms.txt");
     expect(body.links.agent_card).toContain("/.well-known/agent-card.json");
@@ -39,6 +54,15 @@ describe("GET /api/v1/services", () => {
       "/api/meta/refusal-contract",
     );
     expect(body.free.length).toBeGreaterThan(0);
+  });
+
+  it("does not leak Hedera payment networks before EPIC-283 runtime is enabled", async () => {
+    const { body } = await get();
+    expect(
+      body.payment_networks.some((n: { id: string }) =>
+        n.id.startsWith("hedera:"),
+      ),
+    ).toBe(false);
   });
 
   it("each service is a valid ServiceSku", async () => {

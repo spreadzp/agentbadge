@@ -15,6 +15,7 @@ import {
   freeEntries,
   type ServiceSku,
 } from "../../lib/service-catalog";
+import { buildPaymentNetworksMetadata } from "../../lib/service-catalog/payment-networks";
 
 export const servicesCatalogRoutes = new Hono();
 
@@ -51,6 +52,35 @@ const skuSchema = z.object({
   enabled: z.boolean().optional(),
 });
 
+const paymentNetworkSchema = z.object({
+  id: z.string(),
+  namespace: z.string(),
+  reference: z.string(),
+  chain_id: z.number().int().optional(),
+  name: z.string(),
+  environment: z.enum(["mainnet", "testnet", "devnet", "unknown"]),
+  role: z.enum([
+    "canonical-production",
+    "additional-production",
+    "optional-testnet",
+    "experimental-testnet",
+  ]),
+  asset: z.object({
+    symbol: z.string(),
+    address: z.string().optional(),
+    token_id: z.string().optional(),
+    decimals: z.number().int().optional(),
+  }),
+  schemes: z.array(z.string()),
+  rails: z.array(z.string()),
+});
+
+const paymentNegotiationSchema = z.object({
+  protocol: z.literal("x402"),
+  canonical_source: z.literal("runtime_402_accepts"),
+  note: z.string(),
+});
+
 const freeEntrySchema = z.object({
   endpoint: z.string(),
   method: z.enum(["GET", "POST"]),
@@ -61,7 +91,17 @@ const freeEntrySchema = z.object({
 const responseSchema = z.object({
   total: z.number().int(),
   generated_at: z.string(),
-  network: z.string(),
+  network: z
+    .string()
+    .describe(
+      "Deprecated-compatible legacy field: canonical production payment network. New consumers should use payment_networks plus the authoritative runtime HTTP 402 accepts[].",
+    ),
+  payment_networks: z
+    .array(paymentNetworkSchema)
+    .describe(
+      "Capability inventory of payment networks/rails supported by this deployment. Not a live per-endpoint payment offer.",
+    ),
+  payment_negotiation: paymentNegotiationSchema,
   services: z.array(skuSchema),
   free: z.array(freeEntrySchema),
   next_call: z
@@ -84,12 +124,6 @@ function baseUrl(): string {
   return process.env.BASE_URL ?? "https://agentbadge.xyz";
 }
 
-function networkId(): string {
-  const chainId = getConfig().circlePayments?.arcChainId ?? 5042002;
-  return `eip155:${chainId}`;
-}
-
-
 servicesCatalogRoutes.get(
   "/api/v1/services",
   describeRoute({
@@ -100,7 +134,10 @@ servicesCatalogRoutes.get(
       "canonical USD price, pricing model, endpoint, input_schema, auth, " +
       "free-tier terms. Sources: the same config the x402 middleware resolves " +
       "at request time — 402 accept.amount values are canonical, verify them " +
-      "against this catalog. Filters: ?surface=scan|passport|…, ?q=substring. " +
+      "against this catalog. Payment metadata: legacy network is deprecated; " +
+      "payment_networks is a capability inventory, while the exact live accepts[] " +
+      "for an endpoint/moment is authoritative only in the HTTP 402 response. " +
+      "Filters: ?surface=scan|passport|…, ?q=substring. " +
       "Supersedes /pricing.json and /api/meta/fees (deprecated).",
     responses: {
       200: {
@@ -139,11 +176,14 @@ servicesCatalogRoutes.get(
     }
 
     const base = baseUrl();
+    const paymentMetadata = buildPaymentNetworksMetadata(
+      getConfig().circlePayments,
+    );
     return c.json(
       {
         total: services.length,
         generated_at: new Date().toISOString(),
-        network: networkId(),
+        ...paymentMetadata,
         services,
         free: freeEntries(src),
         // SLICE-179-4: first recommended step — free discovery before

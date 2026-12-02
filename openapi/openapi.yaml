@@ -2478,9 +2478,11 @@ paths:
         (surface:slug), canonical USD price, pricing model, endpoint,
         input_schema, auth, free-tier terms. Sources: the same config the x402
         middleware resolves at request time — 402 accept.amount values are
-        canonical, verify them against this catalog. Filters:
-        ?surface=scan|passport|…, ?q=substring. Supersedes /pricing.json and
-        /api/meta/fees (deprecated)."
+        canonical, verify them against this catalog. Payment metadata: legacy
+        network is deprecated; payment_networks is a capability inventory, while
+        the exact live accepts[] for an endpoint/moment is authoritative only in
+        the HTTP 402 response. Filters: ?surface=scan|passport|…, ?q=substring.
+        Supersedes /pricing.json and /api/meta/fees (deprecated)."
       responses:
         "200":
           description: Services catalog
@@ -2497,6 +2499,90 @@ paths:
                     type: string
                   network:
                     type: string
+                    description: "Deprecated-compatible legacy field: canonical production payment
+                      network. New consumers should use payment_networks plus
+                      the authoritative runtime HTTP 402 accepts[]."
+                  payment_networks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        namespace:
+                          type: string
+                        reference:
+                          type: string
+                        chain_id:
+                          type: integer
+                          minimum: -9007199254740991
+                          maximum: 9007199254740991
+                        name:
+                          type: string
+                        environment:
+                          type: string
+                          enum:
+                            - mainnet
+                            - testnet
+                            - devnet
+                            - unknown
+                        role:
+                          type: string
+                          enum:
+                            - canonical-production
+                            - additional-production
+                            - optional-testnet
+                            - experimental-testnet
+                        asset:
+                          type: object
+                          properties:
+                            symbol:
+                              type: string
+                            address:
+                              type: string
+                            token_id:
+                              type: string
+                            decimals:
+                              type: integer
+                              minimum: -9007199254740991
+                              maximum: 9007199254740991
+                          required:
+                            - symbol
+                        schemes:
+                          type: array
+                          items:
+                            type: string
+                        rails:
+                          type: array
+                          items:
+                            type: string
+                      required:
+                        - id
+                        - namespace
+                        - reference
+                        - name
+                        - environment
+                        - role
+                        - asset
+                        - schemes
+                        - rails
+                    description: Capability inventory of payment networks/rails supported by this
+                      deployment. Not a live per-endpoint payment offer.
+                  payment_negotiation:
+                    type: object
+                    properties:
+                      protocol:
+                        type: string
+                        const: x402
+                      canonical_source:
+                        type: string
+                        const: runtime_402_accepts
+                      note:
+                        type: string
+                    required:
+                      - protocol
+                      - canonical_source
+                      - note
                   services:
                     type: array
                     items:
@@ -2647,6 +2733,8 @@ paths:
                   - total
                   - generated_at
                   - network
+                  - payment_networks
+                  - payment_negotiation
                   - services
                   - free
                   - links

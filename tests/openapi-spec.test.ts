@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
+import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { openApiConfig } from "../src/server/openapi-config";
 
@@ -84,5 +85,22 @@ describe("OpenAPI spec", () => {
     const postOp = passportPath.post;
     expect(postOp["x-payment-info"]).toBeTruthy();
     expect(postOp["x-payment-info"].price).toBeTruthy();
+  });
+});
+
+
+describe("committed OpenAPI artifact — SLICE-234-46", () => {
+  it("exposes payment_networks and payment_negotiation on /api/v1/services", () => {
+    const yaml = readFileSync("openapi/openapi.yaml", "utf-8");
+    const servicesSection = yaml.slice(
+      yaml.indexOf("  /api/v1/services:"),
+      yaml.indexOf("  /api/v1/services/health:"),
+    );
+    expect(servicesSection).toContain("payment_networks:");
+    expect(servicesSection).toContain("payment_negotiation:");
+    expect(servicesSection).toContain("canonical-production");
+    expect(servicesSection).toContain("optional-testnet");
+    expect(servicesSection).toContain("runtime_402_accepts");
+    expect(servicesSection).toContain("Deprecated-compatible legacy field");
   });
 });
