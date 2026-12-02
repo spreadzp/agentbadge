@@ -57,6 +57,10 @@ export interface IntelSiteKey {
   rotatedFromId: string | null; // rotation lineage
   createdAt: string; // ISO
   revokedAt: string | null;
+  // EPIC-262 follow-up: trial keys carry the window end; null = no
+  // expiry (operator keys). lastUsedAt stamps on successful auth.
+  expiresAt: string | null;
+  lastUsedAt: string | null;
 }
 
 // D-262-Q9: two INDEPENDENT ownership scopes — never merged.

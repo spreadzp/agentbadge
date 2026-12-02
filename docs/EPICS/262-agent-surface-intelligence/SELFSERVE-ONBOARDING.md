@@ -164,4 +164,8 @@ Notes:
   MIGRATION-DIVERGENCE-REPORT.md
 - GitHub Actions deploy gate: run stuck `pending` with zero jobs, no gh admin rights
 - fly wireguard peer decayed mid-session; fixed via `fly agent restart`
-- follow-up slice: expiresAt/last_used_at columns on IntelSiteKey (blocked on @agentbadge/database npm publish chain)
+- ~~follow-up slice: expiresAt/last_used_at columns on IntelSiteKey~~ **DONE 2026-12-02** —
+  @agentbadge/database 0.7.6 published (columns + list() enumeration), server wired
+  (expiry enforced in authenticateSiteKey, lastUsedAt fire-and-forget stamp,
+  self-serve keys carry trial validUntil from birth), migration 20261202T0939 additive.
+  Also closed: /intel/selfserve ops monitor + deploy-provenance guard in scripts/deploy.sh

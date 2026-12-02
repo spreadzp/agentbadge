@@ -41,6 +41,12 @@ export function createMemoryIntelRegistry(): IntelRegistryStores {
       for (const t of tenants.values()) if (t.slug === slug) return t;
       return null;
     },
+    async list(opts) {
+      const prefix = opts?.slugPrefix;
+      return [...tenants.values()].filter((t) =>
+        prefix ? t.slug.startsWith(prefix) : true,
+      );
+    },
   };
 
   const customersRepo: IntelCustomersRepo = {

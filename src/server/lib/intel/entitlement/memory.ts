@@ -12,5 +12,8 @@ export function createMemoryEntitlementStore(): IntelEntitlementStore {
       byTenant.set(e.tenantId, e);
       return e;
     },
+    async list() {
+      return [...byTenant.values()];
+    },
   };
 }

@@ -168,6 +168,7 @@ describe("buildAlerts — derived feed", () => {
       jobOf(siteId, { report: reportFor(siteId, 0) }),
       key,
       10, // valid_until = now+10d → expiring inside the 14d window
+      NOW, // deterministic clock — the alert window compares against the fixture NOW
     );
     if (!r.ok) throw new Error("issue failed");
     const map = new Map([[siteId, await attestations.forSite(siteId)]]);

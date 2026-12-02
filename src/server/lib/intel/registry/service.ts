@@ -13,77 +13,22 @@ import {
 import {
   OWNERSHIP_METHODS,
   SITE_ENVIRONMENTS,
-  type IntelCustomer,
   type IntelDomain,
-  type IntelOwnershipProof,
   type IntelSite,
-  type IntelSiteKey,
-  type IntelTenant,
-  type OwnershipKind,
-  type OwnershipMethod,
-  type SiteEnvironment,
 } from "./types";
 
 const uid = (prefix: string) => `${prefix}_${generateReportId()}`;
 const normalizeHostname = (h: string) => h.trim().toLowerCase().replace(/\.$/, "");
 
-export interface SiteKeyAuthContext {
-  site_id: string;
-  site_key_id: string;
-}
-
-export interface OwnershipProofInput {
-  method: OwnershipMethod;
-  verifiedAt?: Date;
-  reverifyAfter?: Date;
-  domainId?: string;
-}
-
 const iso = (d?: Date) => d?.toISOString() ?? null;
 
-export interface IntelRegistryService {
-  createTenant(input: { slug: string; name: string }): Promise<IntelTenant>;
-  createCustomer(
-    tenantId: string,
-    input: { name: string },
-  ): Promise<IntelCustomer>;
-  createSite(
-    customerId: string,
-    input: { environment?: SiteEnvironment; domains?: string[] },
-  ): Promise<IntelSite>;
-  addDomain(siteId: string, hostname: string): Promise<IntelDomain>;
+import type { IntelRegistryService } from "./service-types";
 
-  mintSiteKey(
-    siteId: string,
-  ): Promise<{ plaintext: string; record: IntelSiteKey }>;
-  rotateSiteKey(
-    keyId: string,
-  ): Promise<{ plaintext: string; record: IntelSiteKey }>;
-  revokeSiteKey(keyId: string, reason: string): Promise<IntelSiteKey>;
-  authenticateSiteKey(plaintext: string): Promise<SiteKeyAuthContext | null>;
-
-  recordOwnershipProof(
-    siteId: string,
-    kind: OwnershipKind,
-    input: OwnershipProofInput,
-  ): Promise<IntelOwnershipProof>;
-  ownershipStatus(siteId: string): Promise<{
-    installation_control: IntelOwnershipProof | null;
-    domain_control: IntelOwnershipProof | null;
-  }>;
-  needsReverification(now: Date): Promise<IntelOwnershipProof[]>;
-
-  /**
-   * Site → tenant + primary-hostname resolution for operation gating
-   * and scan targeting (SLICE-262-6). null when the site is unknown.
-   */
-  resolveSiteContext(siteId: string): Promise<{
-    site: IntelSite;
-    customerId: string;
-    tenantId: string | null;
-    primaryHostname: string | null;
-  } | null>;
-}
+export type {
+  IntelRegistryService,
+  OwnershipProofInput,
+  SiteKeyAuthContext,
+} from "./service-types";
 
 export function createIntelRegistryService(
   stores: IntelRegistryStores,
@@ -119,7 +64,11 @@ export function createIntelRegistryService(
     });
   }
 
-  async function mint(siteId: string, rotatedFromId: string | null) {
+  async function mint(
+    siteId: string,
+    rotatedFromId: string | null,
+    expiresAt: string | null = null,
+  ) {
     const plaintext = generateSiteKeyPlaintext();
     const record = await stores.siteKeys.insert({
       id: uid("key"),
@@ -130,6 +79,8 @@ export function createIntelRegistryService(
       rotatedFromId,
       createdAt: now(),
       revokedAt: null,
+      expiresAt,
+      lastUsedAt: null,
     });
     return { plaintext, record };
   }
@@ -198,21 +149,21 @@ export function createIntelRegistryService(
       return insertDomain(siteId, hostname, false);
     },
 
-    async mintSiteKey(siteId) {
+    async mintSiteKey(siteId, opts) {
       const site = await requireSite(siteId);
       if (site.status !== "active") {
         throw new Error(`cannot mint key for ${site.status} site ${siteId}`);
       }
-      return mint(siteId, null);
+      return mint(siteId, null, opts?.expiresAt ?? null);
     },
 
-    async rotateSiteKey(keyId) {
+    async rotateSiteKey(keyId, opts) {
       const old = await stores.siteKeys.byId(keyId);
       if (!old) throw new Error(`site key not found: ${keyId}`);
       if (old.status !== "active") {
         throw new Error(`cannot rotate ${old.status} key ${keyId}`);
       }
-      const next = await mint(old.siteId, old.id);
+      const next = await mint(old.siteId, old.id, opts?.expiresAt ?? null);
       await stores.siteKeys.update({
         ...old,
         status: "revoked",
@@ -236,6 +187,19 @@ export function createIntelRegistryService(
       if (!isSiteKeyPlaintext(plaintext)) return null;
       const key = await stores.siteKeys.byKeyHash(hashSiteKey(plaintext));
       if (!key || key.status !== "active") return null;
+      // self-serve trial keys die at the window end even when the row
+      // status is still active — expiry is a property of the key,
+      // independent of revocation.
+      if (key.expiresAt && Date.parse(key.expiresAt) <= Date.now()) {
+        return null;
+      }
+      // fire-and-forget usage stamp — auth latency must not depend on
+      // a second write round-trip; a lost stamp is acceptable (the
+      // field is telemetry, not a security boundary).
+      const stampedAt = now();
+      void stores.siteKeys
+        .update({ ...key, lastUsedAt: stampedAt })
+        .catch(() => {});
       return { site_id: key.siteId, site_key_id: key.id };
     },
 

@@ -29,6 +29,7 @@ interface EntitlementRepoRecord {
 export interface IntelEntitlementRepository {
   getByTenant(tenantId: string): Promise<EntitlementRepoRecord | null>;
   upsert(e: EntitlementRepoRecord): Promise<EntitlementRepoRecord>;
+  list(): Promise<EntitlementRepoRecord[]>;
 }
 
 const fromRecord = (r: EntitlementRepoRecord): IntelEntitlement => ({
@@ -42,6 +43,7 @@ const adapt = (repo: IntelEntitlementRepository): IntelEntitlementStore => ({
     return r ? fromRecord(r) : null;
   },
   upsert: async (e) => fromRecord(await repo.upsert(e)),
+  list: async () => (await repo.list()).map(fromRecord),
 });
 
 let shared: IntelEntitlementStore | undefined;
