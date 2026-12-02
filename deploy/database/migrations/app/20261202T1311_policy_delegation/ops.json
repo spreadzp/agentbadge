@@ -1,0 +1,197 @@
+[
+  {
+    "id": "table.delegation",
+    "label": "Create table \"delegation\"",
+    "summary": "Creates table \"delegation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "delegation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"delegation\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"delegation\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"delegation\"",
+        "sql": "CREATE TABLE \"public\".\"delegation\" (\n  \"action\" text,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"delegate\" json NOT NULL,\n  \"delegateKey\" text NOT NULL,\n  \"delegationId\" text NOT NULL,\n  \"delegator\" json NOT NULL,\n  \"delegatorKey\" text NOT NULL,\n  \"domain\" text,\n  \"expiresAt\" timestamptz,\n  \"issuedByDelegationId\" text,\n  \"mayRedelegate\" bool NOT NULL,\n  \"processInstanceId\" text,\n  \"revokedAt\" timestamptz,\n  \"stepId\" text,\n  \"updatedAt\" timestamptz NOT NULL,\n  PRIMARY KEY (\"delegationId\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"delegation\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"delegation\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.delegation.delegation_created_9575dbd7",
+    "label": "Create index \"delegation_created_9575dbd7\" on \"delegation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "delegation_created_9575dbd7",
+        "table": "delegation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"delegation_created_9575dbd7\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"delegation_created_9575dbd7\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"delegation_created_9575dbd7\"",
+        "sql": "CREATE INDEX \"delegation_created_9575dbd7\" ON \"public\".\"delegation\" (\"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"delegation_created_9575dbd7\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"delegation_created_9575dbd7\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.delegation.delegation_delegate_key_2e468bdf",
+    "label": "Create index \"delegation_delegate_key_2e468bdf\" on \"delegation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "delegation_delegate_key_2e468bdf",
+        "table": "delegation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"delegation_delegate_key_2e468bdf\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"delegation_delegate_key_2e468bdf\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"delegation_delegate_key_2e468bdf\"",
+        "sql": "CREATE INDEX \"delegation_delegate_key_2e468bdf\" ON \"public\".\"delegation\" (\"delegateKey\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"delegation_delegate_key_2e468bdf\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"delegation_delegate_key_2e468bdf\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.delegation.delegation_delegator_key_ace9be64",
+    "label": "Create index \"delegation_delegator_key_ace9be64\" on \"delegation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "delegation_delegator_key_ace9be64",
+        "table": "delegation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"delegation_delegator_key_ace9be64\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"delegation_delegator_key_ace9be64\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"delegation_delegator_key_ace9be64\"",
+        "sql": "CREATE INDEX \"delegation_delegator_key_ace9be64\" ON \"public\".\"delegation\" (\"delegatorKey\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"delegation_delegator_key_ace9be64\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"delegation_delegator_key_ace9be64\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.delegation.delegation_issued_by_69ad445f",
+    "label": "Create index \"delegation_issued_by_69ad445f\" on \"delegation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "delegation_issued_by_69ad445f",
+        "table": "delegation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"delegation_issued_by_69ad445f\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"delegation_issued_by_69ad445f\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"delegation_issued_by_69ad445f\"",
+        "sql": "CREATE INDEX \"delegation_issued_by_69ad445f\" ON \"public\".\"delegation\" (\"issuedByDelegationId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"delegation_issued_by_69ad445f\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"delegation_issued_by_69ad445f\""
+        ]
+      }
+    ]
+  }
+]

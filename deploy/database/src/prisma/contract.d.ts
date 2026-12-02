@@ -34,9 +34,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'2db27bd78eb97e13ca0b830e371049d2d285b4a6777322dc57133d14c59187a0'>;
+  StorageHashBase<'881975cb94269a5e278fee464166bbbf708f435c792e01a2f6e321b0e2987993'>;
 export type ExecutionHash =
-  ExecutionHashBase<'edd8edb313c04d7812e3c9f848fc7eb57686b1baf8d181a815b926569791ddf1'>;
+  ExecutionHashBase<'a52a613bb47c87e8346c61e3c47dfb3ecfbd5af5739b97d7ca1e13ca760807d4'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -698,6 +698,23 @@ export type FieldOutputTypes = {
       readonly authorizedAt: CodecTypes['pg/int8@1']['output'];
       readonly revokedAt: CodecTypes['pg/int8@1']['output'] | null;
       readonly payload: CodecTypes['pg/json@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
+    readonly Delegation: {
+      readonly delegationId: CodecTypes['pg/text@1']['output'];
+      readonly delegator: CodecTypes['pg/json@1']['output'];
+      readonly delegatorKey: CodecTypes['pg/text@1']['output'];
+      readonly delegate: CodecTypes['pg/json@1']['output'];
+      readonly delegateKey: CodecTypes['pg/text@1']['output'];
+      readonly processInstanceId: CodecTypes['pg/text@1']['output'] | null;
+      readonly domain: CodecTypes['pg/text@1']['output'] | null;
+      readonly action: CodecTypes['pg/text@1']['output'] | null;
+      readonly stepId: CodecTypes['pg/text@1']['output'] | null;
+      readonly expiresAt: CodecTypes['pg/timestamptz-string@1']['output'] | null;
+      readonly revokedAt: CodecTypes['pg/timestamptz-string@1']['output'] | null;
+      readonly mayRedelegate: CodecTypes['pg/bool@1']['output'];
+      readonly issuedByDelegationId: CodecTypes['pg/text@1']['output'] | null;
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
@@ -2572,6 +2589,23 @@ export type FieldInputTypes = {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
+    readonly Delegation: {
+      readonly delegationId: CodecTypes['pg/text@1']['input'];
+      readonly delegator: CodecTypes['pg/json@1']['input'];
+      readonly delegatorKey: CodecTypes['pg/text@1']['input'];
+      readonly delegate: CodecTypes['pg/json@1']['input'];
+      readonly delegateKey: CodecTypes['pg/text@1']['input'];
+      readonly processInstanceId: CodecTypes['pg/text@1']['input'] | null;
+      readonly domain: CodecTypes['pg/text@1']['input'] | null;
+      readonly action: CodecTypes['pg/text@1']['input'] | null;
+      readonly stepId: CodecTypes['pg/text@1']['input'] | null;
+      readonly expiresAt: CodecTypes['pg/timestamptz-string@1']['input'] | null;
+      readonly revokedAt: CodecTypes['pg/timestamptz-string@1']['input'] | null;
+      readonly mayRedelegate: CodecTypes['pg/bool@1']['input'];
+      readonly issuedByDelegationId: CodecTypes['pg/text@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
     readonly DemandCluster: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly clusterKey: CodecTypes['pg/text@1']['input'];
@@ -4443,6 +4477,23 @@ export type StorageColumnTypes = {
       readonly spendCapUsd: CodecTypes['pg/numeric@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
+    readonly delegation: {
+      readonly action: CodecTypes['pg/text@1']['output'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly delegate: CodecTypes['pg/json@1']['output'];
+      readonly delegateKey: CodecTypes['pg/text@1']['output'];
+      readonly delegationId: CodecTypes['pg/text@1']['output'];
+      readonly delegator: CodecTypes['pg/json@1']['output'];
+      readonly delegatorKey: CodecTypes['pg/text@1']['output'];
+      readonly domain: CodecTypes['pg/text@1']['output'] | null;
+      readonly expiresAt: CodecTypes['pg/timestamptz-string@1']['output'] | null;
+      readonly issuedByDelegationId: CodecTypes['pg/text@1']['output'] | null;
+      readonly mayRedelegate: CodecTypes['pg/bool@1']['output'];
+      readonly processInstanceId: CodecTypes['pg/text@1']['output'] | null;
+      readonly revokedAt: CodecTypes['pg/timestamptz-string@1']['output'] | null;
+      readonly stepId: CodecTypes['pg/text@1']['output'] | null;
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
     readonly demandCluster: {
       readonly capabilityKey: CodecTypes['pg/text@1']['output'] | null;
       readonly category: CodecTypes['pg/text@1']['output'] | null;
@@ -6312,6 +6363,23 @@ export type StorageColumnInputTypes = {
       readonly payload: CodecTypes['pg/json@1']['input'];
       readonly revokedAt: CodecTypes['pg/int8@1']['input'] | null;
       readonly spendCapUsd: CodecTypes['pg/numeric@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
+    readonly delegation: {
+      readonly action: CodecTypes['pg/text@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly delegate: CodecTypes['pg/json@1']['input'];
+      readonly delegateKey: CodecTypes['pg/text@1']['input'];
+      readonly delegationId: CodecTypes['pg/text@1']['input'];
+      readonly delegator: CodecTypes['pg/json@1']['input'];
+      readonly delegatorKey: CodecTypes['pg/text@1']['input'];
+      readonly domain: CodecTypes['pg/text@1']['input'] | null;
+      readonly expiresAt: CodecTypes['pg/timestamptz-string@1']['input'] | null;
+      readonly issuedByDelegationId: CodecTypes['pg/text@1']['input'] | null;
+      readonly mayRedelegate: CodecTypes['pg/bool@1']['input'];
+      readonly processInstanceId: CodecTypes['pg/text@1']['input'] | null;
+      readonly revokedAt: CodecTypes['pg/timestamptz-string@1']['input'] | null;
+      readonly stepId: CodecTypes['pg/text@1']['input'] | null;
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
     readonly demandCluster: {
@@ -9736,6 +9804,24 @@ export namespace Models {
     createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
     readonly [RelationKeys]?: never;
   };
+  export type public_Delegation = {
+    delegationId: CodecTypes['pg/text@1']['output'];
+    delegator: CodecTypes['pg/json@1']['output'];
+    delegatorKey: CodecTypes['pg/text@1']['output'];
+    delegate: CodecTypes['pg/json@1']['output'];
+    delegateKey: CodecTypes['pg/text@1']['output'];
+    processInstanceId: CodecTypes['pg/text@1']['output'] | null;
+    domain: CodecTypes['pg/text@1']['output'] | null;
+    action: CodecTypes['pg/text@1']['output'] | null;
+    stepId: CodecTypes['pg/text@1']['output'] | null;
+    expiresAt: CodecTypes['pg/timestamptz-string@1']['output'] | null;
+    revokedAt: CodecTypes['pg/timestamptz-string@1']['output'] | null;
+    mayRedelegate: CodecTypes['pg/bool@1']['output'];
+    issuedByDelegationId: CodecTypes['pg/text@1']['output'] | null;
+    createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
 }
 
 export declare const models: {
@@ -9883,6 +9969,7 @@ export declare const models: {
     AssetRelationship: Models.public_AssetRelationship;
     Artifact: Models.public_Artifact;
     MeasurementIngest: Models.public_MeasurementIngest;
+    Delegation: Models.public_Delegation;
   };
 };
 
@@ -12750,6 +12837,115 @@ type ContractBase = Omit<
                   readonly name: 'delegateRecord_revokedAt_idx_f1d8e6b3';
                   readonly prefix: 'delegateRecord_revokedAt_idx';
                   readonly columns: readonly ['revokedAt'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
+            readonly delegation: {
+              columns: {
+                readonly delegationId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly delegator: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly delegatorKey: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly delegate: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly delegateKey: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly processInstanceId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly domain: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly action: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly stepId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly expiresAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: true;
+                };
+                readonly revokedAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: true;
+                };
+                readonly mayRedelegate: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                };
+                readonly issuedByDelegationId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+                readonly updatedAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['delegationId'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'delegation_delegator_key_ace9be64';
+                  readonly prefix: 'delegation_delegator_key';
+                  readonly columns: readonly ['delegatorKey'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'delegation_delegate_key_2e468bdf';
+                  readonly prefix: 'delegation_delegate_key';
+                  readonly columns: readonly ['delegateKey'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'delegation_issued_by_69ad445f';
+                  readonly prefix: 'delegation_issued_by';
+                  readonly columns: readonly ['issuedByDelegationId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'delegation_created_9575dbd7';
+                  readonly prefix: 'delegation_created';
+                  readonly columns: readonly ['createdAt'];
                   readonly unique: false;
                 },
               ];
@@ -21862,6 +22058,10 @@ type ContractBase = Omit<
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'MeasurementIngest';
     };
+    readonly delegation: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'Delegation';
+    };
   };
   readonly domain: {
     readonly namespaces: {
@@ -24379,6 +24579,104 @@ type ContractBase = Omit<
                 readonly authorizedAt: { readonly column: 'authorizedAt' };
                 readonly revokedAt: { readonly column: 'revokedAt' };
                 readonly payload: { readonly column: 'payload' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
+          readonly Delegation: {
+            readonly fields: {
+              readonly delegationId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly delegator: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly delegatorKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly delegate: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly delegateKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly processInstanceId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly domain: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly action: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly stepId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly expiresAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+              readonly revokedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+              readonly mayRedelegate: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly issuedByDelegationId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'delegation';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly delegationId: { readonly column: 'delegationId' };
+                readonly delegator: { readonly column: 'delegator' };
+                readonly delegatorKey: { readonly column: 'delegatorKey' };
+                readonly delegate: { readonly column: 'delegate' };
+                readonly delegateKey: { readonly column: 'delegateKey' };
+                readonly processInstanceId: { readonly column: 'processInstanceId' };
+                readonly domain: { readonly column: 'domain' };
+                readonly action: { readonly column: 'action' };
+                readonly stepId: { readonly column: 'stepId' };
+                readonly expiresAt: { readonly column: 'expiresAt' };
+                readonly revokedAt: { readonly column: 'revokedAt' };
+                readonly mayRedelegate: { readonly column: 'mayRedelegate' };
+                readonly issuedByDelegationId: { readonly column: 'issuedByDelegationId' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
               };
@@ -32635,6 +32933,15 @@ type ContractBase = Omit<
           readonly ref: {
             readonly namespace: 'public';
             readonly table: 'delegateRecord';
+            readonly column: 'updatedAt';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
+          readonly onUpdate: { readonly kind: 'generator'; readonly id: 'timestampNow' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'delegation';
             readonly column: 'updatedAt';
           };
           readonly onCreate: { readonly kind: 'generator'; readonly id: 'timestampNow' };

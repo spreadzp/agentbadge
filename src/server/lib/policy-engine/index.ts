@@ -9,3 +9,8 @@ export * from "./policies/types";
 export * from "./policies/registry";
 export * from "./policies/examples/evidence-required.v1";
 export * from "./policies/examples/command-kind-allowlist.v1";
+export * from "./delegation/types";
+export * from "./delegation/store";
+export * from "./delegation/resolve";
+export * from "./delegation/check";
+export * from "./delegation/backend";

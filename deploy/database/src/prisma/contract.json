@@ -148,6 +148,10 @@
       "model": "DelegateRecord",
       "namespace": "public"
     },
+    "delegation": {
+      "model": "Delegation",
+      "namespace": "public"
+    },
     "demandCluster": {
       "model": "DemandCluster",
       "namespace": "public"
@@ -4845,6 +4849,167 @@
               },
               "namespaceId": "public",
               "table": "delegateRecord"
+            }
+          },
+          "Delegation": {
+            "fields": {
+              "action": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              },
+              "delegate": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "delegateKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "delegationId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "delegator": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "delegatorKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "domain": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "expiresAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              },
+              "issuedByDelegationId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "mayRedelegate": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "processInstanceId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "revokedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              },
+              "stepId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "action": {
+                  "column": "action"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "delegate": {
+                  "column": "delegate"
+                },
+                "delegateKey": {
+                  "column": "delegateKey"
+                },
+                "delegationId": {
+                  "column": "delegationId"
+                },
+                "delegator": {
+                  "column": "delegator"
+                },
+                "delegatorKey": {
+                  "column": "delegatorKey"
+                },
+                "domain": {
+                  "column": "domain"
+                },
+                "expiresAt": {
+                  "column": "expiresAt"
+                },
+                "issuedByDelegationId": {
+                  "column": "issuedByDelegationId"
+                },
+                "mayRedelegate": {
+                  "column": "mayRedelegate"
+                },
+                "processInstanceId": {
+                  "column": "processInstanceId"
+                },
+                "revokedAt": {
+                  "column": "revokedAt"
+                },
+                "stepId": {
+                  "column": "stepId"
+                },
+                "updatedAt": {
+                  "column": "updatedAt"
+                }
+              },
+              "namespaceId": "public",
+              "table": "delegation"
             }
           },
           "DemandCluster": {
@@ -21380,6 +21545,130 @@
               },
               "uniques": []
             },
+            "delegation": {
+              "columns": {
+                "action": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                },
+                "delegate": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": false
+                },
+                "delegateKey": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "delegationId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "delegator": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": false
+                },
+                "delegatorKey": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "domain": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "expiresAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "nativeType": "timestamptz",
+                  "nullable": true
+                },
+                "issuedByDelegationId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "mayRedelegate": {
+                  "codecId": "pg/bool@1",
+                  "nativeType": "bool",
+                  "nullable": false
+                },
+                "processInstanceId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "revokedAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "nativeType": "timestamptz",
+                  "nullable": true
+                },
+                "stepId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "updatedAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "createdAt"
+                  ],
+                  "name": "delegation_created_9575dbd7",
+                  "prefix": "delegation_created",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "delegateKey"
+                  ],
+                  "name": "delegation_delegate_key_2e468bdf",
+                  "prefix": "delegation_delegate_key",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "delegatorKey"
+                  ],
+                  "name": "delegation_delegator_key_ace9be64",
+                  "prefix": "delegation_delegator_key",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "issuedByDelegationId"
+                  ],
+                  "name": "delegation_issued_by_69ad445f",
+                  "prefix": "delegation_issued_by",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "delegationId"
+                ]
+              },
+              "uniques": []
+            },
             "demandCluster": {
               "columns": {
                 "capabilityKey": {
@@ -31662,10 +31951,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "2db27bd78eb97e13ca0b830e371049d2d285b4a6777322dc57133d14c59187a0"
+    "storageHash": "881975cb94269a5e278fee464166bbbf708f435c792e01a2f6e321b0e2987993"
   },
   "execution": {
-    "executionHash": "edd8edb313c04d7812e3c9f848fc7eb57686b1baf8d181a815b926569791ddf1",
+    "executionHash": "a52a613bb47c87e8346c61e3c47dfb3ecfbd5af5739b97d7ca1e13ca760807d4",
     "mutations": {
       "defaults": [
         {
@@ -32334,6 +32623,21 @@
             "column": "updatedAt",
             "namespace": "public",
             "table": "delegateRecord"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "onUpdate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "updatedAt",
+            "namespace": "public",
+            "table": "delegation"
           }
         },
         {

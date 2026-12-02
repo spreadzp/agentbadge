@@ -3153,3 +3153,31 @@ model MeasurementIngest {
   @@index([tenant, canonicalDeviceRef, property, sequenceNumber], unique: true, where: "(\"status\" = 'ACCEPTED')", name: "mi_accepted_sequence")
 }
 
+
+// ─── EPIC-246: generic policy-engine delegation registry ─────────────
+// ActorRef values are stored verbatim as JSON; canonicalActorKey copies are
+// indexed lookup keys. Scope columns are nullable filters (NULL = wildcard);
+// action/domain additionally support the literal '*' wildcard at the store
+// layer. Index-only references are intentional — no ORM relation ownership.
+model Delegation {
+  delegationId         String @id
+  delegator            Json
+  delegatorKey         String
+  delegate             Json
+  delegateKey          String
+  processInstanceId    String?
+  domain               String?
+  action               String?
+  stepId               String?
+  expiresAt            TimestamptzString?
+  revokedAt            TimestamptzString?
+  mayRedelegate        Boolean
+  issuedByDelegationId String?
+  createdAt            TimestamptzString @default(now())
+  updatedAt            temporal.updatedAtString()
+
+  @@index([delegatorKey], name: "delegation_delegator_key")
+  @@index([delegateKey], name: "delegation_delegate_key")
+  @@index([issuedByDelegationId], name: "delegation_issued_by")
+  @@index([createdAt], name: "delegation_created")
+}
