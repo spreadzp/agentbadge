@@ -186,6 +186,21 @@ function registerParitySuite(label: string, makeStore: () => AssetStore) {
       }
     });
 
+    it("operationEventRef accepts a canonical serialized payload exactly at the 8192-byte cap", async () => {
+      const s = getStore();
+      const result = await splitAsset({
+        tenant: TENANT,
+        parent: { assetRef: assetRef("parent"), quantity: "1", unit: "kg" },
+        children: [{ assetRef: assetRef("child"), quantity: "1", unit: "kg" }],
+        operationEventRef: {
+          spec: "asset-operation-test/1",
+          id: "boundary",
+          payload: "x".repeat(8130),
+        },
+      }, s);
+      expect(result).toMatchObject({ ok: true });
+    });
+
     it("duplicate split by operationEventRef rejects and does not duplicate relationships", async () => {
       const s = getStore();
       const input = {
