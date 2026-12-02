@@ -30,6 +30,11 @@ export { checkerNextCallPattern } from "./next-call-pattern";
 export { checkerX402PaytoProof } from "./x402-payto-proof";
 export { checkerMppRecipientProof } from "./mpp-recipient-proof";
 export { checkerOfferReceiptDeclared } from "./offer-receipt-declared";
+export {
+  checkerX402Live402,
+  checkerX402ChallengeDecodable,
+  checkerX402PaymentHeader,
+} from "./x402-live-challenge";
 // SLICE-259-40: credential_security / aauth / auth_probe / ai_sitemap rules
 export {
   checkerCredentialOauth2Preferred,
@@ -84,6 +89,11 @@ import { checkerX402PaytoProof } from "./x402-payto-proof";
 import { checkerMppRecipientProof } from "./mpp-recipient-proof";
 import { checkerOfferReceiptDeclared } from "./offer-receipt-declared";
 import {
+  checkerX402Live402,
+  checkerX402ChallengeDecodable,
+  checkerX402PaymentHeader,
+} from "./x402-live-challenge";
+import {
   checkerCredentialOauth2Preferred,
   checkerCredentialHeaderTransport,
   checkerCredentialNoStaticKeys,
@@ -134,6 +144,9 @@ export const SEMANTIC_CHECKERS: Record<string, SemanticChecker> = {
   x402_payto_proof: checkerX402PaytoProof,
   mpp_recipient_proof: checkerMppRecipientProof,
   offer_receipt_declared: checkerOfferReceiptDeclared,
+  x402_live_402: checkerX402Live402,
+  x402_challenge_decodable: checkerX402ChallengeDecodable,
+  x402_payment_header: checkerX402PaymentHeader,
   // SLICE-259-40: bot_auth + sitemap families — replaces dead cross_evidence
   credential_oauth2_preferred: checkerCredentialOauth2Preferred,
   credential_header_transport: checkerCredentialHeaderTransport,
