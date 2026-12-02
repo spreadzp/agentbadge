@@ -1,0 +1,314 @@
+[
+  {
+    "id": "table.artifact",
+    "label": "Create table \"artifact\"",
+    "summary": "Creates table \"artifact\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "artifact"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"artifact\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"artifact\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"artifact\"",
+        "sql": "CREATE TABLE \"public\".\"artifact\" (\n  \"bytes\" bytea,\n  \"canonicalJson\" text NOT NULL,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"digest\" text NOT NULL,\n  \"kind\" text NOT NULL,\n  \"updatedAt\" timestamptz NOT NULL,\n  PRIMARY KEY (\"digest\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"artifact\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"artifact\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.measurementIngest",
+    "label": "Create table \"measurementIngest\"",
+    "summary": "Creates table \"measurementIngest\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "measurementIngest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"measurementIngest\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"measurementIngest\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"measurementIngest\"",
+        "sql": "CREATE TABLE \"public\".\"measurementIngest\" (\n  \"artifactDigest\" text,\n  \"assessedTrustLevel\" text,\n  \"canonicalDeviceRef\" text,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"declaredTrustLevel\" text,\n  \"ingestId\" text NOT NULL,\n  \"observedAt\" timestamptz,\n  \"payload\" json,\n  \"property\" text,\n  \"receivedAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"rejectCode\" text,\n  \"rejectReason\" text,\n  \"sequenceNumber\" int8,\n  \"status\" text NOT NULL,\n  \"tenant\" text DEFAULT 'default' NOT NULL,\n  PRIMARY KEY (\"ingestId\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"measurementIngest\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"measurementIngest\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.artifact.artifact_kind_created_a3b548ae",
+    "label": "Create index \"artifact_kind_created_a3b548ae\" on \"artifact\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "artifact_kind_created_a3b548ae",
+        "table": "artifact"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"artifact_kind_created_a3b548ae\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"artifact_kind_created_a3b548ae\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"artifact_kind_created_a3b548ae\"",
+        "sql": "CREATE INDEX \"artifact_kind_created_a3b548ae\" ON \"public\".\"artifact\" (\"kind\", \"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"artifact_kind_created_a3b548ae\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"artifact_kind_created_a3b548ae\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.measurementIngest.mi_accepted_artifact_digest_1a7ec67a",
+    "label": "Create index \"mi_accepted_artifact_digest_1a7ec67a\" on \"measurementIngest\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "mi_accepted_artifact_digest_1a7ec67a",
+        "table": "measurementIngest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"mi_accepted_artifact_digest_1a7ec67a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mi_accepted_artifact_digest_1a7ec67a\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"mi_accepted_artifact_digest_1a7ec67a\"",
+        "sql": "CREATE UNIQUE INDEX \"mi_accepted_artifact_digest_1a7ec67a\" ON \"public\".\"measurementIngest\" (\"artifactDigest\") WHERE ((\"status\" = 'ACCEPTED'))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"mi_accepted_artifact_digest_1a7ec67a\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mi_accepted_artifact_digest_1a7ec67a\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.measurementIngest.mi_accepted_sequence_f81b585e",
+    "label": "Create index \"mi_accepted_sequence_f81b585e\" on \"measurementIngest\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "mi_accepted_sequence_f81b585e",
+        "table": "measurementIngest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"mi_accepted_sequence_f81b585e\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mi_accepted_sequence_f81b585e\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"mi_accepted_sequence_f81b585e\"",
+        "sql": "CREATE UNIQUE INDEX \"mi_accepted_sequence_f81b585e\" ON \"public\".\"measurementIngest\" (\"tenant\", \"canonicalDeviceRef\", \"property\", \"sequenceNumber\") WHERE ((\"status\" = 'ACCEPTED'))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"mi_accepted_sequence_f81b585e\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mi_accepted_sequence_f81b585e\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.measurementIngest.mi_artifact_digest_ec78a173",
+    "label": "Create index \"mi_artifact_digest_ec78a173\" on \"measurementIngest\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "mi_artifact_digest_ec78a173",
+        "table": "measurementIngest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"mi_artifact_digest_ec78a173\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mi_artifact_digest_ec78a173\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"mi_artifact_digest_ec78a173\"",
+        "sql": "CREATE INDEX \"mi_artifact_digest_ec78a173\" ON \"public\".\"measurementIngest\" (\"artifactDigest\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"mi_artifact_digest_ec78a173\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mi_artifact_digest_ec78a173\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.measurementIngest.mi_sequence_received_070423ad",
+    "label": "Create index \"mi_sequence_received_070423ad\" on \"measurementIngest\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "mi_sequence_received_070423ad",
+        "table": "measurementIngest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"mi_sequence_received_070423ad\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mi_sequence_received_070423ad\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"mi_sequence_received_070423ad\"",
+        "sql": "CREATE INDEX \"mi_sequence_received_070423ad\" ON \"public\".\"measurementIngest\" (\"tenant\", \"canonicalDeviceRef\", \"property\", \"receivedAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"mi_sequence_received_070423ad\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mi_sequence_received_070423ad\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.measurementIngest.mi_status_received_bfe57732",
+    "label": "Create index \"mi_status_received_bfe57732\" on \"measurementIngest\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "mi_status_received_bfe57732",
+        "table": "measurementIngest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"mi_status_received_bfe57732\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mi_status_received_bfe57732\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"mi_status_received_bfe57732\"",
+        "sql": "CREATE INDEX \"mi_status_received_bfe57732\" ON \"public\".\"measurementIngest\" (\"status\", \"receivedAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"mi_status_received_bfe57732\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mi_status_received_bfe57732\""
+        ]
+      }
+    ]
+  }
+]
