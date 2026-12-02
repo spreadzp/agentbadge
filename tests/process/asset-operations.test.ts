@@ -267,6 +267,74 @@ function registerParitySuite(label: string, makeStore: () => AssetStore) {
       });
     });
 
+    it("negative child quantity rejects: 60kg → 70kg + (-10kg) is not conservation", async () => {
+      const s = getStore();
+      const result = await splitAsset({
+        tenant: TENANT,
+        parent: { assetRef: assetRef("parent"), quantity: "60", unit: "kg" },
+        children: [
+          { assetRef: assetRef("inflated"), quantity: "70", unit: "kg" },
+          { assetRef: assetRef("negative"), quantity: "-10", unit: "kg" },
+        ],
+        operationEventRef: opRef("negative-child"),
+      }, s);
+      expect(result).toMatchObject({
+        ok: false,
+        rejection: { code: ASSET_OPERATION_ERROR.INPUT_INVALID },
+      });
+      if (!result.ok) {
+        expect(result.rejection.message).toMatch(/positive/i);
+      }
+    });
+
+    it("negative parent quantity rejects even when the sum matches", async () => {
+      const s = getStore();
+      const result = await splitAsset({
+        tenant: TENANT,
+        parent: { assetRef: assetRef("parent"), quantity: "-60", unit: "kg" },
+        children: [{ assetRef: assetRef("child"), quantity: "-60", unit: "kg" }],
+        operationEventRef: opRef("negative-parent"),
+      }, s);
+      expect(result).toMatchObject({
+        ok: false,
+        rejection: { code: ASSET_OPERATION_ERROR.INPUT_INVALID },
+      });
+    });
+
+    it("zero quantity edge rejects: lineage edges must carry positive mass", async () => {
+      const s = getStore();
+      const result = await splitAsset({
+        tenant: TENANT,
+        parent: { assetRef: assetRef("parent"), quantity: "60", unit: "kg" },
+        children: [
+          { assetRef: assetRef("all"), quantity: "60", unit: "kg" },
+          { assetRef: assetRef("zero"), quantity: "0", unit: "kg" },
+        ],
+        operationEventRef: opRef("zero-child"),
+      }, s);
+      expect(result).toMatchObject({
+        ok: false,
+        rejection: { code: ASSET_OPERATION_ERROR.INPUT_INVALID },
+      });
+    });
+
+    it("merge with a negative parent quantity rejects", async () => {
+      const s = getStore();
+      const result = await mergeAssets({
+        tenant: TENANT,
+        parents: [
+          { assetRef: assetRef("p1"), quantity: "70", unit: "kg" },
+          { assetRef: assetRef("p2"), quantity: "-10", unit: "kg" },
+        ],
+        child: { assetRef: assetRef("merged"), quantity: "60", unit: "kg" },
+        operationEventRef: opRef("merge-negative"),
+      }, s);
+      expect(result).toMatchObject({
+        ok: false,
+        rejection: { code: ASSET_OPERATION_ERROR.INPUT_INVALID },
+      });
+    });
+
     it("same reference with a different public identity rejects as ASSET_IDENTITY_MISMATCH", async () => {
       const s = getStore();
       const original = assetRef("parent");

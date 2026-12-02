@@ -8,8 +8,11 @@
  */
 import { canonicalJson } from "./canonical-json";
 import { lineageCycleRejection } from "./constraints";
-import { decimalEquals, sumDecimalStrings } from "./decimal";
 import { ensureAssets } from "./registry";
+import {
+  conservationRejection,
+  positiveQuantitiesRejection,
+} from "./validation";
 import {
   ASSET_OPERATION_ERROR,
   MergeAssetsInputSchema,
@@ -17,7 +20,6 @@ import {
   type AssetLineageStorePort,
   type AssetOperationRejection,
   type AssetOperationResult,
-  type AssetQuantityInput,
   type MergeAssetsInput,
   type SplitAssetInput,
 } from "./types";
@@ -51,37 +53,6 @@ function storeFailure(err: unknown): AssetOperationResult {
     typeof e.code === "string" ? e.code : ASSET_OPERATION_ERROR.STORE_ERROR,
     typeof e.message === "string" ? e.message : String(err),
   );
-}
-
-function conservationRejection(
-  total: AssetQuantityInput,
-  parts: readonly AssetQuantityInput[],
-  direction: "children" | "parents",
-): AssetOperationRejection | null {
-  const units = new Set([total.unit, ...parts.map((p) => p.unit)]);
-  if (units.size !== 1) {
-    return {
-      code: ASSET_OPERATION_ERROR.UNIT_MISMATCH,
-      message: "v1 exact conservation requires one UCUM unit across the operation",
-      field: direction,
-    };
-  }
-  const sum = sumDecimalStrings(parts.map((p) => p.quantity));
-  if (sum === null) {
-    return {
-      code: ASSET_OPERATION_ERROR.INPUT_INVALID,
-      message: "quantity must be a canonical decimal string",
-      field: direction,
-    };
-  }
-  if (!decimalEquals(sum, total.quantity)) {
-    return {
-      code: ASSET_OPERATION_ERROR.CONSERVATION_VIOLATION,
-      message: `conservation violation: ${direction} sum ${sum} ${total.unit} != total ${total.quantity} ${total.unit}`,
-      field: direction,
-    };
-  }
-  return null;
 }
 
 function duplicateParticipant(
@@ -132,6 +103,8 @@ async function splitBody(
   input: SplitAssetInput,
   store: AssetLineageStorePort,
 ): Promise<AssetOperationResult> {
+  const badSign = positiveQuantitiesRejection([input.parent, ...input.children], "children");
+  if (badSign) return { ok: false, rejection: badSign };
   const badConservation = conservationRejection(input.parent, input.children, "children");
   if (badConservation) return { ok: false, rejection: badConservation };
 
@@ -179,6 +152,8 @@ async function mergeBody(
   input: MergeAssetsInput,
   store: AssetLineageStorePort,
 ): Promise<AssetOperationResult> {
+  const badSign = positiveQuantitiesRejection([input.child, ...input.parents], "parents");
+  if (badSign) return { ok: false, rejection: badSign };
   const badConservation = conservationRejection(input.child, input.parents, "parents");
   if (badConservation) return { ok: false, rejection: badConservation };
 
