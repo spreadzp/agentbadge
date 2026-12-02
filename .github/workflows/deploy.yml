@@ -33,11 +33,20 @@ jobs:
     environment: production
     steps:
       - uses: actions/checkout@v4
+        with:
+          # provenance guard in scripts/deploy.sh compares HEAD against
+          # origin/main — the default shallow checkout has no such ref.
+          fetch-depth: 0
 
       - name: Setup flyctl
         uses: superfly/flyctl-actions/setup-flyctl@master
 
+      # Deploy through the repo wrapper, never bare flyctl: it carries the
+      # provenance guard (HEAD == origin/main), the runtime/migration
+      # version coupling check, pre-deploy backup and post-deploy machine
+      # + /health verification. Bare `flyctl deploy` here is what produced
+      # the 2026-12-01 divergence and the empty build metadata in prod.
       - name: Deploy to Fly.io
-        run: flyctl deploy --remote-only
+        run: bash scripts/deploy.sh --remote-only
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

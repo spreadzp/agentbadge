@@ -70,6 +70,17 @@ echo "  BUILD_DATE=${BUILD_DATE}"
 echo "  SERVER_ROOT=${SERVER_ROOT}"
 echo ""
 
+# ── CI mode ─────────────────────────────────────────────────────────
+# GitHub Actions checks out a detached HEAD without the sibling
+# packages/database repo. In CI the committed deploy/database mirror is
+# the migration source of truth; local deploys sync it from the live
+# package. Detect once, branch below.
+CI_MODE=0
+if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+  CI_MODE=1
+  echo "[deploy] CI mode (GitHub Actions) — using committed deploy/database mirror"
+fi
+
 # ── Locate canonical packages/database ──────────────────────────────
 # Canonical server layout is <workspace>/hackathon/server; worktrees are
 # <workspace>/wt-*. Walk upward instead of hardcoding ../../packages/database —
@@ -89,13 +100,21 @@ find_db_package() {
 
 DB_PACKAGE="${DATABASE_PACKAGE_DIR:-}"
 if [ -z "$DB_PACKAGE" ]; then
-  DB_PACKAGE="$(find_db_package)" || fail "packages/database not found above $SERVER_ROOT; set DATABASE_PACKAGE_DIR"
+  DB_PACKAGE="$(find_db_package 2>/dev/null)" || DB_PACKAGE=""
 fi
-[ -d "$DB_PACKAGE" ] || fail "DATABASE_PACKAGE_DIR does not exist: $DB_PACKAGE"
-echo "Using database package: $DB_PACKAGE"
+if [ -z "$DB_PACKAGE" ]; then
+  if [ "$CI_MODE" = "1" ]; then
+    echo "[deploy] packages/database not present in CI checkout — mirror verification mode"
+  else
+    fail "packages/database not found above $SERVER_ROOT; set DATABASE_PACKAGE_DIR"
+  fi
+else
+  [ -d "$DB_PACKAGE" ] || fail "DATABASE_PACKAGE_DIR does not exist: $DB_PACKAGE"
+  echo "Using database package: $DB_PACKAGE"
+fi
 
 # ── DB repo safety: prod migrations must come from clean main ───────
-if git -C "$DB_PACKAGE" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+if [ -n "$DB_PACKAGE" ] && git -C "$DB_PACKAGE" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   DB_BRANCH="$(git -C "$DB_PACKAGE" branch --show-current 2>/dev/null || true)"
   DB_DIRTY="$(git -C "$DB_PACKAGE" status --porcelain 2>/dev/null || true)"
   if [ "$DB_BRANCH" != "main" ] && [ "${ALLOW_NONMAIN_DATABASE:-0}" != "1" ]; then
@@ -113,12 +132,22 @@ fi
 # @agentbadge/database contract. If those versions diverge, a deploy can
 # migrate prod forward and boot an app whose runtime contract is behind.
 SERVER_DB_PIN="$(node -p "require('./package.json').dependencies['@agentbadge/database'] || ''" 2>/dev/null || true)"
-DB_PACKAGE_VERSION="$(node -p "require('$DB_PACKAGE/package.json').version" 2>/dev/null || true)"
+if [ -n "$DB_PACKAGE" ]; then
+  DB_PACKAGE_VERSION="$(node -p "require('$DB_PACKAGE/package.json').version" 2>/dev/null || true)"
+else
+  # CI mode: the committed mirror is the migration source of truth — the
+  # same coupling rule applies to its version.
+  DB_PACKAGE_VERSION="$(node -p "require('./deploy/database/package.json').version" 2>/dev/null || true)"
+fi
 if [ -n "$SERVER_DB_PIN" ] && [ -n "$DB_PACKAGE_VERSION" ] && [ "$SERVER_DB_PIN" != "$DB_PACKAGE_VERSION" ] && [ "${ALLOW_DATABASE_PACKAGE_SKEW:-0}" != "1" ]; then
   fail "@agentbadge/database pin mismatch: server=$SERVER_DB_PIN, packages/database=$DB_PACKAGE_VERSION. Publish+bump the server pin first, or set ALLOW_DATABASE_PACKAGE_SKEW=1 only after proving the contract hash is unchanged."
 fi
 
-# ── Server checkout safety ──────────────────────────────────────────
+# ── Server checkout safety (bypass-mode fallback) ──────────────────
+# When the provenance guard is active it already enforces clean tree at
+# origin/main — these checks only add signal in DEPLOY_PROVENANCE_BYPASS=1
+# mode. Detached HEAD is normal in CI and must not trip this block.
+if [ "${DEPLOY_PROVENANCE_BYPASS:-0}" = "1" ]; then
 SERVER_BRANCH="$(git branch --show-current 2>/dev/null || true)"
 SERVER_DIRTY="$(git status --porcelain 2>/dev/null || true)"
 if [ "$SERVER_BRANCH" != "main" ]; then
@@ -134,13 +163,19 @@ if [ -n "$SERVER_DIRTY" ] && [ "${ALLOW_DIRTY_DEPLOY:-0}" != "1" ]; then
   git status --short >&2 || true
   fail "server checkout is dirty. Commit/stash first or set ALLOW_DIRTY_DEPLOY=1 consciously."
 fi
+fi  # end bypass-only checkout safety
 
 # ── Sync prisma migration assets → tracked deploy/database/ ─────────
 # Migrations run on the fly release machine from /app/deploy/database
 # (see fly.toml release_command). The dir is COMMITTED — CI checkouts must
 # carry it too, so commit the diff after syncing schema/migration changes.
-command -v rsync >/dev/null 2>&1 || fail "rsync is required for deploy/database sync"
 DEPLOY_DB="deploy/database"
+if [ -z "$DB_PACKAGE" ]; then
+  echo "[deploy] skipping mirror sync (no packages/database) — verifying committed mirror integrity"
+  [ -f "$DEPLOY_DB/migrations/app/refs/db.json" ] || fail "committed mirror incomplete: $DEPLOY_DB/migrations/app/refs/db.json missing"
+  [ -f "$DEPLOY_DB/src/prisma/contract.prisma" ] || fail "committed mirror incomplete: $DEPLOY_DB/src/prisma/contract.prisma missing"
+else
+command -v rsync >/dev/null 2>&1 || fail "rsync is required for deploy/database sync"
 mkdir -p "$DEPLOY_DB/src"
 # prisma db migrate needs the full emit output (contract.prisma + emitted
 # contract.json/contract.d.ts/db.ts) — sync the whole dir, file-by-file
@@ -162,6 +197,7 @@ export default definePrismaConfig({
   }),
 });
 EOF
+fi  # end mirror sync (local only)
 
 MIRROR_DIFF="$(git status --porcelain -- "$DEPLOY_DB" 2>/dev/null || true)"
 if [ -n "$MIRROR_DIFF" ] && [ "${ALLOW_UNCOMMITTED_MIGRATION_SYNC:-0}" != "1" ]; then
