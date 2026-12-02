@@ -147,12 +147,14 @@ function registerParitySuite(label: string, makeStore: () => AssetStore) {
       expect(parentRow).toBeNull();
     });
 
-    it("operationEventRef is bounded plain JSON: oversize, circular, Date and deep refs reject as input", async () => {
+    it("operationEventRef is bounded plain JSON: oversize, circular, Date, deep and array-extra refs reject as input", async () => {
       const s = getStore();
       const circular: { id: string; self?: unknown } = { id: "circular" };
       circular.self = circular;
       let deep: unknown = { leaf: true };
       for (let i = 0; i < 40; i++) deep = { next: deep };
+      const arrayWithExtra: unknown[] & { extra?: number } = [1];
+      arrayWithExtra.extra = 2;
 
       const cases = [
         {
@@ -162,6 +164,7 @@ function registerParitySuite(label: string, makeStore: () => AssetStore) {
         { label: "circular", ref: circular },
         { label: "date", ref: { spec: "asset-operation-test/1", at: new Date(0) } },
         { label: "deep", ref: deep },
+        { label: "array-extra-property", ref: { spec: "asset-operation-test/1", items: arrayWithExtra } },
       ];
 
       for (const testCase of cases) {

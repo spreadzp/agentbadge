@@ -70,6 +70,18 @@ function jsonValueShapeError(
 
   let entries: unknown[];
   if (Array.isArray(value)) {
+    const hasNonIndexKey = Object.keys(value).some((key) => {
+      const index = Number(key);
+      return (
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index >= value.length ||
+        String(index) !== key
+      );
+    });
+    if (hasNonIndexKey) {
+      return "must contain only plain JSON arrays without extra properties";
+    }
     entries = value;
   } else {
     const prototype = Object.getPrototypeOf(value);
