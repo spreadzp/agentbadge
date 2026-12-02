@@ -139,6 +139,41 @@ describe("self-serve register", () => {
     expect((await registry.authenticateSiteKey(second.site_key))?.site_id).toBe(first.site_id);
   });
 
+  it("key row carries expiresAt = trial window end from birth", async () => {
+    const res = await register({ domain: DOMAIN, nonce: NONCE });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const keys = await stores.siteKeys.forSite(body.site_id);
+    expect(keys).toHaveLength(1);
+    expect(keys[0].expiresAt).toBe(body.expires_at);
+    expect(keys[0].lastUsedAt).toBeNull();
+  });
+
+  it("expired key fails authentication even when status is active", async () => {
+    const res = await register({ domain: DOMAIN, nonce: NONCE });
+    const body = await res.json();
+    const [key] = await stores.siteKeys.forSite(body.site_id);
+    // key auth works while inside the window…
+    expect(await registry.authenticateSiteKey(body.site_key)).not.toBeNull();
+    // …and dies once expiresAt passes, without any revocation write
+    await stores.siteKeys.update({
+      ...key,
+      expiresAt: new Date(Date.now() - 1000).toISOString(),
+    });
+    expect(await registry.authenticateSiteKey(body.site_key)).toBeNull();
+  });
+
+  it("successful authentication stamps lastUsedAt", async () => {
+    const res = await register({ domain: DOMAIN, nonce: NONCE });
+    const body = await res.json();
+    await registry.authenticateSiteKey(body.site_key);
+    // stamp is fire-and-forget — give the void promise a microtask turn
+    await new Promise((r) => setImmediate(r));
+    const [key] = await stores.siteKeys.forSite(body.site_id);
+    expect(key.lastUsedAt).not.toBeNull();
+    expect(Date.parse(key.lastUsedAt!)).toBeGreaterThan(Date.parse(key.createdAt) - 1);
+  });
+
   it("rate-limits per-domain rotations (3/day)", async () => {
     await register({ domain: DOMAIN, nonce: NONCE });
     await register({ domain: DOMAIN, nonce: NONCE });

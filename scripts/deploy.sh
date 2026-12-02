@@ -16,6 +16,34 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR/.."
 
+# ── Deploy provenance guard ─────────────────────────────────────────
+# Incidents of 2026-12-01 (the prisma migration divergence AND the
+# worktree deploy that overwrote a published blog article for ~1.5h)
+# both traced to `flyctl deploy` runs from divergent worktrees/dirty
+# checkouts. Rule since then: deploys happen ONLY from a clean checkout
+# exactly at origin/main HEAD. Emergency bypass: DEPLOY_PROVENANCE_BYPASS=1
+# — loud on purpose, it re-creates the exact risk this guard exists for.
+if [ "${DEPLOY_PROVENANCE_BYPASS:-0}" = "1" ]; then
+  echo "⚠️  [deploy] PROVENANCE GUARD BYPASSED — you are re-creating the 2026-12-01 incident risk"
+elif ! git rev-parse --git-dir >/dev/null 2>&1; then
+  echo "❌ [deploy] not a git checkout — refusing to deploy" >&2; exit 1
+else
+  git fetch origin main --quiet 2>/dev/null || echo "⚠️  [deploy] git fetch failed — using stale origin/main ref"
+  MAIN_HEAD="$(git rev-parse origin/main 2>/dev/null || echo unknown)"
+  HEAD_NOW="$(git rev-parse HEAD)"
+  if [ "$HEAD_NOW" != "$MAIN_HEAD" ]; then
+    echo "❌ [deploy] HEAD ($HEAD_NOW) is not origin/main ($MAIN_HEAD)." >&2
+    echo "   Merge to main first, deploy second. See MIGRATION-DIVERGENCE-REPORT.md." >&2
+    exit 1
+  fi
+  if [ -n "$(git status --porcelain)" ]; then
+    echo "❌ [deploy] dirty working tree — refusing to deploy. Uncommitted files:" >&2
+    git status --porcelain | head -10 >&2
+    exit 1
+  fi
+  echo "✓ [deploy] provenance: clean checkout at origin/main HEAD"
+fi
+
 # ── Auto-detect build-args ──────────────────────────────────────────
 
 APP_VERSION="${APP_VERSION:-$(node -p "require('./package.json').version")}"
@@ -63,6 +91,16 @@ export default definePrismaConfig({
   }),
 });
 EOF
+fi
+
+# Mirror sync must be a no-op on a properly committed main — if it
+# produced a diff, the mirror was never committed. Commit it first;
+# deploying with uncommitted migration assets is exactly how the
+# 2026-12-01 divergence started.
+if [ "${DEPLOY_PROVENANCE_BYPASS:-0}" != "1" ] && [ -n "$(git status --porcelain)" ]; then
+  echo "❌ [deploy] mirror sync produced uncommitted changes — commit them to main first:" >&2
+  git status --porcelain | head -10 >&2
+  exit 1
 fi
 
 # ── Deploy ──────────────────────────────────────────────────────────

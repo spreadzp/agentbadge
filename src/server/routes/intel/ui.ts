@@ -16,6 +16,7 @@ import type { OperatorAuthContext } from "../../lib/intel/registry/types";
 import { listPortfolio, siteDetail } from "../../lib/intel/dashboard/data";
 import { buildDigest } from "../../lib/intel/dashboard/freshness";
 import { buildSupportCard } from "../../lib/intel/support";
+import { registerSelfserveMonitorRoute } from "./selfserve-monitor";
 import {
   } from "../../lib/intel/client-report";
 import { hasActiveConsent } from "../../lib/intel/consent";
@@ -144,6 +145,8 @@ export function createIntelUiRoutes(deps: IntelRouteDeps) {
     if (!card) return c.text("Not found", 404);
     return c.json(card);
   });
+
+  registerSelfserveMonitorRoute(app, deps);
 
   // site detail — 404 for foreign-tenant or unknown sites (no leak)
   app.get("/sites/:siteId", async (c) => {

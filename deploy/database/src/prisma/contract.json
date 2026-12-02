@@ -64,6 +64,10 @@
       "model": "ArchiveCursor",
       "namespace": "public"
     },
+    "artifact": {
+      "model": "Artifact",
+      "namespace": "public"
+    },
     "asset": {
       "model": "Asset",
       "namespace": "public"
@@ -354,6 +358,10 @@
     },
     "marketplaceService": {
       "model": "MarketplaceService",
+      "namespace": "public"
+    },
+    "measurementIngest": {
+      "model": "MeasurementIngest",
       "namespace": "public"
     },
     "milestone": {
@@ -2486,6 +2494,77 @@
               },
               "namespaceId": "public",
               "table": "archiveCursor"
+            }
+          },
+          "Artifact": {
+            "fields": {
+              "bytes": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/bytea@1",
+                  "kind": "scalar"
+                }
+              },
+              "canonicalJson": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              },
+              "digest": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "kind": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "bytes": {
+                  "column": "bytes"
+                },
+                "canonicalJson": {
+                  "column": "canonicalJson"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "digest": {
+                  "column": "digest"
+                },
+                "kind": {
+                  "column": "kind"
+                },
+                "updatedAt": {
+                  "column": "updatedAt"
+                }
+              },
+              "namespaceId": "public",
+              "table": "artifact"
             }
           },
           "Asset": {
@@ -9213,6 +9292,13 @@
                   "kind": "scalar"
                 }
               },
+              "expiresAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -9231,6 +9317,13 @@
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "lastUsedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
                   "kind": "scalar"
                 }
               },
@@ -9269,6 +9362,9 @@
                 "createdAt": {
                   "column": "createdAt"
                 },
+                "expiresAt": {
+                  "column": "expiresAt"
+                },
                 "id": {
                   "column": "id"
                 },
@@ -9277,6 +9373,9 @@
                 },
                 "keyPrefix": {
                   "column": "keyPrefix"
+                },
+                "lastUsedAt": {
+                  "column": "lastUsedAt"
                 },
                 "revokedAt": {
                   "column": "revokedAt"
@@ -10609,6 +10708,167 @@
               },
               "namespaceId": "public",
               "table": "marketplaceService"
+            }
+          },
+          "MeasurementIngest": {
+            "fields": {
+              "artifactDigest": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "assessedTrustLevel": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "canonicalDeviceRef": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              },
+              "declaredTrustLevel": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "ingestId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "observedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              },
+              "payload": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "property": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "receivedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              },
+              "rejectCode": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "rejectReason": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "sequenceNumber": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int8@1",
+                  "kind": "scalar"
+                }
+              },
+              "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "tenant": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "artifactDigest": {
+                  "column": "artifactDigest"
+                },
+                "assessedTrustLevel": {
+                  "column": "assessedTrustLevel"
+                },
+                "canonicalDeviceRef": {
+                  "column": "canonicalDeviceRef"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "declaredTrustLevel": {
+                  "column": "declaredTrustLevel"
+                },
+                "ingestId": {
+                  "column": "ingestId"
+                },
+                "observedAt": {
+                  "column": "observedAt"
+                },
+                "payload": {
+                  "column": "payload"
+                },
+                "property": {
+                  "column": "property"
+                },
+                "receivedAt": {
+                  "column": "receivedAt"
+                },
+                "rejectCode": {
+                  "column": "rejectCode"
+                },
+                "rejectReason": {
+                  "column": "rejectReason"
+                },
+                "sequenceNumber": {
+                  "column": "sequenceNumber"
+                },
+                "status": {
+                  "column": "status"
+                },
+                "tenant": {
+                  "column": "tenant"
+                }
+              },
+              "namespaceId": "public",
+              "table": "measurementIngest"
             }
           },
           "Milestone": {
@@ -19231,6 +19491,62 @@
                 }
               ]
             },
+            "artifact": {
+              "columns": {
+                "bytes": {
+                  "codecId": "pg/bytea@1",
+                  "nativeType": "bytea",
+                  "nullable": true
+                },
+                "canonicalJson": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                },
+                "digest": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "kind": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "updatedAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "kind",
+                    "createdAt"
+                  ],
+                  "name": "artifact_kind_created_a3b548ae",
+                  "prefix": "artifact_kind_created",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "digest"
+                ]
+              },
+              "uniques": []
+            },
             "asset": {
               "columns": {
                 "assetType": {
@@ -24530,6 +24846,11 @@
                   "nativeType": "timestamptz",
                   "nullable": false
                 },
+                "expiresAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "nativeType": "timestamptz",
+                  "nullable": true
+                },
                 "id": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
@@ -24544,6 +24865,11 @@
                   "codecId": "pg/text@1",
                   "nativeType": "text",
                   "nullable": false
+                },
+                "lastUsedAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "nativeType": "timestamptz",
+                  "nullable": true
                 },
                 "revokedAt": {
                   "codecId": "pg/timestamptz-string@1",
@@ -24572,6 +24898,14 @@
               },
               "foreignKeys": [],
               "indexes": [
+                {
+                  "columns": [
+                    "expiresAt"
+                  ],
+                  "name": "intelSiteKey_expiresAt_idx_6b6b8c10",
+                  "prefix": "intelSiteKey_expiresAt_idx",
+                  "unique": false
+                },
                 {
                   "columns": [
                     "siteId",
@@ -25677,6 +26011,155 @@
               "primaryKey": {
                 "columns": [
                   "serviceId"
+                ]
+              },
+              "uniques": []
+            },
+            "measurementIngest": {
+              "columns": {
+                "artifactDigest": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "assessedTrustLevel": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "canonicalDeviceRef": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                },
+                "declaredTrustLevel": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "ingestId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "observedAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "nativeType": "timestamptz",
+                  "nullable": true
+                },
+                "payload": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": true
+                },
+                "property": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "receivedAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                },
+                "rejectCode": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "rejectReason": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "sequenceNumber": {
+                  "codecId": "pg/int8@1",
+                  "nativeType": "int8",
+                  "nullable": true
+                },
+                "status": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "tenant": {
+                  "codecId": "pg/text@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": "default"
+                  },
+                  "nativeType": "text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "artifactDigest"
+                  ],
+                  "name": "mi_accepted_artifact_digest_1a7ec67a",
+                  "prefix": "mi_accepted_artifact_digest",
+                  "unique": true,
+                  "where": "(\"status\" = 'ACCEPTED')"
+                },
+                {
+                  "columns": [
+                    "tenant",
+                    "canonicalDeviceRef",
+                    "property",
+                    "sequenceNumber"
+                  ],
+                  "name": "mi_accepted_sequence_f81b585e",
+                  "prefix": "mi_accepted_sequence",
+                  "unique": true,
+                  "where": "(\"status\" = 'ACCEPTED')"
+                },
+                {
+                  "columns": [
+                    "artifactDigest"
+                  ],
+                  "name": "mi_artifact_digest_ec78a173",
+                  "prefix": "mi_artifact_digest",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "tenant",
+                    "canonicalDeviceRef",
+                    "property",
+                    "receivedAt"
+                  ],
+                  "name": "mi_sequence_received_070423ad",
+                  "prefix": "mi_sequence_received",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "status",
+                    "receivedAt"
+                  ],
+                  "name": "mi_status_received_bfe57732",
+                  "prefix": "mi_status_received",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "ingestId"
                 ]
               },
               "uniques": []
@@ -31179,10 +31662,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "e1a960a31620d646d53839acb6a31efbfaf571268f5510d5799c63a14273fccc"
+    "storageHash": "2db27bd78eb97e13ca0b830e371049d2d285b4a6777322dc57133d14c59187a0"
   },
   "execution": {
-    "executionHash": "94b539d7d122ad2dc4f44dd012738674c4e48c8e694a814ec4401cfd663e6512",
+    "executionHash": "edd8edb313c04d7812e3c9f848fc7eb57686b1baf8d181a815b926569791ddf1",
     "mutations": {
       "defaults": [
         {
@@ -31450,6 +31933,21 @@
             "column": "updatedAt",
             "namespace": "public",
             "table": "archiveCursor"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "onUpdate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "updatedAt",
+            "namespace": "public",
+            "table": "artifact"
           }
         },
         {

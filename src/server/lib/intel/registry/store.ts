@@ -17,6 +17,8 @@ export interface IntelTenantsRepo {
   insert(t: IntelTenant): Promise<IntelTenant>;
   byId(id: string): Promise<IntelTenant | null>;
   bySlug(slug: string): Promise<IntelTenant | null>;
+  /** ops monitoring enumeration (self-serve dashboard) — small tables, no pagination in v1 */
+  list(opts?: { slugPrefix?: string }): Promise<IntelTenant[]>;
 }
 
 export interface IntelCustomersRepo {

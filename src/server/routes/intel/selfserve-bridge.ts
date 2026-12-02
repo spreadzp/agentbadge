@@ -184,16 +184,18 @@ export async function issueSelfserveKey(
   const active = keys
     .filter((k) => k.status === "active")
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  // Key expiry rides the trial window (fixed), never now+30d on
+  // rotation — same anti-extension discipline as the plan itself.
+  // Computed before the mint so the key row carries it from birth.
+  const ent = existingEnt ?? (await deps.entitlement!.getByTenant(tenant.id));
+  const expiresAt = ent?.validUntil ?? null;
+
   let rotated = false;
   const minted =
     active.length > 0
-      ? ((rotated = true), await registry.rotateSiteKey(active[0].id))
-      : await registry.mintSiteKey(site.id);
-
-  // Key expiry rides the trial window (fixed), never now+30d on
-  // rotation — same anti-extension discipline as the plan itself.
-  const ent = existingEnt ?? (await deps.entitlement!.getByTenant(tenant.id));
-  const expiresAt = ent?.validUntil ?? null;
+      ? ((rotated = true),
+        await registry.rotateSiteKey(active[0].id, { expiresAt }))
+      : await registry.mintSiteKey(site.id, { expiresAt });
 
   return {
     status: 200,

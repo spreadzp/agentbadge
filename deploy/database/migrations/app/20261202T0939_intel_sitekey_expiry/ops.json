@@ -1,0 +1,125 @@
+[
+  {
+    "id": "column.public.intelSiteKey.expiresAt",
+    "label": "Add column \"expiresAt\" to \"intelSiteKey\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "expiresAt",
+        "table": "intelSiteKey"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"expiresAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "intelSiteKey",
+          "expiresAt"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"expiresAt\"",
+        "sql": "ALTER TABLE \"public\".\"intelSiteKey\" ADD COLUMN \"expiresAt\" timestamptz"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"expiresAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "intelSiteKey",
+          "expiresAt"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.intelSiteKey.lastUsedAt",
+    "label": "Add column \"lastUsedAt\" to \"intelSiteKey\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "lastUsedAt",
+        "table": "intelSiteKey"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"lastUsedAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "intelSiteKey",
+          "lastUsedAt"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"lastUsedAt\"",
+        "sql": "ALTER TABLE \"public\".\"intelSiteKey\" ADD COLUMN \"lastUsedAt\" timestamptz"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"lastUsedAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "intelSiteKey",
+          "lastUsedAt"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.intelSiteKey.intelSiteKey_expiresAt_idx_6b6b8c10",
+    "label": "Create index \"intelSiteKey_expiresAt_idx_6b6b8c10\" on \"intelSiteKey\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "intelSiteKey_expiresAt_idx_6b6b8c10",
+        "table": "intelSiteKey"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"intelSiteKey_expiresAt_idx_6b6b8c10\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"intelSiteKey_expiresAt_idx_6b6b8c10\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"intelSiteKey_expiresAt_idx_6b6b8c10\"",
+        "sql": "CREATE INDEX \"intelSiteKey_expiresAt_idx_6b6b8c10\" ON \"public\".\"intelSiteKey\" (\"expiresAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"intelSiteKey_expiresAt_idx_6b6b8c10\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"intelSiteKey_expiresAt_idx_6b6b8c10\""
+        ]
+      }
+    ]
+  }
+]

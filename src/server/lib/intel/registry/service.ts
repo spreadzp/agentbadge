@@ -55,9 +55,11 @@ export interface IntelRegistryService {
 
   mintSiteKey(
     siteId: string,
+    opts?: { expiresAt?: string | null },
   ): Promise<{ plaintext: string; record: IntelSiteKey }>;
   rotateSiteKey(
     keyId: string,
+    opts?: { expiresAt?: string | null },
   ): Promise<{ plaintext: string; record: IntelSiteKey }>;
   revokeSiteKey(keyId: string, reason: string): Promise<IntelSiteKey>;
   authenticateSiteKey(plaintext: string): Promise<SiteKeyAuthContext | null>;
@@ -119,7 +121,11 @@ export function createIntelRegistryService(
     });
   }
 
-  async function mint(siteId: string, rotatedFromId: string | null) {
+  async function mint(
+    siteId: string,
+    rotatedFromId: string | null,
+    expiresAt: string | null = null,
+  ) {
     const plaintext = generateSiteKeyPlaintext();
     const record = await stores.siteKeys.insert({
       id: uid("key"),
@@ -130,6 +136,8 @@ export function createIntelRegistryService(
       rotatedFromId,
       createdAt: now(),
       revokedAt: null,
+      expiresAt,
+      lastUsedAt: null,
     });
     return { plaintext, record };
   }
@@ -198,21 +206,21 @@ export function createIntelRegistryService(
       return insertDomain(siteId, hostname, false);
     },
 
-    async mintSiteKey(siteId) {
+    async mintSiteKey(siteId, opts) {
       const site = await requireSite(siteId);
       if (site.status !== "active") {
         throw new Error(`cannot mint key for ${site.status} site ${siteId}`);
       }
-      return mint(siteId, null);
+      return mint(siteId, null, opts?.expiresAt ?? null);
     },
 
-    async rotateSiteKey(keyId) {
+    async rotateSiteKey(keyId, opts) {
       const old = await stores.siteKeys.byId(keyId);
       if (!old) throw new Error(`site key not found: ${keyId}`);
       if (old.status !== "active") {
         throw new Error(`cannot rotate ${old.status} key ${keyId}`);
       }
-      const next = await mint(old.siteId, old.id);
+      const next = await mint(old.siteId, old.id, opts?.expiresAt ?? null);
       await stores.siteKeys.update({
         ...old,
         status: "revoked",
@@ -236,6 +244,19 @@ export function createIntelRegistryService(
       if (!isSiteKeyPlaintext(plaintext)) return null;
       const key = await stores.siteKeys.byKeyHash(hashSiteKey(plaintext));
       if (!key || key.status !== "active") return null;
+      // self-serve trial keys die at the window end even when the row
+      // status is still active — expiry is a property of the key,
+      // independent of revocation.
+      if (key.expiresAt && Date.parse(key.expiresAt) <= Date.now()) {
+        return null;
+      }
+      // fire-and-forget usage stamp — auth latency must not depend on
+      // a second write round-trip; a lost stamp is acceptable (the
+      // field is telemetry, not a security boundary).
+      const stampedAt = now();
+      void stores.siteKeys
+        .update({ ...key, lastUsedAt: stampedAt })
+        .catch(() => {});
       return { site_id: key.siteId, site_key_id: key.id };
     },
 

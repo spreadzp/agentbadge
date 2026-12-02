@@ -1,6 +1,6 @@
 {
   "name": "@agentbadge/database",
-  "version": "0.7.0",
+  "version": "0.7.6",
   "description": "Shared database layer for AgentBadge — Prisma ORM 8 client, repositories, store abstraction",
   "type": "module",
   "main": "dist/index.js",

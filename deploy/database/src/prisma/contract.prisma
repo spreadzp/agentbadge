@@ -1870,8 +1870,14 @@ model IntelSiteKey {
   rotatedFromId String?
   createdAt     TimestamptzString @default(now())
   revokedAt     TimestamptzString?
+  // EPIC-262 follow-up: self-serve trial keys carry the entitlement
+  // window end; operator keys stay null (no expiry). lastUsedAt is
+  // stamped on every successful authentication — null until first use.
+  expiresAt     TimestamptzString?
+  lastUsedAt    TimestamptzString?
 
   @@index([siteId, status])
+  @@index([expiresAt])
 }
 
 // D-262-Q9: two independent scopes — installation_control
@@ -3098,3 +3104,52 @@ model AssetRelationship {
   @@index([parentAssetId])
   @@index([childAssetId])
 }
+
+// ─── EPIC-240: physical measurement artifact/ingest persistence ──────
+// Generic content-addressed artifact row (D-240-Q3/Q11). `digest` is the
+// lowercase 0x-normalized artifactHash; `canonicalJson` is the digest
+// source-of-truth text because jsonb loses whitespace/key order. `bytes`
+// is only the optional server-hosted representation (e.g. document bytes);
+// it is never mixed with the artifact digest. No JCS/EIP-191/trust policy
+// lives at this layer. Index-only reference convention as in the rest of
+// this contract.
+model Artifact {
+  digest        String            @id
+  kind          String
+  canonicalJson String
+  bytes         Bytes?
+  createdAt     TimestamptzString @default(now())
+  updatedAt     temporal.updatedAtString()
+
+  @@index([kind, createdAt], name: "artifact_kind_created")
+}
+
+// Append-only measurement ingest/audit row. Accepted rows are deduped by
+// artifact digest and by the accepted sequence key through partial unique
+// indexes; rejected rows are audit-only and never block resubmission.
+// Nullable identity fields allow schema-invalid rejection audits; the store
+// requires them for ACCEPTED rows as a structural invariant.
+model MeasurementIngest {
+  ingestId           String            @id
+  artifactDigest     String? // → Artifact.digest (index-only reference)
+  tenant             String            @default("default")
+  canonicalDeviceRef String?
+  property           String?
+  sequenceNumber     BigInt?
+  observedAt         TimestamptzString?
+  receivedAt         TimestamptzString @default(now())
+  declaredTrustLevel String?
+  assessedTrustLevel String?
+  status             String // ACCEPTED|REJECTED — closed set enforced by store
+  rejectCode         String?
+  rejectReason       String?
+  payload            Json?
+  createdAt          TimestamptzString @default(now())
+
+  @@index([artifactDigest], name: "mi_artifact_digest")
+  @@index([tenant, canonicalDeviceRef, property, receivedAt], name: "mi_sequence_received")
+  @@index([status, receivedAt], name: "mi_status_received")
+  @@index([artifactDigest], unique: true, where: "(\"status\" = 'ACCEPTED')", name: "mi_accepted_artifact_digest")
+  @@index([tenant, canonicalDeviceRef, property, sequenceNumber], unique: true, where: "(\"status\" = 'ACCEPTED')", name: "mi_accepted_sequence")
+}
+
