@@ -5,14 +5,73 @@
  */
 import type { Context } from "hono";
 import type {
+  EconLedgerStore,
   RefundRecordRow,
   RefundRecordStore,
+  UsageRecordRow,
 } from "@agentbadge/database";
 
 import type { RateLimitStore } from "../../middleware/rate-limit.js";
 import type { ReceiptPullQuery } from "./auth.js";
 
 export const RECEIPT_VERSION = "x402receipt1";
+export const RECEIPT_SCHEMA_VERSION = "1";
+export const RECEIPT_CLAIM_TYPE = "agentbadge.x402-payment-evidence";
+
+export type EvidenceOutcome =
+  | "VALID"
+  | "INVALID"
+  | "NOT_MAPPABLE"
+  | "INDETERMINATE"
+  | "NOT_FOUND"
+  | "UNAVAILABLE";
+
+export type ReceiptClaimType =
+  | "payment_verification"
+  | "payment_execution"
+  | "settlement"
+  | "usage_accounting"
+  | "fulfillment"
+  | "refund_execution"
+  | "reconciliation";
+
+export interface ReceiptClaim {
+  type: ReceiptClaimType;
+  outcome: EvidenceOutcome;
+  source: string;
+  observedAt?: string;
+  reference?: string;
+  detail?: string;
+}
+
+export function claim(
+  type: ReceiptClaimType,
+  outcome: EvidenceOutcome,
+  source: string,
+  extra: Partial<Omit<ReceiptClaim, "type" | "outcome" | "source">> = {},
+): ReceiptClaim {
+  return { type, outcome, source, ...extra };
+}
+
+export function receiptBase(q: {
+  network: string;
+  payer: string;
+  nonce: string;
+}) {
+  return {
+    version: RECEIPT_VERSION,
+    schemaVersion: RECEIPT_SCHEMA_VERSION,
+    claimType: RECEIPT_CLAIM_TYPE,
+    paymentIdentity: {
+      network: q.network,
+      payer: q.payer,
+      nonce: q.nonce,
+    },
+    network: q.network,
+    payer: q.payer,
+    nonce: q.nonce,
+  };
+}
 
 export const fail = (c: Context, status: 400 | 401 | 429 | 503, error: string) =>
   c.json({ error }, status);
@@ -90,6 +149,7 @@ export function creditBody(args: {
   row: RefundRecordRow;
   status: string;
   asset?: string;
+  claims?: ReceiptClaim[];
   extra?: Record<string, unknown>;
 }) {
   const extra = args.extra ?? {};
@@ -100,6 +160,131 @@ export function creditBody(args: {
     resource: extra.resource,
     amount: args.row.amountAtomic ?? extra.amount,
     asset: args.row.asset ?? args.asset,
+    claims: args.claims ?? [],
     credit: { kind: "refund", status: args.status },
   };
+}
+
+export function refundClaims(row: RefundRecordRow): ReceiptClaim[] {
+  const out: ReceiptClaim[] = [
+    claim("reconciliation", "VALID", "refund_records", {
+      reference: row.id,
+      detail: `reconciliation case ${row.state}; reason=${row.reason}`,
+    }),
+  ];
+  out.push(
+    claim(
+      "refund_execution",
+      row.state === "sent"
+        ? "VALID"
+        : row.state === "failed"
+          ? "INVALID"
+          : "INDETERMINATE",
+      "refund_records",
+      {
+        reference: row.id,
+        detail:
+          row.state === "needs_enrichment"
+            ? "recon enrichment incomplete — not sendable, not proven debt"
+            : `refund execution state ${row.state}`,
+      },
+    ),
+  );
+  return out;
+}
+
+export interface FulfillmentEvidence {
+  claim: ReceiptClaim;
+  outcome: "VALID" | "INVALID" | "INDETERMINATE" | "UNAVAILABLE";
+}
+
+/** Read the post-handler fulfillment projection for one UsageRecord.
+ *  Absence is INDETERMINATE, never negative proof: emits are intentionally
+ *  fire-and-forget and old rows predate the projection. */
+export async function fulfillmentEvidence(
+  ledger: EconLedgerStore | undefined,
+  ur: UsageRecordRow,
+): Promise<FulfillmentEvidence> {
+  if (!ledger) {
+    return {
+      outcome: "UNAVAILABLE",
+      claim: claim("fulfillment", "UNAVAILABLE", "econ_ledger", {
+        reference: ur.id,
+        detail: "fulfillment ledger is not configured",
+      }),
+    };
+  }
+  let rows;
+  try {
+    rows = await ledger.listBySourceId("x402", `${ur.id}~fulfill`, { limit: 1 });
+  } catch {
+    return {
+      outcome: "UNAVAILABLE",
+      claim: claim("fulfillment", "UNAVAILABLE", "econ_ledger", {
+        reference: ur.id,
+        detail: "fulfillment ledger read failed",
+      }),
+    };
+  }
+  const event = rows[0]?.event;
+  if (!event) {
+    return {
+      outcome: "INDETERMINATE",
+      claim: claim("fulfillment", "INDETERMINATE", "x402_fulfillment", {
+        reference: ur.id,
+        detail: "no post-handler fulfillment observation recorded",
+      }),
+    };
+  }
+  const payload = event.payload as {
+    outcome?: string;
+    observedAt?: string;
+    httpStatus?: number;
+  };
+  const observedAt = payload.observedAt ?? event.at;
+  const base = {
+    reference: ur.id,
+    observedAt,
+    detail: `handler outcome ${payload.outcome ?? "unknown"}${
+      payload.httpStatus ? ` HTTP ${payload.httpStatus}` : ""
+    }`,
+  };
+  if (payload.outcome === "handler_completed") {
+    return {
+      outcome: "VALID",
+      claim: claim("fulfillment", "VALID", "x402_fulfillment", base),
+    };
+  }
+  if (payload.outcome === "upstream_error") {
+    return {
+      outcome: "INVALID",
+      claim: claim("fulfillment", "INVALID", "x402_fulfillment", base),
+    };
+  }
+  return {
+    outcome: "INDETERMINATE",
+    claim: claim("fulfillment", "INDETERMINATE", "x402_fulfillment", base),
+  };
+}
+
+/** Seller-local payment facts carried by a UsageRecord. The row is
+ *  post-settle accounting evidence only — fulfillment is separate. */
+export function usagePaymentClaims(ur: UsageRecordRow): ReceiptClaim[] {
+  const observedAt = new Date(ur.createdAtMs).toISOString();
+  return [
+    claim("payment_execution", "VALID", "usage_record", {
+      reference: ur.id,
+      observedAt,
+      detail: "seller-local record written after settle success",
+    }),
+    claim("settlement", "VALID", "usage_record", {
+      reference: ur.id,
+      observedAt,
+      detail: "post-settle accounting observation, not a chain timestamp",
+    }),
+    claim("usage_accounting", "VALID", "usage_record", {
+      reference: ur.id,
+      observedAt,
+    }),
+  ];
 }

@@ -10,6 +10,7 @@ import { getConfig } from "../../../config/env";
 import { MemoryStore } from "../../middleware/rate-limit.js";
 import { getDatabase } from "../../lib/database.js";
 import { createJsonRefundLog } from "../../lib/refund-log.js";
+import { econLedgerOrNull } from "../../lib/econ-ledger/emit.js";
 import { resolveVenueNetwork } from "../../lib/venue/chain.js";
 import {
   createViemAuthChain,
@@ -34,6 +35,7 @@ let _deps: X402ReceiptDeps | null = null;
 function liveDeps(): X402ReceiptDeps {
   if (_deps) return _deps;
   const db = getDatabase();
+  const ledger = econLedgerOrNull();
   const net = resolveVenueNetwork();
   const caip2 =
     net.name === "mainnet" ? ARC_MAINNET_CAIP2 : ARC_TESTNET_CAIP2;
@@ -43,6 +45,10 @@ function liveDeps(): X402ReceiptDeps {
   _deps = {
     stores: db.receiptPull,
     usageRecords: db.payments.usageRecords,
+    // D-282-CN-5: delivered requires post-handler fulfillment evidence.
+    // Null (DB disabled) is typed UNAVAILABLE in the response claims —
+    // the verdict conservatively degrades to pending, never fake delivery.
+    ...(ledger ? { econLedger: ledger } : {}),
     legacyRefunds: createJsonRefundLog(".data/refunds.json"),
     chain: createViemReceiptChain({
       rpcUrl: net.chain.rpcUrl,

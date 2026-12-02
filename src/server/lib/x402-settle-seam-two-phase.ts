@@ -45,8 +45,10 @@ export interface TwoPhaseSeamOptions extends SettleSeamOptions {
    *  written before the handle is exposed (C1, fail-closed). */
   verifiedPayments?: VerifiedPaymentStore;
   /** 282-3: a committed payment writes the UsageRecord the pull
-   *  endpoint answers `delivered` from — without it a settled EaaS
-   *  payment would fall to the credited/refund branch. */
+   *  endpoint's payment/usage claims are built from — without it a
+   *  settled EaaS payment would fall to the credited/refund branch.
+   *  D-282-CN-5: post-settle accounting only, never delivery proof —
+   *  `delivered` additionally requires x402_fulfillment evidence. */
   usageRecords?: UsageRecordStore;
 }
 
@@ -150,8 +152,10 @@ export function createSettleSeamTwoPhase(
           }
         }
         if (opts.usageRecords) {
-          // The pull endpoint's delivered verdict reads this row —
-          // keyed (network,payer,nonce), dup → null is fine (C11).
+          // The pull endpoint reads payment/settlement claims from
+          // this row — keyed (network,payer,nonce), dup → null (C11).
+          // D-282-CN-5: written BEFORE the handler runs — accounting
+          // evidence only; fulfillment evidence is separate.
           // Errors still surface: a swallowed failure would starve the
           // delivered verdict (C3) — log anything the append drops.
           await opts.usageRecords

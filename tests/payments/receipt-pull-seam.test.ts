@@ -285,6 +285,57 @@ describe("receipt-pull seam (282-2)", () => {
     });
   });
 
+  it("D-282-CN-9: failed commit + retry with the SAME payment re-drives — no double charge, one economic fact", async () => {
+    const stores = createInMemoryReceiptPullStores();
+    const payments = createInMemoryPaymentStores();
+    let settleCalls = 0;
+    const router = mockRouter({
+      settle: async () => {
+        settleCalls++;
+        if (settleCalls === 1) throw new Error("rpc timeout — broadcast unknown");
+        return { success: true, transaction: TX, payer: PAYER };
+      },
+    });
+    // Mirror the fixed eaas pattern: commit failure → 503+Retry-After,
+    // never 402. The retry presents the same payment proof.
+    const seam = createSettleSeamTwoPhase({
+      router,
+      amountAtomic: () => "1000000",
+      resourceUrl: "https://api.test/work",
+      verifiedPayments: stores.verifiedPayments,
+      usageRecords: payments.usageRecords,
+    });
+    const app = new Hono();
+    app.post("/work", async (c: Context) => {
+      const h = await seam(c);
+      if (!h) return c.json({ error: "payment required" }, 402);
+      try {
+        const r = await h.commit();
+        return c.json({ payer: r.payer, tx: r.tx });
+      } catch {
+        c.header("Retry-After", "15");
+        return c.json({ error: "settlement_unavailable" }, 503);
+      }
+    });
+
+    const first = await post(app, exactHeader());
+    expect(first.status).toBe(503);
+    expect(first.headers.get("retry-after")).toBe("15");
+    // row stays pending — the unknown outcome never became success/refund
+    const mid = await stores.verifiedPayments.getByKey("eip155:84532", PAYER, NONCE);
+    expect(mid?.state).toBe("pending");
+
+    const retry = await post(app, exactHeader());
+    expect(retry.status).toBe(200);
+    expect(settleCalls).toBe(2);
+    const done = await stores.verifiedPayments.getByKey("eip155:84532", PAYER, NONCE);
+    expect(done?.state).toBe("committed");
+    // exactly one verified row + one usage record for the payment identity
+    expect((await stores.verifiedPayments.listByState("committed")).length).toBe(1);
+    const usages = await payments.usageRecords.getByNonce("eip155:84532", PAYER, NONCE);
+    expect(usages).not.toBeNull();
+  });
+
   it("atomic seam surfaces nonce but never writes verified rows", async () => {
     const stores = createInMemoryReceiptPullStores();
     const seam = createSettleSeam({

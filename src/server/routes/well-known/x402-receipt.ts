@@ -9,8 +9,7 @@
  *  worker re-verifies delivery before promotion (C3); the self-settle
  *  rail probes the tx itself and only pays OUR payTo (C2). */
 import { Hono } from "hono";
-import { encodePaymentResponseHeader } from "@x402/core/http";
-import type { RefundRecordRow, UsageRecordStore } from "@agentbadge/database";
+import type { EconLedgerStore, UsageRecordStore } from "@agentbadge/database";
 
 import { resolveClientIp } from "../../middleware/rate-limit.js";
 import type { RateLimitStore } from "../../middleware/rate-limit.js";
@@ -22,15 +21,26 @@ import {
   type AuthOutcome,
 } from "../../lib/x402-receipt/auth.js";
 import type { ReceiptPullChain } from "../../lib/x402-receipt/chain.js";
+import { chainFallback } from "../../lib/x402-receipt/chain-fallback.js";
+import {
+  authoritativeNotFoundBody,
+  committedVerifiedBody,
+  existingReconBody,
+  legacyReconBody,
+  pendingVerifiedBody,
+} from "../../lib/x402-receipt/response-builders.js";
 import type { ReceiptAuthChain } from "../../lib/x402-receipt/auth.js";
 import type { ReceiptPullStores } from "@agentbadge/database";
 import {
   credited,
   creditBody,
   fail,
+  fulfillmentEvidence,
   parseQuery,
-  RECEIPT_VERSION,
+  receiptBase,
+  refundClaims,
   rlHit,
+  usagePaymentClaims,
 } from "../../lib/x402-receipt/pull-helpers.js";
 
 const RETRY_AFTER_SEC = "15";
@@ -40,6 +50,9 @@ export interface X402ReceiptDeps {
   usageRecords: UsageRecordStore;
   /** Coexist lookup over the legacy JSON refund log (282-4). */
   legacyRefunds?: RefundLog;
+  /** Post-handler fulfillment projection; required for an honest
+   *  `delivered` verdict. Absence is typed UNAVAILABLE, never guessed. */
+  econLedger?: EconLedgerStore;
   /** Chain probe — only consulted for `chainCaip2` (v1: one network). */
   chain?: ReceiptPullChain;
   /** Contract-wallet auth probes (ERC-1271); absent → EOA-only. */
@@ -139,42 +152,58 @@ export function createX402ReceiptRoutes(
     );
     if (!sigOk) return fail(c, 401, "unauthorized");
 
-    const base = {
-      version: RECEIPT_VERSION,
-      network: query.network,
-      payer: query.payer,
-      nonce: query.nonce,
-    };
-    const creditedBody = (
-      row: RefundRecordRow,
-      status: string,
-      extra: Record<string, unknown> = {},
-    ) => c.json(creditBody({ base, row, status, asset: deps.asset, extra }));
+    const base = receiptBase(query);
 
-    // 6: UsageRecord → delivered (tx hint never decides — C15).
+    // 6: UsageRecord proves post-settle payment accounting only. The
+    // x402 `delivered` projection additionally requires post-handler
+    // fulfillment evidence (D-282-CN-5); missing/unknown evidence is
+    // conservative `pending` (don't pay again), never fake delivery.
     const ur = await deps.usageRecords.getByNonce(
       query.network,
       query.payer,
       query.nonce,
     );
     if (ur) {
-      return c.json({
+      if (query.tx && ur.txHash && query.tx !== ur.txHash.toLowerCase())
+        return fail(c, 400, "invalid_request");
+      const paymentClaims = usagePaymentClaims(ur);
+      const fulfillment = await fulfillmentEvidence(deps.econLedger, ur);
+      const claims = [...paymentClaims, fulfillment.claim];
+      const common = {
         ...base,
-        verdict: "delivered",
         tx: ur.txHash ?? undefined,
         resource: ur.resource,
         amount: ur.amount,
         asset: deps.asset ?? ur.currency,
-        settledAt: new Date(ur.createdAtMs).toISOString(),
-        paymentResponse: encodePaymentResponseHeader({
-          success: true,
-          payer: query.payer,
-          transaction: ur.txHash ?? "",
-          network: query.network as never,
-          amount: ur.amount,
-        }),
-        credit: null,
-      });
+        claims,
+      };
+      if (fulfillment.outcome === "VALID") {
+        return c.json({ ...common, verdict: "delivered", credit: null });
+      }
+      if (fulfillment.outcome === "INVALID") {
+        const { row, status } = await credited(
+          deps.stores.refundRecords,
+          query,
+          "fulfillment_upstream_error",
+          {
+            paymentTx: ur.txHash,
+            amountAtomic: ur.amount,
+            asset: deps.asset ?? ur.currency,
+          },
+        );
+        return c.json(
+          creditBody({
+            base,
+            row,
+            status,
+            asset: deps.asset,
+            claims: [...claims, ...refundClaims(row)],
+            extra: { resource: ur.resource, amount: ur.amount },
+          }),
+        );
+      }
+      c.header("Retry-After", RETRY_AFTER_SEC);
+      return c.json({ ...common, verdict: "pending", credit: null });
     }
 
     // 7: verified_payments window states.
@@ -185,34 +214,24 @@ export function createX402ReceiptRoutes(
     );
     if (vp && vp.state === "pending" && vp.expiresAtMs > Date.now()) {
       c.header("Retry-After", RETRY_AFTER_SEC);
-      return c.json({
-        ...base,
-        verdict: "pending",
-        resource: vp.resource,
-        amount: vp.amountAtomic,
-        asset: vp.asset ?? deps.asset,
-        credit: null,
-      });
+      return c.json(pendingVerifiedBody({ base, vp, asset: deps.asset }));
     }
     if (vp && vp.state === "committed") {
-      // committed without a usage row = the anomaly C8 counts — and an
-      // HONEST anomaly state (arc-audit C3): the worker re-checks the
-      // UsageRecord at promotion and voids the row if delivery landed.
+      // committed without a usage row = the anomaly C8 counts — settlement
+      // evidence exists, but fulfillment/delivery is unproven.
       console.warn(
         "verified_committed_without_usage_record",
         JSON.stringify({ network: query.network, payer: query.payer, nonce: query.nonce }),
       );
-      const { row, status } = await credited(
-        deps.stores.refundRecords,
-        query,
-        "verified_committed",
-        {
-          amountAtomic: vp.amountAtomic,
-          asset: vp.asset,
-          paymentTx: vp.paymentTx,
-        },
+      return c.json(
+        await committedVerifiedBody({
+          base,
+          query,
+          vp,
+          refundRecords: deps.stores.refundRecords,
+          ...(deps.asset ? { asset: deps.asset } : {}),
+        }),
       );
-      return creditedBody(row, status, { resource: vp.resource, amount: vp.amountAtomic });
     }
 
     // 8: recon lookup for EVERY remaining state (arc-audit H1) — a
@@ -227,71 +246,47 @@ export function createX402ReceiptRoutes(
       nonce: query.nonce,
     });
     if (hit?.kind === "recon") {
-      return creditedBody(hit.row, hit.row.state, { resource: vp?.resource });
+      return c.json(
+        existingReconBody({
+          base,
+          row: hit.row,
+          ...(deps.asset ? { asset: deps.asset } : {}),
+          resource: vp?.resource,
+        }),
+      );
     }
     if (hit?.kind === "legacy") {
-      const r = hit.record;
-      return c.json({
-        ...base,
-        verdict: "credited",
-        ...(r.paymentTx ? { tx: r.paymentTx } : {}),
-        resource: vp?.resource,
-        amount: r.amountAtomic,
-        asset: r.asset ?? deps.asset,
-        credit: { kind: "refund", status: r.status },
-      });
+      return c.json(
+        legacyReconBody({
+          base,
+          record: hit.record,
+          ...(deps.asset ? { asset: deps.asset } : {}),
+          resource: vp?.resource,
+        }),
+      );
     }
 
-    // 9: chain probe on the configured network only — other
-    // networks can only mean "not ours" → not_found.
-    if (deps.chain && query.network === deps.chainCaip2) {
-      if (deps.rl) {
-        const n = await rlHit(deps.rl.rpc, `rpc:${query.payer}`, rlWindowMs);
-        if (n > rlMax.rpc) return rl429();
-      }
-      const state = await deps.chain.authorizationState(
-        query.payer as `0x${string}`,
-        query.nonce as `0x${string}`,
-      );
-      if (state === "unavailable") return fail(c, 503, "service_unavailable");
-      if (state === "used") {
-        const { row, status } = await credited(
-          deps.stores.refundRecords,
-          query,
-          "chain_used",
-        );
-        return creditedBody(row, status, { resource: vp?.resource });
-      }
-      // H1 self-settle rail: the nonce IS the broadcast txHash —
-      // authorizationState is always unused for it, so probe the tx
-      // itself. Only a successful TwA paying OUR payTo counts (C2).
-      const ev = await deps.chain.settlementEvidence(
-        query.nonce as `0x${string}`,
-      );
-      if (ev) {
-        const status = await deps.chain.receiptStatus(
-          query.nonce as `0x${string}`,
-        );
-        if (
-          status === "success" &&
-          ev.authorizer.toLowerCase() === query.payer &&
-          (!deps.payTo || ev.to.toLowerCase() === deps.payTo.toLowerCase())
-        ) {
-          const { row, status: s } = await credited(
-            deps.stores.refundRecords,
-            query,
-            "chain_used",
-            {
-              paymentTx: query.nonce,
-              amountAtomic: ev.amountAtomic.toString(),
-              asset: deps.asset,
-            },
-          );
-          return creditedBody(row, s, { resource: vp?.resource });
-        }
-      }
+    // 9: no local evidence on an unsupported/not-mappable network is not
+    // authoritative absence. It is safe to say unsupported because this
+    // reveals endpoint capability, never payment existence.
+    if (!deps.chain || query.network !== deps.chainCaip2)
+      return fail(c, 400, "unsupported_network");
+    if (deps.rl) {
+      const n = await rlHit(deps.rl.rpc, `rpc:${query.payer}`, rlWindowMs);
+      if (n > rlMax.rpc) return rl429();
     }
-    return c.json({ ...base, verdict: "not_found", credit: null });
+    const chainResponse = await chainFallback({
+      c,
+      query,
+      base,
+      chain: deps.chain,
+      refundRecords: deps.stores.refundRecords,
+      ...(deps.payTo ? { payTo: deps.payTo } : {}),
+      ...(deps.asset ? { asset: deps.asset } : {}),
+      resource: vp?.resource,
+    });
+    if (chainResponse) return chainResponse;
+    return c.json(authoritativeNotFoundBody(base));
   });
   return app;
 }

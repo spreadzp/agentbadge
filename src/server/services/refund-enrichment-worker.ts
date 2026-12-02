@@ -11,6 +11,10 @@
 
 import { logger } from "@agentbadge/passport/logger";
 import type { RefundRecordStore } from "@agentbadge/database";
+import {
+  TransactionNotFoundError,
+  TransactionReceiptNotFoundError,
+} from "viem";
 
 import { getConfig } from "../../config/env";
 import { getDatabase } from "../lib/database";
@@ -23,12 +27,23 @@ import {
   enrichRefundRecords,
   type EnrichmentDeps,
 } from "../lib/refund-enrichment";
+import { econLedgerOrNull } from "../lib/econ-ledger/emit";
+import { fulfillmentEvidence } from "../lib/x402-receipt/pull-helpers";
 
 export {
   enrichRefundRecords,
   type EnrichmentDeps,
   type EnrichmentResult,
 } from "../lib/refund-enrichment";
+
+/** viem not-found error classes — authoritative absence, everything
+ *  else (transport, timeout, decode) is typed UNAVAILABLE upstream. */
+function isChainNotFound(err: unknown): boolean {
+  return (
+    err instanceof TransactionNotFoundError ||
+    err instanceof TransactionReceiptNotFoundError
+  );
+}
 
 let workerTimer: ReturnType<typeof setTimeout> | null = null;
 let workerGen = 0;
@@ -60,20 +75,30 @@ function defaultDeps(): EnrichmentDeps {
     payTo,
     ...(fromBlock !== undefined ? { fromBlock } : {}),
     usageRecords: getDatabase().payments.usageRecords,
+    fulfillmentOutcome: async (ur) => {
+      const ledger = econLedgerOrNull();
+      if (!ledger) return "UNAVAILABLE";
+      return (await fulfillmentEvidence(ledger, ur)).outcome;
+    },
+    // D-282-CN-6: only an authoritative not-found maps to null —
+    // transport/RPC errors throw and are typed UNAVAILABLE per row
+    // (retried next tick), never compressed into anomaly evidence.
     getTransaction: async (hash) => {
       try {
         const tx = await pub.getTransaction({ hash });
         return { input: tx.input, to: tx.to };
-      } catch {
-        return null; // not a tx hash — the eip-3009 probe path
+      } catch (err) {
+        if (isChainNotFound(err)) return null; // not a tx — eip-3009 path
+        throw err;
       }
     },
     getReceiptStatus: async (hash) => {
       try {
         const r = await pub.getTransactionReceipt({ hash });
         return r?.status ?? null;
-      } catch {
-        return null;
+      } catch (err) {
+        if (isChainNotFound(err)) return null; // pending/unknown — transient
+        throw err;
       }
     },
     getAuthUsedLogs: async (authorizer, nonce, from) => {

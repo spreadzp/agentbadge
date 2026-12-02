@@ -13,8 +13,17 @@ import {
   createPublicClient,
   decodeFunctionData,
   http,
+  TransactionNotFoundError,
+  TransactionReceiptNotFoundError,
   type PublicClient,
 } from "viem";
+
+/** D-282-CN-6: only authoritative not-found collapses to null/absence.
+ *  Transport/RPC errors propagate — the route types them UNAVAILABLE
+ *  (503), never authoritative not_found. */
+const isNotFound = (err: unknown) =>
+  err instanceof TransactionNotFoundError ||
+  err instanceof TransactionReceiptNotFoundError;
 
 /** Same view call the indexer uses — `authorizationState(address,bytes32)`. */
 const AUTH_STATE_ABI = [
@@ -92,10 +101,18 @@ export function createViemReceiptChain(args: {
       }
     },
     async settlementEvidence(txHash) {
+      let tx;
       try {
-        const tx = await client.getTransaction({ hash: txHash });
-        if (!tx.to || tx.to.toLowerCase() !== args.usdc.toLowerCase())
-          return null;
+        tx = await client.getTransaction({ hash: txHash });
+      } catch (err) {
+        if (isNotFound(err)) return null; // authoritative absence
+        throw err; // transport/RPC — UNAVAILABLE, never absence
+      }
+      // Wrong target / undecodable input = not a TwA payment shape —
+      // legitimate negative evidence for THIS payment, stays null.
+      if (!tx.to || tx.to.toLowerCase() !== args.usdc.toLowerCase())
+        return null;
+      try {
         const decoded = decodeFunctionData({
           abi: TWA_ABI,
           data: tx.input,
@@ -120,8 +137,9 @@ export function createViemReceiptChain(args: {
       try {
         const r = await client.getTransactionReceipt({ hash: txHash });
         return r?.status ?? null;
-      } catch {
-        return null;
+      } catch (err) {
+        if (isNotFound(err)) return null; // pending/unmined — transient
+        throw err;
       }
     },
   };

@@ -22,59 +22,31 @@
  * reconciliation_anomaly, row STAYS needs_enrichment — the amount is
  * never invented (C13).
  *
- * Promotion-time re-check (arc-audit C3): a UsageRecord that landed
- * between recon-write and this tick voids the row → "failed" (the
- * payment was delivered, not refundable).
+ * Promotion-time re-check (arc-audit C3 + D-282-CN-5): voiding a debt
+ * requires POSITIVE delivery evidence — a mere UsageRecord is post-settle
+ * accounting written BEFORE the handler ran, never proof of delivery.
+ * Matrix: no UR → enrich; UR + fulfillment VALID → void (delivered);
+ * UR + INVALID → enrich (delivery failed, debt real); UR + missing/
+ * unknown → keep needs_enrichment as manual-reconciliation anomaly.
+ * Transport/RPC failures are typed UNAVAILABLE — retried next tick,
+ * never logged as contradictory evidence.
  *
  * Idempotent (R2-2): rows re-listed each tick; the needs_enrichment→
  * pending|failed transitions are guarded CAS — concurrent/crash
  * retries are no-ops by construction.
  */
 
-import { decodeFunctionData, parseAbiItem } from "viem";
 import type {
   RefundRecordRow,
   RefundRecordStore,
+  UsageRecordRow,
   UsageRecordStore,
 } from "@agentbadge/database";
 import { logger } from "@agentbadge/passport/logger";
 
-export const AUTH_USED_EVENT = parseAbiItem(
-  "event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)",
-);
+import { decodeTwa } from "./refund-enrichment-abi.js";
 
-const TWA_ARGS = [
-  { name: "from", type: "address" },
-  { name: "to", type: "address" },
-  { name: "value", type: "uint256" },
-  { name: "validAfter", type: "uint256" },
-  { name: "validBefore", type: "uint256" },
-  { name: "nonce", type: "bytes32" },
-] as const;
-
-/** (v,r,s) variant 0xe3ee160e + bytes-signature variant 0xcf092995 —
- *  contract wallets sign TwA through the second form. */
-const TWA_ABI = [
-  {
-    type: "function",
-    name: "transferWithAuthorization",
-    stateMutability: "nonpayable",
-    inputs: [
-      ...TWA_ARGS,
-      { name: "v", type: "uint8" },
-      { name: "r", type: "bytes32" },
-      { name: "s", type: "bytes32" },
-    ],
-    outputs: [],
-  },
-  {
-    type: "function",
-    name: "transferWithAuthorization",
-    stateMutability: "nonpayable",
-    inputs: [...TWA_ARGS, { name: "signature", type: "bytes" }],
-    outputs: [],
-  },
-] as const;
+export { AUTH_USED_EVENT } from "./refund-enrichment-abi.js";
 
 const TX_HASH_RE = /^0x[0-9a-fA-F]{64}$/;
 const BATCH_LIMIT = 50;
@@ -99,12 +71,20 @@ export interface EnrichmentChainDeps {
   ): Promise<(string | null)[]>;
   /** C3: a delivered UsageRecord voids the refund debt. */
   usageRecords?: UsageRecordStore;
+  /** D-282-CN-5: post-handler fulfillment outcome for a usage row.
+   *  VALID delivery evidence is the ONLY thing that may void a debt. */
+  fulfillmentOutcome?: (
+    ur: UsageRecordRow,
+  ) => Promise<"VALID" | "INVALID" | "INDETERMINATE" | "UNAVAILABLE">;
 }
 
 export interface EnrichmentResult {
   checked: number; enriched: number; anomalies: number; skipped: number;
   /** Rows voided because delivery evidence exists (C3). */
   voided: number;
+  /** Transport/RPC/transient failures — retried next tick, never
+   *  counted as contradictory evidence (D-282-CN-6). */
+  unavailable: number;
 }
 
 const eq = (a: string | null | undefined, b: string) =>
@@ -125,20 +105,6 @@ function anomaly(
   });
 }
 
-function decodeTwa(
-  input: string,
-): { from: string; to: string; value: bigint; nonce: string } | null {
-  try {
-    const d = decodeFunctionData({ abi: TWA_ABI, data: input as `0x${string}` });
-    const [from, to, value, , , nonce] = d.args as unknown as [
-      string, string, bigint, bigint, bigint, string, ...unknown[],
-    ];
-    return { from, to, value, nonce };
-  } catch {
-    return null;
-  }
-}
-
 /** Resolve + verify a payment tx; anomaly reason already logged. */
 async function verifyTx(
   row: RefundRecordRow,
@@ -146,15 +112,19 @@ async function verifyTx(
   deps: EnrichmentChainDeps,
   checkNonce: boolean,
 ): Promise<
-  { paymentTx: string; amountAtomic: string; asset: string } | "anomaly"
+  | { paymentTx: string; amountAtomic: string; asset: string }
+  | "anomaly"
+  | "unavailable"
 > {
   const tx = await deps.getTransaction(txHash as `0x${string}`);
   if (!tx) {
     anomaly("resolved tx not found", row, { txHash });
     return "anomaly";
   }
-  // Reverted or still-pending transactions never moved the money.
   const status = await deps.getReceiptStatus(txHash as `0x${string}`);
+  // Null receipt = tx pending/unknown — transient state, retried next
+  // tick; only a definitive non-success is contradictory evidence.
+  if (status === null) return "unavailable";
   if (status !== "success") {
     anomaly("tx receipt is not a success", row, { txHash, status });
     return "anomaly";
@@ -200,7 +170,7 @@ async function enrichOne(
   row: RefundRecordRow,
   store: RefundRecordStore,
   deps: EnrichmentDeps,
-): Promise<"enriched" | "anomaly" | "skipped" | "voided"> {
+): Promise<"enriched" | "anomaly" | "skipped" | "voided" | "unavailable"> {
   if (!row.nonce) return "skipped"; // unkeyed legacy row — nothing to look up
   if (!deps.payTo) {
     // Without the seller's receiving address nothing can be proven —
@@ -209,24 +179,41 @@ async function enrichOne(
     return "anomaly";
   }
 
-  // C3: a UsageRecord means the payment was DELIVERED — the recon
-  // row is a stale debt marker, never a refund. Void it (failed CAS).
+  // C3 + D-282-CN-5: a UsageRecord is post-settle accounting written
+  // BEFORE the handler ran — never delivery proof by itself. Only
+  // positive post-handler fulfillment evidence may void the debt.
   if (deps.usageRecords && row.network) {
     const ur = await deps.usageRecords
       .getByNonce(row.network, row.payer, row.nonce)
       .catch(() => null);
     if (ur) {
-      const voided = await store.transition(
-        row.id,
-        "needs_enrichment",
-        "failed",
-      );
-      if (voided) {
-        anomaly("usage record exists — recon row voided (delivered)", row, {
+      const outcome = deps.fulfillmentOutcome
+        ? await deps.fulfillmentOutcome(ur).catch(() => "UNAVAILABLE" as const)
+        : ("INDETERMINATE" as const);
+      if (outcome === "VALID") {
+        const voided = await store.transition(
+          row.id,
+          "needs_enrichment",
+          "failed",
+        );
+        if (voided) {
+          anomaly("fulfillment evidence exists — recon row voided (delivered)", row, {
+            usageRecordId: ur.id,
+          });
+        }
+        return "voided";
+      }
+      if (outcome === "UNAVAILABLE") return "unavailable";
+      // INDETERMINATE: possibly-delivered — neither void nor enrich
+      // into a sendable state; manual reconciliation.
+      if (outcome !== "INVALID") {
+        anomaly("usage record without delivery evidence — manual reconciliation", row, {
           usageRecordId: ur.id,
         });
+        return "anomaly";
       }
-      return "voided";
+      // INVALID (e.g. upstream_error): delivery failed — the debt is
+      // real; fall through and enrich payment facts normally.
     }
   }
 
@@ -265,6 +252,7 @@ async function enrichOne(
 
   const patch = await verifyTx(row, txHash, deps, checkNonce);
   if (patch === "anomaly") return "anomaly";
+  if (patch === "unavailable") return "unavailable";
   const flipped = await store.transition(
     row.id,
     "needs_enrichment",
@@ -286,12 +274,25 @@ export async function enrichRefundRecords(
     anomalies: 0,
     skipped: 0,
     voided: 0,
+    unavailable: 0,
   };
   for (const row of rows) {
-    const outcome = await enrichOne(row, store, deps);
+    let outcome: Awaited<ReturnType<typeof enrichOne>>;
+    try {
+      outcome = await enrichOne(row, store, deps);
+    } catch (err) {
+      // Transport/RPC/probe throw — typed UNAVAILABLE (D-282-CN-6):
+      // retried next tick, never mistaken for contradictory evidence.
+      logger.warn("refund-enrichment: chain probe unavailable — row deferred", {
+        id: row.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      outcome = "unavailable";
+    }
     if (outcome === "enriched") r.enriched += 1;
     else if (outcome === "anomaly") r.anomalies += 1;
     else if (outcome === "voided") r.voided += 1;
+    else if (outcome === "unavailable") r.unavailable += 1;
     else r.skipped += 1;
   }
   return r;

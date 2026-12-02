@@ -135,8 +135,17 @@ export function registerEvaluateRoute(
       if (input.async && handle) {
         try {
           await handle.commit();
-        } catch {
-          return c.json({ error: "payment required" }, 402);
+        } catch (err) {
+          // D-282-CN-9: post-verify settle failure is UNKNOWN external
+          // outcome — never 402 (pay-again double-charge semantics).
+          // 503+Retry-After invites a retry with the SAME payment proof;
+          // persistVerified treats it as the same pending payment and
+          // commit can be re-driven (idempotent recovery).
+          console.error("eaas-evaluate: async commit failed — settlement outcome unknown", {
+            error: err instanceof Error ? err.message : String(err),
+          });
+          c.header("Retry-After", "15");
+          return c.json({ error: "settlement_unavailable" }, 503);
         }
       }
 
@@ -193,8 +202,15 @@ export function registerEvaluateRoute(
         if (handle) {
           try {
             await handle.commit();
-          } catch {
-            return c.json({ error: "payment required" }, 402);
+          } catch (err) {
+            // D-282-CN-9: same unknown-outcome rule as the async accept —
+            // 503+Retry-After, retry with the SAME payment proof; never
+            // a 402 re-challenge for an already-verified payment.
+            console.error("eaas-evaluate: commit failed after successful evaluation — settlement outcome unknown", {
+              error: err instanceof Error ? err.message : String(err),
+            });
+            c.header("Retry-After", "15");
+            return c.json({ error: "settlement_unavailable" }, 503);
           }
         }
         // SLICE-185-3: write-only witness projection feed — evaluator
