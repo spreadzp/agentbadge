@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { Hono } from "hono";
-import { openApiConfig } from "../src/server/openapi";
+import { openApiConfig } from "../src/server/openapi-config";
 
 // Minimal app that serves the OpenAPI spec at /openapi.json
 // In production this is handled by hono-openapi's openAPIRouteHandler

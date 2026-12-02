@@ -64,7 +64,6 @@ export function createDiscoveryRoutes(
       describeRoute({
         tags: ["Discovery"],
         summary: entry.summary ?? `Generated manifest ${entry.path}`,
-        hide: false,
         responses: {
           200: {
             description: entry.summary ?? entry.path,

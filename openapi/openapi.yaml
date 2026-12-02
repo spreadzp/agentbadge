@@ -34,14 +34,10 @@ tags:
     description: DID resolution
   - name: Agents
     description: Agent registration and discovery
-  - name: Admin
-    description: Administrative operations
   - name: Audit
     description: Audit trail
   - name: Catalog
     description: Tier pricing and capabilities
-  - name: Health
-    description: Health check
   - name: A2A Messaging
     description: Agent-to-agent messaging
   - name: Marketplace
@@ -52,12 +48,93 @@ tags:
     description: On-chain scan recording via KeeperHub workflows on Base Sepolia
   - name: Attestcoin
     description: Cross-chain task verification (Ethereum Sepolia ↔ Creditcoin)
-x_rate_limit:
-  requests_per_minute: "60"
-  window_seconds: "60"
-  scope: per-IP
-  over_limit: 429 + Retry-After
-x_pricing:
+  - name: A2A v1.0
+    description: A2A v1.0 operations
+  - name: API
+    description: API operations
+  - name: Agent
+    description: Agent operations
+  - name: Agent Feedback
+    description: Agent Feedback operations
+  - name: Agent Interaction
+    description: Agent Interaction operations
+  - name: Agent Knowledge
+    description: Agent Knowledge operations
+  - name: Agent Reviews
+    description: Agent Reviews operations
+  - name: Agent Tasks
+    description: Agent Tasks operations
+  - name: Attestations
+    description: Attestations operations
+  - name: Authority
+    description: Authority operations
+  - name: Benchmarks
+    description: Benchmarks operations
+  - name: Blog
+    description: Blog operations
+  - name: Commerce
+    description: Commerce operations
+  - name: Content
+    description: Content operations
+  - name: Demo
+    description: Demo operations
+  - name: Discovery
+    description: Discovery operations
+  - name: Evaluator-as-a-Service
+    description: Evaluator-as-a-Service operations
+  - name: Events
+    description: Events operations
+  - name: Explorer
+    description: Explorer operations
+  - name: FX Delta
+    description: FX Delta operations
+  - name: Forensics
+    description: Forensics operations
+  - name: Identity
+    description: Identity operations
+  - name: Interop
+    description: Interop operations
+  - name: Ledger
+    description: Ledger operations
+  - name: MCP
+    description: MCP operations
+  - name: Measurements
+    description: Measurements operations
+  - name: Medical Demo
+    description: Medical Demo operations
+  - name: Ops
+    description: Ops operations
+  - name: Payments
+    description: Payments operations
+  - name: Process
+    description: Process operations
+  - name: Process Demo Public
+    description: Process Demo Public operations
+  - name: Process Runtime
+    description: Process Runtime operations
+  - name: Requests
+    description: Requests operations
+  - name: Search
+    description: Search operations
+  - name: Settlement
+    description: Settlement operations
+  - name: Surveys
+    description: Surveys operations
+  - name: Team
+    description: Team operations
+  - name: Trust
+    description: Trust operations
+  - name: Venue
+    description: Venue operations
+  - name: WebMCP
+    description: WebMCP operations
+  - name: Witness
+    description: Witness operations
+  - name: Work Requests
+    description: Work Requests operations
+  - name: bStock
+    description: bStock operations
+x-pricing:
   price_per_call: "0.001"
   price_unit: USDC
   canonical: /pricing.json
@@ -5340,7 +5417,6 @@ paths:
       tags:
         - Discovery
       summary: API Catalog — RFC 9727 linkset
-      hide: false
       responses:
         "200":
           description: API Catalog — RFC 9727 linkset
@@ -5352,7 +5428,6 @@ paths:
       tags:
         - Discovery
       summary: OAuth Protected Resource metadata (RFC 9728)
-      hide: false
       responses:
         "200":
           description: OAuth Protected Resource metadata (RFC 9728)
@@ -5535,6 +5610,8 @@ paths:
           in: path
           name: did
           required: true
+      tags:
+        - Agents
   /api/agent/canonical:
     get:
       operationId: getApiAgentCanonical
@@ -5569,6 +5646,8 @@ paths:
                   - agentId
                   - passport
                   - passportTokenId
+      tags:
+        - Agents
   /feed:
     get:
       operationId: getFeed
@@ -8477,6 +8556,8 @@ paths:
       responses:
         "200":
           description: HTML FAQ page
+      tags:
+        - Content
   /use-cases:
     get:
       operationId: getUseCases
@@ -8485,6 +8566,8 @@ paths:
       responses:
         "200":
           description: HTML use cases page
+      tags:
+        - Content
   /about:
     get:
       operationId: getAbout
@@ -8763,6 +8846,8 @@ paths:
                   - servedAt
         "402":
           description: Payment required (x402, identity extension)
+      tags:
+        - Demo
   /api/demo/raw-data:
     get:
       operationId: getApiDemoRawData
@@ -8788,6 +8873,8 @@ paths:
                   - servedAt
         "402":
           description: Payment required (x402, no extension)
+      tags:
+        - Demo
   /api/passport/verify:
     get:
       operationId: getApiPassportVerify
@@ -8856,7 +8943,9 @@ paths:
       summary: KeeperHub integration status and config probe
       description: Returns whether KeeperHub is enabled, configured server URL,
         workflow IDs, and trust contract addresses. No network calls.
-      responses: {}
+      responses:
+        "200":
+          description: KeeperHub integration status and config probe — response
   /api/keeperhub/ping:
     post:
       operationId: postApiKeeperhubPing
@@ -8865,7 +8954,9 @@ paths:
       summary: Ping KeeperHub MCP server
       description: Calls list_workflows on the KeeperHub MCP to verify connectivity.
         Returns ok or fail with error text (never 500 — observability).
-      responses: {}
+      responses:
+        "200":
+          description: Ping KeeperHub MCP server — response
   /api/keeperhub/packs:
     get:
       operationId: getApiKeeperhubPacks
@@ -8874,7 +8965,9 @@ paths:
       summary: List available rule packs with marketplace metadata
       description: Returns pack id, name, description, price (null = free), and
         fast-profile eligibility. Pass ?packs=a,b to filter.
-      responses: {}
+      responses:
+        "200":
+          description: List available rule packs with marketplace metadata — response
   /api/keeperhub/scan:
     post:
       operationId: postApiKeeperhubScan
@@ -8884,7 +8977,10 @@ paths:
       description: Dry-run mode (default) returns scan results + preview of onchain
         functionArgs. Confirm mode triggers KeeperHub workflow, polls execution,
         and stores audit event.
-      responses: {}
+      responses:
+        "200":
+          description: Scan a URL and optionally trigger KeeperHub record-scan workflow —
+            response
   /api/keeperhub/scan/premium:
     post:
       operationId: postApiKeeperhubScanPremium
@@ -8894,7 +8990,9 @@ paths:
       description: "Identical to POST /scan with confirm:true, but gated behind x402
         payment middleware. Free alternative: POST /api/keeperhub/scan with
         confirm:true."
-      responses: {}
+      responses:
+        "200":
+          description: Premium scan recording via x402 payment (EIP-3009 USDC) — response
   /api/keeperhub/audit/webhook:
     post:
       operationId: postApiKeeperhubAuditWebhook
@@ -8904,7 +9002,9 @@ paths:
       description: Receives callback POSTs from KeeperHub workflow audit-callback
         nodes. Validates secret when configured. Coerces string values to
         numbers.
-      responses: {}
+      responses:
+        "200":
+          description: Webhook receiver for KeeperHub audit callbacks — response
   /api/keeperhub/audit:
     get:
       operationId: getApiKeeperhubAudit
@@ -8914,7 +9014,9 @@ paths:
       description: "Returns in-memory audit events (newest first) with optional
         onchain reads from TrustRegistry. Graceful degradation: onchain failures
         return null, not 500."
-      responses: {}
+      responses:
+        "200":
+          description: Audit trail events with optional onchain enrichment — response
   /api/keeperhub/audit/stream:
     get:
       operationId: getApiKeeperhubAuditStream
@@ -8923,7 +9025,9 @@ paths:
       summary: SSE stream of audit events
       description: "Server-Sent Events stream: snapshot on connect, live audit events,
         25s heartbeat. Max 40 concurrent clients."
-      responses: {}
+      responses:
+        "200":
+          description: SSE stream of audit events — response
   /api/link-graph:
     get:
       operationId: getApiLinkGraph
@@ -8959,6 +9063,8 @@ paths:
                           type: string
                         relationship:
                           type: string
+      tags:
+        - Content
   /api/rules:
     get:
       operationId: getApiRules
@@ -9875,6 +9981,8 @@ paths:
           description: Body over the 64KB measurement cap
         "422":
           description: Domain rejection — stable MEASUREMENT_* / DEVICE_* code in body
+      tags:
+        - Measurements
   /api/v1/artifacts/{digest}:
     get:
       operationId: getApiV1ArtifactsByDigest
@@ -9894,6 +10002,8 @@ paths:
           in: path
           name: digest
           required: true
+      tags:
+        - Measurements
   /api/scan-packs:
     get:
       operationId: getApiScanPacks
@@ -10391,6 +10501,8 @@ paths:
           in: path
           name: domain
           required: true
+      tags:
+        - Discovery
   /api/attestcoin/tasks:
     get:
       operationId: getApiAttestcoinTasks
@@ -11350,6 +11462,8 @@ paths:
           in: path
           name: id
           required: true
+      tags:
+        - Evaluator-as-a-Service
   /api/eaas/feed:
     get:
       operationId: getApiEaasFeed
@@ -11362,6 +11476,8 @@ paths:
           description: wallet required / bad params
         "429":
           description: Rate limit exceeded
+      tags:
+        - Evaluator-as-a-Service
   /api/eaas/stats:
     get:
       operationId: getApiEaasStats
@@ -11370,6 +11486,8 @@ paths:
       responses:
         "200":
           description: Aggregate counters
+      tags:
+        - Evaluator-as-a-Service
   /api/eaas/status:
     get:
       operationId: getApiEaasStatus
@@ -11378,6 +11496,8 @@ paths:
       responses:
         "200":
           description: SLA snapshot
+      tags:
+        - Evaluator-as-a-Service
   /api/eaas/chain:
     get:
       operationId: getApiEaasChain
@@ -11390,6 +11510,8 @@ paths:
           description: Chain disabled
         "429":
           description: Rate limit exceeded
+      tags:
+        - Evaluator-as-a-Service
   /api/eaas/chain/entries:
     get:
       operationId: getApiEaasChainEntries
@@ -11402,6 +11524,8 @@ paths:
           description: Chain disabled
         "429":
           description: Rate limit exceeded
+      tags:
+        - Evaluator-as-a-Service
   /api/eaas/chain/proof/{verdictId}:
     get:
       operationId: getApiEaasChainProofByVerdictId
@@ -11420,6 +11544,8 @@ paths:
           in: path
           name: verdictId
           required: true
+      tags:
+        - Evaluator-as-a-Service
   /api/verify/{verdictId}:
     get:
       operationId: getApiVerifyByVerdictId
@@ -11444,6 +11570,8 @@ paths:
           in: path
           name: verdictId
           required: true
+      tags:
+        - Verify
   /verify:
     get:
       operationId: getVerify
@@ -11456,6 +11584,8 @@ paths:
           description: Honest not-found view
         "429":
           description: Rate limit exceeded
+      tags:
+        - Verify
   /verify/{id}:
     get:
       operationId: getVerifyById
@@ -11473,6 +11603,8 @@ paths:
           in: path
           name: id
           required: true
+      tags:
+        - Verify
   /api/eaas/verdicts:
     post:
       operationId: postApiEaasVerdicts
@@ -11487,6 +11619,8 @@ paths:
           description: Payment required (x402)
         "429":
           description: Rate limit exceeded
+      tags:
+        - Evaluator-as-a-Service
   /api/eaas/verdicts/{verdictId}:
     get:
       operationId: getApiEaasVerdictsByVerdictId
@@ -11502,6 +11636,8 @@ paths:
           in: path
           name: verdictId
           required: true
+      tags:
+        - Evaluator-as-a-Service
   /api/eaas/verdicts/{verdictId}/verify:
     get:
       operationId: getApiEaasVerdictsByVerdictIdVerify
@@ -11520,6 +11656,8 @@ paths:
           in: path
           name: verdictId
           required: true
+      tags:
+        - Evaluator-as-a-Service
   /api/eaas/verify/{verdictId}:
     get:
       operationId: getApiEaasVerifyByVerdictId
@@ -11537,11 +11675,13 @@ paths:
           in: path
           name: verdictId
           required: true
+      tags:
+        - Evaluator-as-a-Service
   /api/eaas/contracts:
     post:
       operationId: postApiEaasContracts
       tags:
-        - EaaS Jobs
+        - Evaluator-as-a-Service
       summary: Register an external ERC-8183 escrow (wallet-sig; ABI probe)
       responses:
         "200":
@@ -11549,7 +11689,7 @@ paths:
     get:
       operationId: getApiEaasContracts
       tags:
-        - EaaS Jobs
+        - Evaluator-as-a-Service
       summary: List allowlisted contracts
       responses:
         "200":
@@ -11558,7 +11698,7 @@ paths:
     delete:
       operationId: deleteApiEaasContractsByAddress
       tags:
-        - EaaS Jobs
+        - Evaluator-as-a-Service
       summary: Deactivate a contract (wallet-sig; owner only)
       responses:
         "200":
@@ -11573,7 +11713,7 @@ paths:
     post:
       operationId: postApiEaasJobsEvaluate
       tags:
-        - EaaS Jobs
+        - Evaluator-as-a-Service
       summary: Evaluate + settle an allowlisted ERC-8183 job (x402-gated; refusal = no
         charge)
       responses:
@@ -11606,6 +11746,8 @@ paths:
           description: Rate limit exceeded
         "502":
           description: Payment settled but pass mint failed
+      tags:
+        - Evaluator-as-a-Service
   /api/eaas/subscription:
     get:
       operationId: getApiEaasSubscription
@@ -11616,6 +11758,8 @@ paths:
           description: "{subscribed, tier?, quota?, quotaUsed?, expiresAt?, resetAt?}"
         "400":
           description: wallet query param required
+      tags:
+        - Evaluator-as-a-Service
   /api/v1/demo/scan-lite:
     get:
       operationId: getApiV1DemoScanLite
@@ -11692,6 +11836,8 @@ paths:
           agent_uri: data:application/json;base64,…
           api_key: agb_<shown-once>
           tier: observer
+      tags:
+        - Agents
   /api/v1/agents/me:
     get:
       operationId: getApiV1AgentsMe
@@ -11702,6 +11848,8 @@ paths:
           description: Registration record (keyHash omitted)
         "401":
           description: Missing/malformed/revoked api key
+      tags:
+        - Agents
     delete:
       operationId: deleteApiV1AgentsMe
       description: Self-revoke the Bearer agb_ key — instant, effective immediately.
@@ -11710,6 +11858,8 @@ paths:
           description: Key revoked
         "401":
           description: Missing/malformed/revoked api key
+      tags:
+        - Agents
   /api/v1/witness/enroll:
     post:
       operationId: postApiV1WitnessEnroll
@@ -11726,6 +11876,8 @@ paths:
           description: Already enrolled
         "503":
           description: Witness layer disabled
+      tags:
+        - Witness
   /api/v1/witness/jobs/{jobId}/seat:
     post:
       operationId: postApiV1WitnessJobsByJobIdSeat
@@ -11750,6 +11902,8 @@ paths:
           in: path
           name: jobId
           required: true
+      tags:
+        - Witness
   /api/v1/witness/jobs/{jobId}/attest:
     post:
       operationId: postApiV1WitnessJobsByJobIdAttest
@@ -11776,6 +11930,8 @@ paths:
           in: path
           name: jobId
           required: true
+      tags:
+        - Witness
   /api/v1/witness/jobs/{jobId}:
     get:
       operationId: getApiV1WitnessJobsByJobId
@@ -11794,6 +11950,8 @@ paths:
           in: path
           name: jobId
           required: true
+      tags:
+        - Witness
   /api/v1/witness/me:
     get:
       operationId: getApiV1WitnessMe
@@ -11803,11 +11961,13 @@ paths:
           description: Enrollment state (enrolled:false when absent)
         "401":
           description: Missing/invalid agb_ key
+      tags:
+        - Witness
   /api/payment/products:
     get:
       operationId: getApiPaymentProducts
       tags:
-        - Payment
+        - Payments
       deprecated: true
       summary: List available fiat products
       description: Returns all products available for Stripe Checkout purchase.
@@ -11853,7 +12013,7 @@ paths:
     post:
       operationId: postApiPaymentCheckout
       tags:
-        - Payment
+        - Payments
       deprecated: true
       summary: Create a Stripe Checkout Session
       description: Creates a Stripe Checkout Session for one-time fiat payment and

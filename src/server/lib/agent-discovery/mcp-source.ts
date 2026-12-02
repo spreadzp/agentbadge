@@ -1,5 +1,5 @@
 import { getNamespace, listTools } from "@agentbadge/mcp";
-import { openApiConfig } from "../../openapi";
+import { openApiConfig } from "../../openapi-config";
 import { MCP_NAMESPACES, MCP_NAMESPACE_DESCRIPTIONS, type DiscoverySources } from "./sources";
 
 /** MCP introspection — namespaces + tool listings from the live registry. */

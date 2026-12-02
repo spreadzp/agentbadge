@@ -15,7 +15,7 @@ import { BLOG_ARTICLES, type BlogArticle } from "../blog-data";
 import { didAuthSectionCompact } from "../did-auth-docs";
 import { BASE_URL } from "../page-meta";
 import { getFaqEntries, type QaPair } from "../../../views/pages/faq-page";
-import { openApiConfig } from "../../openapi";
+import { openApiConfig } from "../../openapi-config";
 import { collectWebmcp } from "./webmcp-source";
 import { collectMcpServer } from "./mcp-source";
 import { allSkus, defaultSources as catalogSources } from "../service-catalog";

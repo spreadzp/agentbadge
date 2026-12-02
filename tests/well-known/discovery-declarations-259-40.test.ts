@@ -74,7 +74,7 @@ describe("SLICE-259-40: declaration fixes", () => {
     expect(Number(p.price_per_call)).toBe(cheapest);
   });
 
-  it("OpenAPI declares real auth schemes + x_pricing/x_rate_limit", async () => {
+  it("OpenAPI declares real auth schemes + x-pricing/x-rate-limit", async () => {
     const app = new Hono();
     app.get("/ping", describeRoute({ responses: { 200: { description: "ok" } } }), (c) =>
       c.json({ ok: true }),
@@ -91,8 +91,10 @@ describe("SLICE-259-40: declaration fixes", () => {
     for (const s of apiKeys) {
       expect(s.in).toBe("header");
     }
-    expect(spec.x_pricing?.price_per_call).toBe("0.001");
-    expect(spec.x_rate_limit?.requests_per_minute).toBe("60");
+    expect(spec["x-pricing"]?.price_per_call).toBe("0.001");
+    expect(spec["x-rate-limit"]?.defaultLimit).toBe(60);
+    expect(spec.x_pricing).toBeUndefined();
+    expect(spec.x_rate_limit).toBeUndefined();
   });
 
   it("OpenAPI register route serves requestBody + response examples", async () => {

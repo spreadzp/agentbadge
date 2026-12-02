@@ -9,7 +9,7 @@ import { Hono } from "hono";
 import { getRegistry } from "../../registry/loader";
 import { AGENCY_BRAND } from "../../lib/agency-config";
 import { BASE_URL } from "../../lib/page-meta";
-import { openApiConfig } from "../../openapi";
+import { openApiConfig } from "../../openapi-config";
 
 export const agencyJsonRoutes = new Hono();
 

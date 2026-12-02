@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 import z from "zod";
-import { openApiConfig } from "../../openapi";
+import { openApiConfig } from "../../openapi-config";
 import { BASE_URL } from "../../lib/page-meta";
 import { getNamespace } from "@agentbadge/mcp";
 

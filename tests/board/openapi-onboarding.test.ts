@@ -15,7 +15,7 @@ import { describe, it, expect } from "vitest";
 import { Hono, type Context } from "hono";
 import { isAddress } from "viem";
 import { describeRoute, generateSpecs } from "hono-openapi";
-import { openApiConfig } from "../../src/server/openapi";
+import { openApiConfig } from "../../src/server/openapi-config";
 import {
   BOARD_CLAIM_X_EXAMPLES,
   BOARD_SUBMIT_X_EXAMPLES,

@@ -10,9 +10,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { generateSpecs, type GenerateSpecOptions } from "hono-openapi";
+import { normalizePublicSpec } from "../lib/openapi-normalize";
 import { swaggerUI } from "@hono/swagger-ui";
 import { stringify as yamlStringify } from "yaml";
-import { openApiConfig } from "../openapi";
+import { openApiConfig } from "../openapi-config";
 import { srcAttribution } from "../middleware/src-attribution";
 
 // SLICE-259-37/38: exported so the CI test can assert every new
@@ -137,7 +138,7 @@ export function wireOpenApi(app: Hono): void {
   let specJsonCache: { body: string; etag: string } | null = null;
   const serveSpecJson = async (c: Context) => {
     if (!specJsonCache) {
-      const spec = await generateSpecs(app, specOptions, c);
+      const spec = normalizePublicSpec(await generateSpecs(app, specOptions, c));
       const body = JSON.stringify(spec);
       specJsonCache = {
         body,

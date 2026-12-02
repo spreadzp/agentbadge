@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { makeTestApp } from "./e2e/helpers";
-import { openApiConfig } from "../src/server/openapi";
+import { openApiConfig } from "../src/server/openapi-config";
 
 describe("SLICE-74-1: Endpoint audit & fixes", () => {
   it("GET /ai.txt returns 200 with text/plain, includes User-agent and Allow/Disallow", async () => {

@@ -35,7 +35,8 @@ export function extractPricingFromOpenApi(snap: ResponseSnapshot | null): Pricin
   if (!snap?.body) return null;
   const spec = parseJsonBody(snap) as OpenApiSpec | null;
   if (!spec) return null;
-  const ext = (spec as unknown as Record<string, unknown>).x_pricing as Record<string, unknown> | undefined;
+  const root = spec as unknown as Record<string, unknown>;
+  const ext = ((root["x-pricing"] ?? root.x_pricing) as Record<string, unknown> | undefined);
   if (ext && typeof ext === "object") {
     return {
       source: "openapi",
@@ -112,7 +113,8 @@ export function extractRateLimitFromOpenApi(snap: ResponseSnapshot | null): Pric
   if (!snap?.body) return null;
   const spec = parseJsonBody(snap) as OpenApiSpec | null;
   if (!spec) return null;
-  const ext = (spec as unknown as Record<string, unknown>).x_rate_limit as Record<string, unknown> | undefined;
+  const root = spec as unknown as Record<string, unknown>;
+  const ext = ((root["x-rate-limit"] ?? root.x_rate_limit) as Record<string, unknown> | undefined);
   if (ext && typeof ext === "object") {
     return {
       source: "openapi",
