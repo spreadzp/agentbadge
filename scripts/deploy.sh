@@ -6,53 +6,124 @@
 #   ./scripts/deploy.sh          # deploy with auto-detected values
 #   bun run deploy               # same via package.json
 #
-# Auto-detects:
-#   APP_VERSION  — from package.json "version" field
-#   GIT_COMMIT   — from git rev-parse --short HEAD
-#   BUILD_DATE   — current UTC date (YYYY-MM-DD)
+# Safety policy (prod DB migrations):
+# - packages/database must be clean and on main (override only consciously:
+#   ALLOW_DIRTY_DATABASE=1 / ALLOW_NONMAIN_DATABASE=1)
+# - server checkout should be clean main; worktree deploys require
+#   ALLOW_WORKTREE_DEPLOY=1, dirty deploys require ALLOW_DIRTY_DEPLOY=1
+# - deploy/database sync diff must be committed before deploy
+# - post-deploy verifies exactly one started app machine in ams
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR/.."
+SERVER_ROOT="$PWD"
+
+fail() {
+  echo "ERROR: $*" >&2
+  exit 1
+}
+
+warn() {
+  echo "WARNING: $*" >&2
+}
 
 # ── Auto-detect build-args ──────────────────────────────────────────
 
 APP_VERSION="${APP_VERSION:-$(node -p "require('./package.json').version")}"
-GIT_COMMIT="${GIT_COMMIT:-$(git rev-parse --short HEAD)}"
+GIT_COMMIT="${GIT_COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}"
 BUILD_DATE="${BUILD_DATE:-$(date -u +%Y-%m-%d)}"
 
 echo "Deploying with:"
 echo "  APP_VERSION=${APP_VERSION}"
 echo "  GIT_COMMIT=${GIT_COMMIT}"
 echo "  BUILD_DATE=${BUILD_DATE}"
+echo "  SERVER_ROOT=${SERVER_ROOT}"
 echo ""
 
-# ── Pre-deploy DB backup (deploy-triggered, slot-deduped) ──────────
-# Policy: max one backup per slot (morning/noon/night) per day, only on
-# days with deploys. Runs BEFORE migrations touch anything. Non-blocking:
-# a wireguard blip must not cancel a deploy, but the warning is loud.
-if [ -x "scripts/backup-db.sh" ]; then
-  scripts/backup-db.sh --if-due || echo "⚠️  [deploy] DB backup FAILED — deploy continues, but prod has no fresh restore point"
+# ── Locate canonical packages/database ──────────────────────────────
+# Canonical server layout is <workspace>/hackathon/server; worktrees are
+# <workspace>/wt-*. Walk upward instead of hardcoding ../../packages/database —
+# the old relative path silently skipped migration sync in worktrees.
+find_db_package() {
+  local dir="$SERVER_ROOT"
+  local i
+  for i in 1 2 3 4 5; do
+    if [ -d "$dir/packages/database" ]; then
+      printf '%s\n' "$dir/packages/database"
+      return 0
+    fi
+    dir="$(dirname "$dir")"
+  done
+  return 1
+}
+
+DB_PACKAGE="${DATABASE_PACKAGE_DIR:-}"
+if [ -z "$DB_PACKAGE" ]; then
+  DB_PACKAGE="$(find_db_package)" || fail "packages/database not found above $SERVER_ROOT; set DATABASE_PACKAGE_DIR"
+fi
+[ -d "$DB_PACKAGE" ] || fail "DATABASE_PACKAGE_DIR does not exist: $DB_PACKAGE"
+echo "Using database package: $DB_PACKAGE"
+
+# ── DB repo safety: prod migrations must come from clean main ───────
+if git -C "$DB_PACKAGE" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  DB_BRANCH="$(git -C "$DB_PACKAGE" branch --show-current 2>/dev/null || true)"
+  DB_DIRTY="$(git -C "$DB_PACKAGE" status --porcelain 2>/dev/null || true)"
+  if [ "$DB_BRANCH" != "main" ] && [ "${ALLOW_NONMAIN_DATABASE:-0}" != "1" ]; then
+    fail "packages/database is on branch '$DB_BRANCH', not main. Merge first or set ALLOW_NONMAIN_DATABASE=1 consciously."
+  fi
+  if [ -n "$DB_DIRTY" ] && [ "${ALLOW_DIRTY_DATABASE:-0}" != "1" ]; then
+    git -C "$DB_PACKAGE" status --short >&2 || true
+    fail "packages/database is dirty. Commit/merge migration work first or set ALLOW_DIRTY_DATABASE=1 consciously."
+  fi
+fi
+
+# ── Runtime/migration version coupling ──────────────────────────────
+# release_command migrates prod to the contract graph from packages/database,
+# while the app runtime verifies the marker against the npm-pinned
+# @agentbadge/database contract. If those versions diverge, a deploy can
+# migrate prod forward and boot an app whose runtime contract is behind.
+SERVER_DB_PIN="$(node -p "require('./package.json').dependencies['@agentbadge/database'] || ''" 2>/dev/null || true)"
+DB_PACKAGE_VERSION="$(node -p "require('$DB_PACKAGE/package.json').version" 2>/dev/null || true)"
+if [ -n "$SERVER_DB_PIN" ] && [ -n "$DB_PACKAGE_VERSION" ] && [ "$SERVER_DB_PIN" != "$DB_PACKAGE_VERSION" ] && [ "${ALLOW_DATABASE_PACKAGE_SKEW:-0}" != "1" ]; then
+  fail "@agentbadge/database pin mismatch: server=$SERVER_DB_PIN, packages/database=$DB_PACKAGE_VERSION. Publish+bump the server pin first, or set ALLOW_DATABASE_PACKAGE_SKEW=1 only after proving the contract hash is unchanged."
+fi
+
+# ── Server checkout safety ──────────────────────────────────────────
+SERVER_BRANCH="$(git branch --show-current 2>/dev/null || true)"
+SERVER_DIRTY="$(git status --porcelain 2>/dev/null || true)"
+if [ "$SERVER_BRANCH" != "main" ]; then
+  AHEAD_BEHIND="$(git rev-list --left-right --count main...HEAD 2>/dev/null || echo '? ?')"
+  MAIN_ONLY="$(printf '%s' "$AHEAD_BEHIND" | awk '{print $1}')"
+  BRANCH_ONLY="$(printf '%s' "$AHEAD_BEHIND" | awk '{print $2}')"
+  if [ "${ALLOW_WORKTREE_DEPLOY:-0}" != "1" ]; then
+    fail "server checkout is branch '$SERVER_BRANCH' (ahead=${BRANCH_ONLY:-?}, behind-main=${MAIN_ONLY:-?}). Production deploys must come from merged main; use ALLOW_WORKTREE_DEPLOY=1 only as a conscious override."
+  fi
+  warn "deploying non-main server checkout '$SERVER_BRANCH' (ahead=${BRANCH_ONLY:-?}, behind-main=${MAIN_ONLY:-?}) because ALLOW_WORKTREE_DEPLOY=1"
+fi
+if [ -n "$SERVER_DIRTY" ] && [ "${ALLOW_DIRTY_DEPLOY:-0}" != "1" ]; then
+  git status --short >&2 || true
+  fail "server checkout is dirty. Commit/stash first or set ALLOW_DIRTY_DEPLOY=1 consciously."
 fi
 
 # ── Sync prisma migration assets → tracked deploy/database/ ─────────
 # Migrations run on the fly release machine from /app/deploy/database
 # (see fly.toml release_command). The dir is COMMITTED — CI checkouts must
 # carry it too, so commit the diff after syncing schema/migration changes.
+command -v rsync >/dev/null 2>&1 || fail "rsync is required for deploy/database sync"
 DEPLOY_DB="deploy/database"
-if [ -d "../../packages/database" ]; then
-  mkdir -p "$DEPLOY_DB/src"
-  # prisma db migrate needs the full emit output (contract.prisma + emitted
-  # contract.json/contract.d.ts/db.ts) — sync the whole dir, file-by-file
-  # copies kept hitting missing-artifact errors on the release machine.
-  rsync -a --delete "../../packages/database/src/prisma/" "$DEPLOY_DB/src/prisma/"
-  # Migration graph lives in migrations/: app/<name>/ edges + refs/db.json
-  # pointers + snapshots/<hash>/ contract snapshots. Without it prisma sees
-  # an empty graph and fails with MIGRATION.MARKER_MISMATCH.
-  rsync -a --delete "../../packages/database/migrations/" "$DEPLOY_DB/migrations/"
-  rsync -a "../../packages/database/package.json" "$DEPLOY_DB/"
-  cat > "$DEPLOY_DB/prisma.config.ts" <<'EOF'
+mkdir -p "$DEPLOY_DB/src"
+# prisma db migrate needs the full emit output (contract.prisma + emitted
+# contract.json/contract.d.ts/db.ts) — sync the whole dir, file-by-file
+# copies kept hitting missing-artifact errors on the release machine.
+rsync -a --delete "$DB_PACKAGE/src/prisma/" "$DEPLOY_DB/src/prisma/"
+# Migration graph lives in migrations/: app/<name>/ edges + refs/db.json
+# pointers + snapshots/<hash>/ contract snapshots. Without it prisma sees
+# an empty graph and fails with MIGRATION.MARKER_MISMATCH.
+rsync -a --delete "$DB_PACKAGE/migrations/" "$DEPLOY_DB/migrations/"
+rsync -a "$DB_PACKAGE/package.json" "$DEPLOY_DB/"
+cat > "$DEPLOY_DB/prisma.config.ts" <<'EOF'
 import { definePrismaConfig } from '@prisma/cli-engine';
 import { defineConfig as ormConfig } from '@prisma/orm-postgres/config';
 
@@ -63,12 +134,59 @@ export default definePrismaConfig({
   }),
 });
 EOF
+
+MIRROR_DIFF="$(git status --porcelain -- "$DEPLOY_DB" 2>/dev/null || true)"
+if [ -n "$MIRROR_DIFF" ] && [ "${ALLOW_UNCOMMITTED_MIGRATION_SYNC:-0}" != "1" ]; then
+  printf '%s\n' "$MIRROR_DIFF" >&2
+  fail "deploy/database sync produced uncommitted changes. Commit that diff first, or set ALLOW_UNCOMMITTED_MIGRATION_SYNC=1 only for a conscious emergency deploy."
+fi
+
+# ── Pre-deploy DB backup (deploy-triggered, slot-deduped) ──────────
+# Policy: max one backup per slot (morning/noon/night) per day, only on
+# days with deploys. Runs BEFORE migrations touch anything. Non-blocking:
+# a wireguard blip must not cancel a deploy, but the warning is loud.
+if [ -x "scripts/backup-db.sh" ]; then
+  scripts/backup-db.sh --if-due || echo "⚠️  [deploy] DB backup FAILED — deploy continues, but prod has no fresh restore point"
+else
+  warn "scripts/backup-db.sh missing or not executable — deploy continues without a fresh restore point"
 fi
 
 # ── Deploy ──────────────────────────────────────────────────────────
 
-exec fly deploy \
+flyctl deploy \
   --build-arg "APP_VERSION=${APP_VERSION}" \
   --build-arg "GIT_COMMIT=${GIT_COMMIT}" \
   --build-arg "BUILD_DATE=${BUILD_DATE}" \
   "$@"
+
+# ── Post-deploy verification ────────────────────────────────────────
+if [ "${SKIP_POST_DEPLOY_VERIFY:-0}" = "1" ]; then
+  warn "post-deploy verification skipped because SKIP_POST_DEPLOY_VERIFY=1"
+  exit 0
+fi
+
+echo "Verifying Fly machine invariant: exactly one started app machine in ams..."
+machines_ok=0
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  if flyctl machines list -a agent-passport-hedera --json 2>/dev/null | node -e 'const fs=require("fs"); const m=JSON.parse(fs.readFileSync(0,"utf8")); console.log(m.map(x=>[x.id,x.state,x.region])); if(!(m.length===1&&m[0].state==="started"&&m[0].region==="ams"))process.exit(1)'; then
+    machines_ok=1
+    break
+  fi
+  sleep 5
+done
+[ "$machines_ok" = "1" ] || fail "expected exactly one machine object: started in ams; see docs/DEPLOY/FLY/single-machine-ams.md"
+
+if command -v curl >/dev/null 2>&1; then
+  echo "Verifying public /health..."
+  ok=0
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    if curl -fsSL --max-time 20 https://agent-passport-hedera.fly.dev/health 2>/dev/null | node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(0,"utf8")); console.log(`status=${d.status} db=${d.db} version=${d.version}`); if(d.status!=="healthy"||d.db!=="up")process.exit(1)'; then
+      ok=1
+      break
+    fi
+    sleep 5
+  done
+  [ "$ok" = "1" ] || fail "public /health did not become healthy after deploy"
+fi
+
+echo "Deploy verification passed."

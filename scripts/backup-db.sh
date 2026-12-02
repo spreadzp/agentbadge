@@ -8,9 +8,9 @@
 #
 # Slot logic (per owner policy): backups are deploy-triggered, not cronned —
 # at most one backup per slot per day, and only when deploys happen:
-#   morning  06:00–13:59   → backup-YYYYMMDD-morning.sql.gz
-#   noon     14:00–21:59   → backup-YYYYMMDD-noon.sql.gz
-#   night    22:00–05:59   → backup-YYYYMMDD-night.sql.gz
+#   morning  06:00–13:59   → backup-YYYY-MM-DD-morning.sql.gz
+#   noon     14:00–21:59   → backup-YYYY-MM-DD-noon.sql.gz
+#   night    22:00–05:59   → backup-YYYY-MM-DD-night.sql.gz
 # If the current slot's file already exists, the run is a no-op.
 #
 # Usage:
@@ -18,23 +18,47 @@
 #   ./scripts/backup-db.sh --force      # always dump (adds -HHMM suffix on collision)
 #
 # Env overrides:
-#   BACKUP_DIR   — target dir (default: ../../docs/BACKUPs relative to repo root)
-#   KEEP_BACKUPS — retention count (default: 30)
+#   BACKUP_DIR           — target dir (default: <workspace>/docs/BACKUPs)
+#   KEEP_BACKUPS         — retention count (default: 30)
+#   DATABASE_DEPLOYER_ENV — explicit path to packages/database/.env.deployer
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR/.."
+SERVER_ROOT="$PWD"
 
-BACKUP_DIR="${BACKUP_DIR:-$PWD/../../docs/BACKUPs}"
+# Canonical server layout is <workspace>/hackathon/server; worktrees are
+# <workspace>/wt-*. Walk upward instead of hardcoding ../../packages/database.
+find_deployer_env() {
+  local dir="$SERVER_ROOT"
+  local i
+  for i in 1 2 3 4 5; do
+    if [ -f "$dir/packages/database/.env.deployer" ]; then
+      printf '%s\n' "$dir/packages/database/.env.deployer"
+      return 0
+    fi
+    dir="$(dirname "$dir")"
+  done
+  return 1
+}
+
+DEPLOYER_ENV="${DATABASE_DEPLOYER_ENV:-}"
+if [ -z "$DEPLOYER_ENV" ]; then
+  DEPLOYER_ENV="$(find_deployer_env || true)"
+fi
+[ -n "$DEPLOYER_ENV" ] || { echo "[backup-db] ERROR: packages/database/.env.deployer not found; set DATABASE_DEPLOYER_ENV"; exit 1; }
+
+DB_PACKAGE_DIR="$(cd "$(dirname "$DEPLOYER_ENV")" && pwd)"
+WORKSPACE_ROOT="$(cd "$DB_PACKAGE_DIR/../.." && pwd)"
+BACKUP_DIR="${BACKUP_DIR:-$WORKSPACE_ROOT/docs/BACKUPs}"
 KEEP_BACKUPS="${KEEP_BACKUPS:-30}"
-DEPLOYER_ENV="../../packages/database/.env.deployer"
 PG_APP="agentbadge-pg-vm"
 FORCE=0
 [ "${1:-}" = "--force" ] && FORCE=1
 
 # ── slot calculation ────────────────────────────────────────────────
-HOUR=$(date +%H | sed 's/^0//')
+HOUR=$((10#$(date +%H)))
 if   [ "$HOUR" -ge 6 ]  && [ "$HOUR" -lt 14 ]; then SLOT="morning"; SDATE=$(date +%Y-%m-%d)
 elif [ "$HOUR" -ge 14 ] && [ "$HOUR" -lt 22 ]; then SLOT="noon";    SDATE=$(date +%Y-%m-%d)
 elif [ "$HOUR" -ge 22 ]; then SLOT="night"; SDATE=$(date +%Y-%m-%d)

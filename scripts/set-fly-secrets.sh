@@ -81,8 +81,12 @@ OPTIONAL_SECRETS=(
   BASE_EVENT_LOG_ADDRESS
   DATABASE_ENABLED
   DATABASE_URL
-  # NOTE: DIRECT_URL is intentionally NOT whitelisted — it is the unpooled
-  # migration URL and stays local in .env.deployer (see packages/database/RUNBOOK.md)
+  # DIRECT_URL is migration-only (release_command); runtime db.ts uses
+  # DATABASE_URL. Fly secrets are app-wide, so the release machine cannot
+  # receive it without the app technically having it too — but it must stay
+  # set or release_command falls back to the pooled/proxy URL. It is usually
+  # managed from packages/database/.env.deployer rather than server .env.
+  DIRECT_URL
 
   # ── bStock delta tracker (EPIC-141) ──
   BSTOCK_ENABLED
@@ -251,10 +255,37 @@ if [ -f "$FXDELTA_ENV_FILE" ]; then
   parse_env "$FXDELTA_ENV_FILE"
 fi
 
+# Migration-only DIRECT_URL canonical source is packages/database/.env.deployer.
+# Load only that one key (never echo it); do not overlay the whole deployer env.
+if [ -z "${DIRECT_URL:-}" ]; then
+  dir="${SCRIPT_DIR}/.."
+  for _ in 1 2 3 4 5; do
+    candidate="$dir/packages/database/.env.deployer"
+    if [ -f "$candidate" ]; then
+      line="$(grep -E '^DIRECT_URL=' "$candidate" | head -1 || true)"
+      if [ -n "$line" ]; then
+        value="${line#DIRECT_URL=}"
+        value="${value%\r}"
+        value="${value#\"}"
+        value="${value%\"}"
+        value="${value#'}"
+        value="${value%'}"
+        export DIRECT_URL="$value"
+        info "Optional: DIRECT_URL loaded from packages/database/.env.deployer"
+      fi
+      break
+    fi
+    dir="$(dirname "$dir")"
+  done
+fi
+
 # ── Guard: never push a local DB URL over the production one ─────────
 
 if [[ "${DATABASE_URL:-}" =~ @(localhost|127\.0\.0\.1)[:/] ]]; then
   error "DATABASE_URL in .env points to localhost — refusing to push it to Fly. Remove DATABASE_URL from .env (or drop it from the push list) and re-run."
+fi
+if [[ "${DIRECT_URL:-}" =~ @(localhost|127\.0\.0\.1)[:/] ]]; then
+  error "DIRECT_URL points to localhost — refusing to push it to Fly. Use the fly internal/direct URL from packages/database/.env.deployer."
 fi
 
 # ── Validate all required keys are present ────────────────────────────
@@ -342,5 +373,5 @@ done
 echo ""
 info "All secrets staged. Deploy to apply:"
 echo ""
-echo "  flyctl deploy"
+echo "  bash scripts/deploy.sh"
 echo ""
