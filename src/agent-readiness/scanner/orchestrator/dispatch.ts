@@ -30,8 +30,11 @@ export async function fetchResource(
   endpointProbeContext?: EndpointProbeContext,
   operationalDiscoveryContext?: OperationalDiscoveryContext,
   credentialSecurityContext?: CredentialSecurityContext,
+  submittedPath?: string,
 ): Promise<ResponseSnapshot | null> {
-  const cacheKey = `${baseUrl}/${resource}`;
+  const cacheKey = resource === "x402"
+    ? `${baseUrl}/${resource}/${submittedPath ?? ""}`
+    : `${baseUrl}/${resource}`;
   if (cache) {
     const cached = await cache.get(cacheKey);
     if (cached) return cached;
@@ -47,6 +50,7 @@ export async function fetchResource(
   const handler = RESOURCE_HANDLERS[resource];
   const ctx: FetchContext = {
     baseUrl,
+    submittedPath,
     auth: authContext,
     endpointProbe: endpointProbeContext,
     operationalDiscovery: operationalDiscoveryContext,

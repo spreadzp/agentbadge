@@ -6,6 +6,7 @@ import {
   acceptsFromPaymentPayload,
   probePayTosDivergent,
   fetchX402Discovery,
+  whitelistedProbeHeaders,
 } from "../../../src/agent-readiness/scanner/fetchers/x402-fetcher";
 
 const ADDR_A = "0xaaaabbbbccccddddeeeeffff0000111122223333";
@@ -83,6 +84,31 @@ describe("acceptsFromPaymentPayload", () => {
     expect(acceptsFromPaymentPayload({}, null)).toBeNull();
     expect(acceptsFromPaymentPayload({}, "not json")).toBeNull();
     expect(acceptsFromPaymentPayload({ "payment-required": "!!!notb64" }, null)).toBeNull();
+  });
+});
+
+describe("whitelistedProbeHeaders", () => {
+  it("keeps only payment-signal headers and bounds values", () => {
+    const longValue = "x".repeat(5000);
+    const out = whitelistedProbeHeaders({
+      "payment-required": "b64",
+      "www-authenticate": "Payment request=\"b64\"",
+      "content-type": "application/json",
+      "x-payment-response": longValue,
+      "set-cookie": "secret=1",
+      authorization: "Bearer secret",
+    });
+
+    expect(out).toEqual({
+      "payment-required": "b64",
+      "www-authenticate": "Payment request=\"b64\"",
+      "content-type": "application/json",
+      "x-payment-response": "x".repeat(4096),
+    });
+  });
+
+  it("returns undefined when no whitelisted headers are present", () => {
+    expect(whitelistedProbeHeaders({ "set-cookie": "secret=1" })).toBeUndefined();
   });
 });
 
@@ -165,5 +191,72 @@ describe("fetchX402Discovery — probe orchestration", () => {
       }),
     });
     expect(r.probes[0].divergent).toBe(true);
+  });
+
+  it("SLICE-234-43: manifest absent + submittedPath 402 → probes submitted path first", async () => {
+    const calls: string[] = [];
+    const r = await fetchX402Discovery("http://localhost:1", {
+      submittedPath: "/v1/census",
+      manifestResult: { status: 404, body: "Not Found", resolvedIp: null },
+      probeFn: async (_base, path) => {
+        calls.push(path);
+        return { status: 402, observedAt: "t", accepts: [{ payTo: ADDR_A }] };
+      },
+    });
+
+    expect(r.manifest).toBeNull();
+    expect(calls).toEqual(["/v1/census", "/v1/census"]);
+    expect(r.probes).toHaveLength(1);
+    expect(r.probes[0].endpoint).toBe("/v1/census");
+    expect(r.probes[0].attempts).toHaveLength(2);
+  });
+
+  it("SLICE-234-43: submittedPath dedupes the same manifest candidate", async () => {
+    const calls: string[] = [];
+    const r = await fetchX402Discovery("http://localhost:1", {
+      submittedPath: "/v1/census",
+      manifestResult: {
+        status: 200,
+        body: JSON.stringify({ services: [{ method: "GET", path: "/v1/census" }] }),
+        resolvedIp: null,
+      },
+      probeFn: async (_base, path) => {
+        calls.push(path);
+        return { status: 402, observedAt: "t", accepts: [{ payTo: ADDR_A }] };
+      },
+    });
+
+    expect(calls).toEqual(["/v1/census", "/v1/census"]);
+    expect(r.probes).toHaveLength(1);
+  });
+
+  it("SLICE-234-43: root submittedPath is normalized away — no no-op probe", async () => {
+    const calls: string[] = [];
+    const r = await fetchX402Discovery("http://localhost:1", {
+      submittedPath: "/",
+      manifestResult: { status: 404, body: "Not Found", resolvedIp: null },
+      probeFn: async (_base, path) => {
+        calls.push(path);
+        return { status: 402, observedAt: "t", accepts: [{ payTo: ADDR_A }] };
+      },
+    });
+
+    expect(calls).toEqual([]);
+    expect(r.probes).toEqual([]);
+  });
+
+  it("SLICE-234-43: non-402 submittedPath is probed once and not retained", async () => {
+    const calls: string[] = [];
+    const r = await fetchX402Discovery("http://localhost:1", {
+      submittedPath: "/x",
+      manifestResult: { status: 404, body: "Not Found", resolvedIp: null },
+      probeFn: async (_base, path) => {
+        calls.push(path);
+        return { status: 200, observedAt: "t", accepts: null };
+      },
+    });
+
+    expect(calls).toEqual(["/x"]);
+    expect(r.probes).toEqual([]);
   });
 });

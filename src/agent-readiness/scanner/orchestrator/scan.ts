@@ -58,6 +58,7 @@ export async function scanDomain(
 
   const baseUrl = `${parsed.protocol}//${parsed.host}`;
   const domain = parsed.hostname;
+  const submittedPath = parsed.pathname === "/" ? undefined : parsed.pathname;
 
   // Resolve and pin DNS
   await resolveAndPin(domain);
@@ -96,7 +97,17 @@ export async function scanDomain(
   const sequentialResources = resources.filter((r) => !PARALLEL_RESOURCES.includes(r));
 
   await Promise.all(parallelResources.map(async (resource) => {
-    const result = await fetchResource(resource, baseUrl, rateLimiter, cache);
+    const result = await fetchResource(
+      resource,
+      baseUrl,
+      rateLimiter,
+      cache,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      submittedPath,
+    );
     snapshots[resource] = result;
     completed++;
     opts?.onProgress?.(resource, completed, total);
@@ -125,7 +136,7 @@ export async function scanDomain(
     const csCtx: CredentialSecurityContext | undefined = resource === "credential_security"
       ? { oauthBody: snapshots["oauth_authorization_server"]?.body ?? null, openapiBody: snapshots["openapi"]?.body ?? null }
       : undefined;
-    const result = await fetchResource(resource, baseUrl, rateLimiter, cache, authContext, epCtx, odCtx, csCtx);
+    const result = await fetchResource(resource, baseUrl, rateLimiter, cache, authContext, epCtx, odCtx, csCtx, submittedPath);
     snapshots[resource] = result;
     completed++;
     opts?.onProgress?.(resource, completed, total);

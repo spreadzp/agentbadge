@@ -102,6 +102,7 @@ export interface CredentialSecurityContext {
 /** Per-fetch context handed to every resource handler. */
 export interface FetchContext {
   baseUrl: string;
+  submittedPath?: string;
   auth?: AuthProbeContext;
   endpointProbe?: EndpointProbeContext;
   operationalDiscovery?: OperationalDiscoveryContext;

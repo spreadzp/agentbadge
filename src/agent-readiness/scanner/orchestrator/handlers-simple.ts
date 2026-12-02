@@ -48,8 +48,8 @@ export const simpleHandlers: Record<string, ResourceHandler> = {
   // SLICE-258-4: body carries manifest + live-402 double-probe results —
   // the semantic checker needs both (live402 authoritative, manifest hint).
   // url/status stay manifest-derived so existing x402 rules are unchanged.
-  x402: async ({ baseUrl }) => {
-    const r = await fetchX402Discovery(baseUrl);
+  x402: async ({ baseUrl, submittedPath }) => {
+    const r = await fetchX402Discovery(baseUrl, { submittedPath });
     return r.body !== null
       ? createSnapshot({
           url: r.url,

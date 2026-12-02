@@ -135,7 +135,7 @@ export class SnapshotCache {
     if (this.shared) {
       const { domain, resource: parsed } = splitCacheKey(url);
       const res = resource ?? parsed;
-      await this.shared.set(sharedKey(domain, res), snapshot, {
+      await this.shared.set(sharedKey(domain, parsed), snapshot, {
         ttlSec: RESOURCE_TTL_SEC[res] ?? DEFAULT_TTL_SEC,
         tags: [`domain:${domain}`],
       });

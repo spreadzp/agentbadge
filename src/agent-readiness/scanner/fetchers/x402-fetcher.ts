@@ -18,6 +18,7 @@ import { safeFetch } from "../ssrf/safe-fetch";
 import { resolveAndPin } from "../ssrf/dns-pin";
 import { fetchPinned } from "../ssrf/pinned-fetch";
 import { sha256 } from "./robots-fetcher";
+import { mergeProbeCandidates } from "./x402-probe-candidates";
 import {
   parsePaymentChallengeQuotes,
   mppQuotesDivergent,
@@ -28,6 +29,8 @@ import {
   paymentPayloadDocs,
   type OfferReceiptSummary,
 } from "./offer-receipt-extension";
+
+export { pickProbeCandidates } from "./x402-probe-candidates";
 
 export interface X402ProbeAccept {
   scheme?: string;
@@ -41,6 +44,7 @@ export interface X402ProbeAttempt {
   /** HTTP status; 0 on transport failure. */
   status: number;
   observedAt: string;
+  headers?: Record<string, string>;
   /** Decoded accepts[] when the 402 carried parseable payment payload, else null. */
   accepts: X402ProbeAccept[] | null;
   /**
@@ -86,37 +90,6 @@ export type ProbeFn = (
 ) => Promise<X402ProbeAttempt>;
 
 const PROBE_TIMEOUT_MS = 8_000;
-const MAX_PROBE_CANDIDATES = 3;
-
-// ─── Manifest → probe candidates ────────────────────────────────────────────
-
-/**
- * Paid endpoints declared by the manifest. Only same-origin absolute
- * paths (`/x`) — a manifest is untrusted content and must never steer
- * the scanner to another origin. GET/POST only; default GET.
- */
-export function pickProbeCandidates(manifest: unknown): { path: string; method: "GET" | "POST" }[] {
-  if (typeof manifest !== "object" || manifest === null) return [];
-  const services = (manifest as Record<string, unknown>).services;
-  if (!Array.isArray(services)) return [];
-
-  const seen = new Set<string>();
-  const out: { path: string; method: "GET" | "POST" }[] = [];
-  for (const s of services) {
-    if (out.length >= MAX_PROBE_CANDIDATES) break;
-    if (typeof s !== "object" || s === null) continue;
-    const path = (s as Record<string, unknown>).path;
-    if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//")) continue;
-    const rawMethod = (s as Record<string, unknown>).method;
-    const method = typeof rawMethod === "string" ? rawMethod.toUpperCase() : "GET";
-    if (method !== "GET" && method !== "POST") continue;
-    const key = `${method} ${path}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ path, method });
-  }
-  return out;
-}
 
 // ─── 402 → accepts[] decoding ───────────────────────────────────────────────
 
@@ -144,6 +117,29 @@ export function acceptsFromPaymentPayload(
 
 // ─── Probe transport ────────────────────────────────────────────────────────
 
+const PROBE_HEADER_ALLOWLIST = [
+  "payment-required",
+  "payment-signature",
+  "www-authenticate",
+  "x-payment",
+  "x-payment-response",
+  "content-type",
+] as const;
+const MAX_PROBE_HEADER_VALUE = 4096;
+
+export function whitelistedProbeHeaders(
+  headers: Record<string, string>,
+): Record<string, string> | undefined {
+  const out: Record<string, string> = {};
+  for (const key of PROBE_HEADER_ALLOWLIST) {
+    const value = headers[key];
+    if (typeof value !== "string") continue;
+    out[key] = value.slice(0, MAX_PROBE_HEADER_VALUE);
+    if (Object.keys(out).length >= 8) break;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 async function probeOnce(baseUrl: string, path: string, method: "GET" | "POST"): Promise<X402ProbeAttempt> {
   const url = `${baseUrl}${path}`;
   const observedAt = new Date().toISOString();
@@ -163,6 +159,7 @@ async function probeOnce(baseUrl: string, path: string, method: "GET" | "POST"):
     return {
       status: response.status,
       observedAt,
+      headers: whitelistedProbeHeaders(headers),
       accepts: response.status === 402 ? acceptsFromPaymentPayload(headers, bodyText) : null,
       mppQuotes:
         response.status === 402
@@ -209,6 +206,8 @@ export function probePayTosDivergent(a: X402ProbeAttempt, b: X402ProbeAttempt): 
 // ─── Main fetcher ───────────────────────────────────────────────────────────
 
 export interface X402DiscoveryOpts {
+  /** Non-root same-origin path submitted by the scan caller; probed before manifest candidates. */
+  submittedPath?: string;
   /** Test seam: replaces the real pinned probe transport. */
   probeFn?: ProbeFn;
   /** Test seam: skips the manifest fetch, supplies the result directly. */
@@ -256,21 +255,19 @@ export async function fetchX402Discovery(
   }
 
   const probes: X402DoubleProbe[] = [];
-  if (manifest !== null) {
-    const doProbe = opts.probeFn ?? probeOnce;
-    for (const { path, method } of pickProbeCandidates(manifest)) {
-      const first = await doProbe(baseUrl, path, method);
-      if (first.status !== 402) continue;
-      const second = await doProbe(baseUrl, path, method);
-      probes.push({
-        endpoint: path,
-        method,
-        attempts: [first, second],
-        divergent: probePayTosDivergent(first, second),
-        mppDivergent: mppQuotesDivergent(first.mppQuotes, second.mppQuotes),
-      });
-      break; // D-258-Q12: two probes on ONE endpoint
-    }
+  const doProbe = opts.probeFn ?? probeOnce;
+  for (const { path, method } of mergeProbeCandidates(manifest, opts.submittedPath)) {
+    const first = await doProbe(baseUrl, path, method);
+    if (first.status !== 402) continue;
+    const second = await doProbe(baseUrl, path, method);
+    probes.push({
+      endpoint: path,
+      method,
+      attempts: [first, second],
+      divergent: probePayTosDivergent(first, second),
+      mppDivergent: mppQuotesDivergent(first.mppQuotes, second.mppQuotes),
+    });
+    break; // D-258-Q12: two probes on ONE endpoint
   }
 
   return {

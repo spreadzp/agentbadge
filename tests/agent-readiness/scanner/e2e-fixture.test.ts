@@ -40,6 +40,7 @@ vi.mock("../../../src/agent-readiness/scanner/ssrf/pinned-fetch", () => ({
 }));
 
 import { resolve4, resolve6 } from "node:dns/promises";
+import { InMemoryCache } from "@agentbadge/cache";
 import { scanDomain } from "../../../src/agent-readiness/scanner/orchestrator";
 import { serializeSourceState } from "../../../src/agent-readiness/scanner/source-state";
 
@@ -57,6 +58,7 @@ const PUBLIC_IP = "93.184.216.34";
 
 let server: Server;
 let baseUrl: string;
+const x402ProbeHits = new Map<string, number>();
 
 function serveFile(reqPath: string): { status: number; body: Buffer; contentType: string } {
   try {
@@ -75,6 +77,17 @@ beforeAll(async () => {
   server = createServer((req, res) => {
     const url = req.url ?? "/";
     let reqPath = url;
+
+    if (url === "/v1/census" || url === "/v1/other") {
+      x402ProbeHits.set(url, (x402ProbeHits.get(url) ?? 0) + 1);
+      const challenge = Buffer.from(JSON.stringify({
+        x402Version: 2,
+        accepts: [{ scheme: "exact", network: "eip155:5042", asset: "USDC", payTo: "0xaaaabbbbccccddddeeeeffff0000111122223333" }],
+      })).toString("base64");
+      res.writeHead(402, { "Content-Type": "application/json", "PAYMENT-REQUIRED": challenge });
+      res.end("{}");
+      return;
+    }
 
     // Map URL paths to fixture files
     if (url === "/robots.txt") reqPath = "robots.txt";
@@ -190,17 +203,11 @@ describe("E2E: Fixture Site Scanner", () => {
 
   it("noCache re-scan refetches all resources", async () => {
     const first = await scanDomain(baseUrl);
-    const firstFetchTimes = Object.fromEntries(
-      Object.entries(first.snapshots).map(([k, v]) => [k, v?.fetchTimeMs]),
-    );
 
     // Small delay to ensure fetchTimeMs differs
     await new Promise((r) => setTimeout(r, 10));
 
     const second = await scanDomain(baseUrl, { noCache: true });
-    const secondFetchTimes = Object.fromEntries(
-      Object.entries(second.snapshots).map(([k, v]) => [k, v?.fetchTimeMs]),
-    );
 
     // Body hashes should be the same (same content)
     // Only check the original 5 resources have matching body hashes —
@@ -255,5 +262,49 @@ describe("E2E: Fixture Site Scanner", () => {
     const mcp = result.snapshots.mcp;
     expect(mcp).not.toBeNull();
     expect(mcp!.status).toBe(200);
+  });
+
+  it("SLICE-234-43: scanDomain passes submitted path into the x402 fallback probe", async () => {
+    const result = await scanDomain(`${baseUrl}/v1/census`, {
+      resources: ["x402"],
+      noCache: true,
+    });
+
+    const x402 = result.snapshots.x402;
+    expect(x402).not.toBeNull();
+    const payload = JSON.parse(x402!.body!) as {
+      manifest: unknown;
+      probes: { endpoint: string; attempts: { status: number }[] }[];
+    };
+    expect(payload.manifest).toBeNull();
+    expect(payload.probes).toHaveLength(1);
+    expect(payload.probes[0].endpoint).toBe("/v1/census");
+    expect(payload.probes[0].attempts.map((a) => a.status)).toEqual([402, 402]);
+  });
+
+  it("SLICE-234-43: x402 cache key includes submittedPath across scans", async () => {
+    x402ProbeHits.clear();
+    const provider = new InMemoryCache({ sweepIntervalMs: 0 });
+
+    await scanDomain(`${baseUrl}/v1/census`, {
+      resources: ["x402"],
+      cacheProvider: provider,
+    });
+    expect(x402ProbeHits.get("/v1/census")).toBe(2);
+
+    // Same submitted path → shared-cache hit, no repeated probes.
+    await scanDomain(`${baseUrl}/v1/census`, {
+      resources: ["x402"],
+      cacheProvider: provider,
+    });
+    expect(x402ProbeHits.get("/v1/census")).toBe(2);
+
+    // A different submitted path on the same origin must not reuse the
+    // /v1/census snapshot as stale evidence.
+    await scanDomain(`${baseUrl}/v1/other`, {
+      resources: ["x402"],
+      cacheProvider: provider,
+    });
+    expect(x402ProbeHits.get("/v1/other")).toBe(2);
   });
 });
