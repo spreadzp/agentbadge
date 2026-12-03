@@ -68,12 +68,17 @@ import { createFindAnchor, createMirrorLogs } from "../src/server/lib/verify/fin
 const args = process.argv.slice(2);
 const LOCAL = args.includes("--local");
 const LIVE = args.includes("--live");
+const SEED_ONLY = args.includes("--seed-only");
 if (LOCAL === LIVE) {
-  console.error("usage: bun scripts/asset-lineage-e2e-dogfood.ts --local | --live --yes [--shipment-id=devin-test-239-...]");
+  console.error("usage: bun scripts/asset-lineage-e2e-dogfood.ts --local | --live --yes [--seed-only] [--shipment-id=devin-test-239-...]");
   process.exit(1);
 }
 if (LIVE && !args.includes("--yes")) {
   console.error("live mode requires --yes — it writes ledger/asset rows and spends anchor gas");
+  process.exit(1);
+}
+if (SEED_ONLY && LOCAL) {
+  console.error("--seed-only is meaningless in --local mode (no persistence to seed)");
   process.exit(1);
 }
 
@@ -225,10 +230,12 @@ async function main() {
   if (net.name === "mainnet") fail("dogfood anchors are testnet-only");
   const chain = arcChainFor(net.chain.caip2);
   const read = publicClient(net);
-  const opsPrivateKey = LOCAL ? LOCAL_OPS_KEY : opsKey();
+  // seed-only never signs/seals/anchors — dummy local keys are structurally
+  // fine there (never chain-touching); live commitment mode requires real ones.
+  const opsPrivateKey = LOCAL ? LOCAL_OPS_KEY : (opsKey() ?? (SEED_ONLY ? LOCAL_OPS_KEY : null));
   const ops = keyWallet(opsPrivateKey, chain, net.chain.rpcUrl);
-  if (!ops.wallet || !ops.account) fail("ARC_OPS_KEY missing — ops authority required for anchors");
-  const signerKey = LOCAL ? LOCAL_SIGNER_KEY : process.env.ARC_VERDICT_SIGNER_KEY;
+  if ((!ops.wallet || !ops.account) && !SEED_ONLY) fail("ARC_OPS_KEY missing — ops authority required for anchors");
+  const signerKey = LOCAL ? LOCAL_SIGNER_KEY : (process.env.ARC_VERDICT_SIGNER_KEY ?? (SEED_ONLY ? LOCAL_SIGNER_KEY : undefined));
   if (!signerKey) fail("ARC_VERDICT_SIGNER_KEY missing — needs the commitment seal signer");
   const signer = createCommitmentSigner(signerKey as `0x${string}`, chain.id);
 
@@ -330,6 +337,23 @@ async function main() {
   mkdirSync(".data/e2e", { recursive: true });
   const commitmentReports = [];
   for (const [i, childId] of childShipmentIds.entries()) {
+    if (SEED_ONLY) {
+      // seed-only: custody events + lineage are what the public replay
+      // surface reads — commitments/anchors are skipped entirely, so no
+      // signer/ops keys or anchor gas are needed on the seeding host.
+      await writeCustodyLifecycle({
+        shipmentId: childId,
+        client: AGENT,
+        receiver: i === 0 ? DEVICE : ORG,
+        receiverType: i === 0 ? "device" : "org",
+        amountUsdc: "0.01",
+        quantity: childSpecs[i]!.quantity,
+        what: `DEVIN-TEST ${childSpecs[i]!.receiverLabel} — ${childSpecs[i]!.quantity}kg`,
+        deps: shipmentDeps,
+      });
+      log(`child custody lifecycle written (seed-only): ${childId}`);
+      continue;
+    }
     const spec = childSpecs[i]!;
     const receiver = i === 0 ? DEVICE : ORG;
     await writeCustodyLifecycle({
@@ -394,7 +418,7 @@ async function main() {
   ]);
 
   const report = {
-    mode: LOCAL ? "local-mock-anchor" : "live-testnet-anchor",
+    mode: LOCAL ? "local-mock-anchor" : SEED_ONLY ? "live-seed-only-no-anchors" : "live-testnet-anchor",
     testDataMarker: "DEVIN-TEST",
     auditGateCaveat: "D-239-Q7 owner waiver — Arc confirm remains deferred audit debt",
     databaseMode,
