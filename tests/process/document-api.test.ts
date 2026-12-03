@@ -12,6 +12,7 @@ import {
   configureAgentAuthForTesting,
   resetAgentAuthForTesting,
 } from "../../src/server/middleware/agent-auth";
+import { securityHeaders } from "../../src/server/middleware/security-headers";
 import {
   documentArtifactCanonicalJson,
   documentArtifactHash,
@@ -108,6 +109,25 @@ describe("document upload HTTP API", () => {
     expect(download.headers.get("content-type")).toBe("application/pdf");
     expect(download.headers.get("content-length")).toBe(String(bytes.byteLength));
     expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes);
+  });
+
+  it("artifact bytes keep sandbox CSP when mounted behind production security headers", async () => {
+    const inner = harness("csp-precedence");
+    const app = new Hono();
+    app.use(securityHeaders());
+    app.route("/", inner.app);
+
+    const bytes = documentBytes("route-csp-html");
+    const artifact = documentArtifactFor(bytes, { mimeType: "text/html" });
+    const res = await postDocument(app, JSON.stringify(documentUploadBody(artifact, bytes)));
+    expect(res.status).toBe(201);
+    const accepted = (await res.json()) as { artifactDigest: string };
+
+    const download = await app.request(`/api/v1/artifacts/${accepted.artifactDigest}/bytes`);
+    expect(download.status).toBe(200);
+    expect(download.headers.get("content-type")).toBe("text/html");
+    expect(download.headers.get("content-security-policy")).toBe("sandbox");
+    expect(download.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
   it("missing transport auth → 401 before artifact validation", async () => {

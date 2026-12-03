@@ -58,7 +58,7 @@ const DOCUMENT_ACCEPTED_EXAMPLE = {
   bytesAttached: false,
   artifactDigest: "0x2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
   contentDigest: "0x9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
-  artifactUri: "https://agentbadge.xyz/api/v1/artifacts/0x9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  artifactUri: "https://agentbadge.xyz/api/v1/artifacts/0x2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
   bytes: 4,
 };
 

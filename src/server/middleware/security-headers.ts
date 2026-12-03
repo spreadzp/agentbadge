@@ -32,7 +32,12 @@ const PERMISSIONS_POLICY = [
 export function securityHeaders(): MiddlewareHandler {
   return async (c, next) => {
     await next();
-    c.header("Content-Security-Policy", CSP_DIRECTIVES);
+    // Route-specific CSP is an intentional stricter/looser contract for that
+    // response (for example attacker-controlled evidence bytes use `sandbox`).
+    // Global headers are defaults, not an override layer.
+    if (!c.res.headers.get("content-security-policy")) {
+      c.header("Content-Security-Policy", CSP_DIRECTIVES);
+    }
     c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     c.header("X-Frame-Options", "DENY");
     c.header("X-Content-Type-Options", "nosniff");
