@@ -1,0 +1,18 @@
+LOCAL-NOTIFY
+TASK: epic-240-reverify
+TEXT:
+EPIC-240 SLICE-240-8 targeted production re-verification on https://agentbadge.xyz — narrow re-check only, no code changes/commit/PR/deploy. No x-sig values, private key material, or capability-file contents are included below.
+
+1 PASS — Health/baseline: GET /health -> 200 {"status":"healthy","version":"0.17.0","buildDate":"2026-12-03","gitCommit":"066c6914","db":"up","cache":{"status":"up","backend":"upstash"}}.
+
+2 PASS — H2 document bytes CSP fix: GET https://agentbadge.xyz/api/v1/artifacts/0x052eda50eb82a8d154afa8882cb024fc0a20129e441ea0a42fb044deca5270fe/bytes -> 200, content-type: text/html, content-security-policy: sandbox, x-content-type-options: nosniff, x-artifact-kind: document-artifact/1, x-artifact-digest: 0x052eda50eb82a8d154afa8882cb024fc0a20129e441ea0a42fb044deca5270fe, x-document-content-digest: 0x3ecf0244642f6f61c495af6f5ff8f6cdc9ead110d851768c9e13396834a1c075; body is the prior DEVIN-TEST CSP probe bytes.
+
+3 PASS — L1 OpenAPI example drift fixed: GET /openapi.json -> 200; POST /api/v1/documents 200/201 examples now use artifactDigest 0x2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824 and artifactUri https://agentbadge.xyz/api/v1/artifacts/0x2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824 (keyed by artifactDigest, not contentDigest 0x9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08). secret-scan:allow
+
+4 PASS — H1 positive measurement ingest proof: capability package validated before use — exact body sha256 matched bodySha256 8b0147fa97f0ea050c0f396b00274f3dc330585621d40014862013dec3f366d4, observation EIP-191 signer over JCS(unsigned observation) recovered to 0x4FA799165bc11E0571829C6fDfc290d9c7425f45, transport x-sig verified against agentbadge-access:v2 for POST /api/v1/measurements with the exact bodyHash, and canonical parsed-body artifact digest matched expected 0xbd7ccae56ef0d3090a48a060ab92e76799b3f05fce6ab9e17c4eb37297737629. One conservative-valid header set was used for a single exact-body POST -> 201 {"ok":true,"duplicate":false,"artifactDigest":"0xbd7ccae56ef0d3090a48a060ab92e76799b3f05fce6ab9e17c4eb37297737629","sequenceNumber":6,"declaredTrustLevel":"DECLARED","assessedTrustLevel":"SIGNED_DEVICE"}. GET /api/v1/artifacts/0xbd7ccae56ef0d3090a48a060ab92e76799b3f05fce6ab9e17c4eb37297737629 -> 200; independently recomputed artifact digest matched, EIP-191 signer recovered to 0x4FA799165bc11E0571829C6fDfc290d9c7425f45, sequenceNumber 6, previousRecordHash 0xad60b8aa30f9dcb294d057c6fb85932b535de5ef797c9b0bb29ec019853049b1 (seq5), and seq5->seq4 linkage checked true. Subject is DEVIN-TEST split-a shipment devin-test-240-prodseed-1-split-a with device serial devin-test-240-synthetic-temp-01; no real-sensor claim. secret-scan:allow
+
+5 PASS — This notification written to ~/local-notify/epic-240-reverify.notify.
+
+Findings: none new. L2 remains treated as spec drift/non-applicable because DocumentArtifact has no expiry fields; L3 remains deferred low observability tech debt per instruction. Note: shipment replay measurements are custody-evidence projections, so the new seq6 accepted ingest is proven by the 201 ingest response plus immutable artifact verification; it is not expected to appear in replay unless referenced as temperature custody evidence.
+
+Recommendation: SLICE-240-8 targeted re-verification passes; H2 and L1 are fixed on prod gitCommit 066c6914, and H1 now has an independent fresh positive-ingest proof for DEVIN-TEST seq6.

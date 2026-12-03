@@ -65,6 +65,19 @@
       "previousRecordHashMatchesChain": true,
       "subjectShipment": "devin-test-240-prodseed-1-split-b",
       "syntheticTestMarkerPresent": true
+    },
+    {
+      "file": "measurement-artifact-prodseed-seq-6.canonical-json.base64",
+      "sequenceNumber": 6,
+      "artifactDigest": "0xbd7ccae56ef0d3090a48a060ab92e76799b3f05fce6ab9e17c4eb37297737629",
+      "artifactDigestMatchesReport": true,
+      "signatureScheme": "eip191",
+      "recoveredSigner": "0x4FA799165bc11E0571829C6fDfc290d9c7425f45",
+      "signerMatchesRegistry": true,
+      "previousRecordHash": "0xad60b8aa30f9dcb294d057c6fb85932b535de5ef797c9b0bb29ec019853049b1",
+      "previousRecordHashMatchesChain": true,
+      "subjectShipment": "devin-test-240-prodseed-1-split-a",
+      "syntheticTestMarkerPresent": true
     }
   ]
 }

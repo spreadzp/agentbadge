@@ -5,7 +5,9 @@
  * the exact canonical bytes without tripping key-shaped hex scanners.
  * Recomputes artifactHash = keccak256(canonical artifact bytes), reconstructs
  * the EIP-191 unsigned JCS payload, recovers the signer, and checks the
- * sequence/prevHash chain against prodseed-report.json.
+ * sequence/prevHash chain against prodseed-report.json; if present,
+ * measurement-ingest-prodseed-seq-6.json extends the same chain for the
+ * SLICE-240-8 fresh positive-ingest proof.
  */
 import canonicalize from "canonicalize";
 import { keccak256, stringToHex, recoverMessageAddress } from "viem";
@@ -15,10 +17,18 @@ import { fileURLToPath } from "node:url";
 
 const dir = dirname(fileURLToPath(import.meta.url));
 const report = JSON.parse(readFileSync(join(dir, "prodseed-report.json"), "utf8"));
+let seq6Proof = null;
+try {
+  seq6Proof = JSON.parse(readFileSync(join(dir, "measurement-ingest-prodseed-seq-6.json"), "utf8"));
+} catch {
+  // Optional evidence file: absent for the original SLICE-240-5 package.
+}
+const entries = [...report.measurements.entries];
+if (seq6Proof) entries.push(seq6Proof);
 const expectedSigner = report.measurements.device.signingAddress.toLowerCase();
 const rows = [];
 let previous = null;
-for (const entry of report.measurements.entries) {
+for (const entry of entries) {
   const seq = entry.sequenceNumber;
   const file = `measurement-artifact-prodseed-seq-${seq}.canonical-json.base64`;
   const encoded = readFileSync(join(dir, file), "utf8").replace(/\s+/g, "");

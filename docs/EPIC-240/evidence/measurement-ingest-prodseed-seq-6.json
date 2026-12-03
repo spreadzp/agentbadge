@@ -1,0 +1,23 @@
+{
+  "proofType": "SLICE-240-8 positive measurement ingest",
+  "environment": "https://agentbadge.xyz production",
+  "gitCommitObserved": "066c6914",
+  "method": "POST /api/v1/measurements exact time-boxed DEVIN-TEST body; no private key material in evidence",
+  "ingestResponse": {
+    "status": 201,
+    "ok": true,
+    "duplicate": false,
+    "artifactDigest": "0xbd7ccae56ef0d3090a48a060ab92e76799b3f05fce6ab9e17c4eb37297737629",
+    "sequenceNumber": 6,
+    "declaredTrustLevel": "DECLARED",
+    "assessedTrustLevel": "SIGNED_DEVICE"
+  },
+  "sequenceNumber": 6,
+  "artifactDigest": "0xbd7ccae56ef0d3090a48a060ab92e76799b3f05fce6ab9e17c4eb37297737629",
+  "expectedPreviousRecordHash": "0xad60b8aa30f9dcb294d057c6fb85932b535de5ef797c9b0bb29ec019853049b1",
+  "expectedSigner": "0x4FA799165bc11E0571829C6fDfc290d9c7425f45",
+  "deviceSerial": "devin-test-240-synthetic-temp-01",
+  "subjectShipment": "devin-test-240-prodseed-1-split-a",
+  "syntheticOnly": true,
+  "notes": "Fresh positive ingest was independently verified by the cloud Devin verifier; transport signatures are intentionally not copied into evidence. This measurement is not expected in shipment replay unless referenced as custody evidence."
+}

@@ -10,12 +10,15 @@ physical custody conditions.
 | file | content |
 |---|---|
 | `prodseed-report.json` | full machine-readable live run report: shipment ids, measurement ingests/digests, trust levels, commitment ids, tx hashes |
-| `measurement-artifact-prodseed-seq-{1..5}.canonical-json.base64` | base64 of the exact canonical measurement artifact bytes fetched from the public content-addressed artifact endpoint (base64 preserves byte-exactness without key-shaped hex false positives) |
+| `measurement-artifact-prodseed-seq-{1..6}.canonical-json.base64` | base64 of the exact canonical measurement artifact bytes fetched from the public content-addressed artifact endpoint (base64 preserves byte-exactness without key-shaped hex false positives) |
+| `measurement-ingest-prodseed-seq-6.json` | redacted positive-ingest proof for the SLICE-240-8 production re-verification (sequence 6; no transport signatures or key material) |
 | `verify-measurement-artifacts.mts` | offline verifier for artifact digests, EIP-191 signer recovery, registry address, synthetic marker, and sequence/prevHash chain |
 | `measurement-artifact-verification.json` | captured output of that verifier — `allPass: true` |
 | `commitment-artifact-prodseed-split-{a,b}.json` | sealed StateTransitionCommitment artifacts for the two split-child custody transitions |
 | `anchor-verification-prodseed-split-{a,b}.json` | independent chain receipt checks — `memoId`, `memoData`, `sealedField` all true |
 | `prod-public-replay-checks.json` | external read-only checks of the prod replay vitrine, measurement blocks, leak scan, and evidenceRoot cross-check |
+| `cloud-devin-prod-verify-report-2026-12-03.notify` / `cloud-devin-prod-reverify-report-2026-12-03.notify` | independent cloud Devin production verification and targeted post-remediation re-verification reports |
+| `prod-verification-remediation-240-8.md` | SLICE-240-8 finding-by-finding remediation/re-verification summary |
 
 ## Independent verification
 
@@ -38,7 +41,7 @@ ARC_NETWORK=testnet ARC_RPC_URL=https://rpc.blockdaemon.testnet.arc.io \
 ```
 
 Expected measurement verifier result: `allPass: true`, recovered signer
-`0x4FA799165bc11E0571829C6fDfc290d9c7425f45`, sequence/prevHash chain 1→5.
+`0x4FA799165bc11E0571829C6fDfc290d9c7425f45`, sequence/prevHash chain 1→6.
 Expected anchor checker result for both commitments:
 `"memoId": true, "memoData": true, "sealedField": true`.
 
