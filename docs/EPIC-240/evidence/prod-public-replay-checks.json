@@ -1,0 +1,104 @@
+{
+  "checkedAtUtc": "2026-12-03T15:55:12.420223+00:00",
+  "baseUrl": "https://agentbadge.xyz",
+  "checks": [
+    {
+      "shipmentId": "devin-test-240-prodseed-1",
+      "httpStatus": 200,
+      "lineageRootValue": "devin-test-240-prodseed-1",
+      "lineageChildCount": 2,
+      "measurementCount": 1,
+      "sequenceNumbers": [
+        1
+      ],
+      "verificationStatuses": [
+        "verified-artifact-and-accepted-ingest"
+      ],
+      "assessedTrustLevels": [
+        "SIGNED_DEVICE"
+      ],
+      "testDataMarkers": [
+        "DEVIN-TEST"
+      ],
+      "artifactDigests": [
+        "0x62a9ad2c0b38c1e50a91ca323a9b0607b6aef1cc895e94b759bd436f6bfde2d5"
+      ],
+      "handoffEvidenceHashes": [
+        "0x0cef69b458f0ad24a6cd7739c087b790de866b9d29afbd1ba4282f3e851d2d01",
+        "0x62a9ad2c0b38c1e50a91ca323a9b0607b6aef1cc895e94b759bd436f6bfde2d5",
+        "0xe58a425a72efa0ba25f6ea39a1caa87179e8990749ae10f77c4fe179323fe594"
+      ],
+      "handoffEvidenceRoot": "0x013f079acf73a28ed0ed216c95c367d4ae557e1f8d337f2b94b0a5810c5482c6",
+      "measurementBlockLeakScan": "clean"
+    },
+    {
+      "shipmentId": "devin-test-240-prodseed-1-split-a",
+      "httpStatus": 200,
+      "lineageRootValue": "devin-test-240-prodseed-1-split-a",
+      "lineageChildCount": 0,
+      "measurementCount": 2,
+      "sequenceNumbers": [
+        2,
+        3
+      ],
+      "verificationStatuses": [
+        "verified-artifact-and-accepted-ingest"
+      ],
+      "assessedTrustLevels": [
+        "SIGNED_DEVICE"
+      ],
+      "testDataMarkers": [
+        "DEVIN-TEST"
+      ],
+      "artifactDigests": [
+        "0xdf84cd3b9cba952344373133568444fba9ee7bb49037fd06ef0fab12a44c43db",
+        "0xd106fda53989b8cd58329dd41b7cbdb89a2ab7ce217a043816e53b3d75481f69"
+      ],
+      "handoffEvidenceHashes": [
+        "0x3393412cc30c918ef4c507c6e6ecb26fff51775bb51ccafed0a23640be476343",
+        "0x381e83ee3cb4c0548a1c68b8dddc629fa4ca9f04a3afc63da002bb6007a0bec6",
+        "0xd106fda53989b8cd58329dd41b7cbdb89a2ab7ce217a043816e53b3d75481f69",
+        "0xdf84cd3b9cba952344373133568444fba9ee7bb49037fd06ef0fab12a44c43db"
+      ],
+      "handoffEvidenceRoot": "0xb7cf13ecc97376482fc87c85a46f69ddc282e738fdc46541ab017d0af284bd4f",
+      "commitmentId": "0x1f2f1f0215192269f67f1d4c9e39efd656deb8773ec2b552df7b9a8135261780",
+      "commitmentEvidenceRootMatchesPublicHandoff": true,
+      "measurementBlockLeakScan": "clean"
+    },
+    {
+      "shipmentId": "devin-test-240-prodseed-1-split-b",
+      "httpStatus": 200,
+      "lineageRootValue": "devin-test-240-prodseed-1-split-b",
+      "lineageChildCount": 0,
+      "measurementCount": 2,
+      "sequenceNumbers": [
+        4,
+        5
+      ],
+      "verificationStatuses": [
+        "verified-artifact-and-accepted-ingest"
+      ],
+      "assessedTrustLevels": [
+        "SIGNED_DEVICE"
+      ],
+      "testDataMarkers": [
+        "DEVIN-TEST"
+      ],
+      "artifactDigests": [
+        "0x4df8b5e7a8311969d7d93384a49ba9ca269725b957ee4c256f398dfaa19577e9",
+        "0xad60b8aa30f9dcb294d057c6fb85932b535de5ef797c9b0bb29ec019853049b1"
+      ],
+      "handoffEvidenceHashes": [
+        "0x4255d419065beacd68c7d8ad27bc586bc9f598f230effb272fef10a6d4a8a799",
+        "0x4bddc2de11b21f3c6cb3982fe446c8a410db50cb69df8f3dd1ee9be0782d53ab",
+        "0x4df8b5e7a8311969d7d93384a49ba9ca269725b957ee4c256f398dfaa19577e9",
+        "0xad60b8aa30f9dcb294d057c6fb85932b535de5ef797c9b0bb29ec019853049b1"
+      ],
+      "handoffEvidenceRoot": "0xd1496cb19228ca55ce4ce15932a6c37c3433d036b7c3e7d0b42b1b66540826e9",
+      "commitmentId": "0xd39664a7be55e96b9fadcae641ac273ce1585367fc8c57cc8e54b1c1a628dd12",
+      "commitmentEvidenceRootMatchesPublicHandoff": true,
+      "measurementBlockLeakScan": "clean"
+    }
+  ],
+  "allPass": true
+}

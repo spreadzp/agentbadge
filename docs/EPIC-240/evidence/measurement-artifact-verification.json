@@ -1,0 +1,70 @@
+{
+  "allPass": true,
+  "rows": [
+    {
+      "file": "measurement-artifact-prodseed-seq-1.canonical-json.base64",
+      "sequenceNumber": 1,
+      "artifactDigest": "0x62a9ad2c0b38c1e50a91ca323a9b0607b6aef1cc895e94b759bd436f6bfde2d5",
+      "artifactDigestMatchesReport": true,
+      "signatureScheme": "eip191",
+      "recoveredSigner": "0x4FA799165bc11E0571829C6fDfc290d9c7425f45",
+      "signerMatchesRegistry": true,
+      "previousRecordHash": null,
+      "previousRecordHashMatchesChain": true,
+      "subjectShipment": "devin-test-240-prodseed-1",
+      "syntheticTestMarkerPresent": true
+    },
+    {
+      "file": "measurement-artifact-prodseed-seq-2.canonical-json.base64",
+      "sequenceNumber": 2,
+      "artifactDigest": "0xdf84cd3b9cba952344373133568444fba9ee7bb49037fd06ef0fab12a44c43db",
+      "artifactDigestMatchesReport": true,
+      "signatureScheme": "eip191",
+      "recoveredSigner": "0x4FA799165bc11E0571829C6fDfc290d9c7425f45",
+      "signerMatchesRegistry": true,
+      "previousRecordHash": "0x62a9ad2c0b38c1e50a91ca323a9b0607b6aef1cc895e94b759bd436f6bfde2d5",
+      "previousRecordHashMatchesChain": true,
+      "subjectShipment": "devin-test-240-prodseed-1-split-a",
+      "syntheticTestMarkerPresent": true
+    },
+    {
+      "file": "measurement-artifact-prodseed-seq-3.canonical-json.base64",
+      "sequenceNumber": 3,
+      "artifactDigest": "0xd106fda53989b8cd58329dd41b7cbdb89a2ab7ce217a043816e53b3d75481f69",
+      "artifactDigestMatchesReport": true,
+      "signatureScheme": "eip191",
+      "recoveredSigner": "0x4FA799165bc11E0571829C6fDfc290d9c7425f45",
+      "signerMatchesRegistry": true,
+      "previousRecordHash": "0xdf84cd3b9cba952344373133568444fba9ee7bb49037fd06ef0fab12a44c43db",
+      "previousRecordHashMatchesChain": true,
+      "subjectShipment": "devin-test-240-prodseed-1-split-a",
+      "syntheticTestMarkerPresent": true
+    },
+    {
+      "file": "measurement-artifact-prodseed-seq-4.canonical-json.base64",
+      "sequenceNumber": 4,
+      "artifactDigest": "0x4df8b5e7a8311969d7d93384a49ba9ca269725b957ee4c256f398dfaa19577e9",
+      "artifactDigestMatchesReport": true,
+      "signatureScheme": "eip191",
+      "recoveredSigner": "0x4FA799165bc11E0571829C6fDfc290d9c7425f45",
+      "signerMatchesRegistry": true,
+      "previousRecordHash": "0xd106fda53989b8cd58329dd41b7cbdb89a2ab7ce217a043816e53b3d75481f69",
+      "previousRecordHashMatchesChain": true,
+      "subjectShipment": "devin-test-240-prodseed-1-split-b",
+      "syntheticTestMarkerPresent": true
+    },
+    {
+      "file": "measurement-artifact-prodseed-seq-5.canonical-json.base64",
+      "sequenceNumber": 5,
+      "artifactDigest": "0xad60b8aa30f9dcb294d057c6fb85932b535de5ef797c9b0bb29ec019853049b1",
+      "artifactDigestMatchesReport": true,
+      "signatureScheme": "eip191",
+      "recoveredSigner": "0x4FA799165bc11E0571829C6fDfc290d9c7425f45",
+      "signerMatchesRegistry": true,
+      "previousRecordHash": "0x4df8b5e7a8311969d7d93384a49ba9ca269725b957ee4c256f398dfaa19577e9",
+      "previousRecordHashMatchesChain": true,
+      "subjectShipment": "devin-test-240-prodseed-1-split-b",
+      "syntheticTestMarkerPresent": true
+    }
+  ]
+}

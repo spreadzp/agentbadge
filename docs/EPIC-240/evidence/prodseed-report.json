@@ -1,0 +1,440 @@
+{
+  "mode": "live-testnet-anchor-measurement",
+  "testDataMarker": "DEVIN-TEST",
+  "auditGateCaveat": "D-240-Q19 parallel Devin audit passed; Arc/external confirmation remains deferred audit debt",
+  "databaseMode": "postgres",
+  "shipmentId": "devin-test-240-prodseed-1",
+  "childShipmentIds": [
+    "devin-test-240-prodseed-1-split-a",
+    "devin-test-240-prodseed-1-split-b"
+  ],
+  "split": {
+    "parentQuantity": "400",
+    "unit": "kg",
+    "children": [
+      {
+        "quantity": "250",
+        "unit": "kg"
+      },
+      {
+        "quantity": "150",
+        "unit": "kg"
+      }
+    ],
+    "operationEventRef": {
+      "spec": "asset-lineage-split/1",
+      "id": "split:devin-test-240-prodseed-1",
+      "parent": "devin-test-240-prodseed-1",
+      "children": [
+        {
+          "shipmentId": "devin-test-240-prodseed-1-split-a",
+          "quantity": "250",
+          "unit": "kg"
+        },
+        {
+          "shipmentId": "devin-test-240-prodseed-1-split-b",
+          "quantity": "150",
+          "unit": "kg"
+        }
+      ]
+    },
+    "relationshipCount": 2
+  },
+  "lineage": {
+    "rebuildBitStable": true,
+    "public": {
+      "root": {
+        "assetRef": {
+          "assetType": "physical.batch",
+          "domain": "supply-chain",
+          "externalReferences": [
+            {
+              "namespace": "agentbadge:supply-chain",
+              "referenceType": "shipment",
+              "value": "devin-test-240-prodseed-1"
+            }
+          ]
+        },
+        "depth": 0,
+        "repeated": false,
+        "truncated": false,
+        "children": [
+          {
+            "assetRef": {
+              "assetType": "physical.batch",
+              "domain": "supply-chain",
+              "externalReferences": [
+                {
+                  "namespace": "agentbadge:supply-chain",
+                  "referenceType": "shipment",
+                  "value": "devin-test-240-prodseed-1-split-a"
+                }
+              ]
+            },
+            "depth": 1,
+            "relationType": "SPLIT_FROM",
+            "quantity": "250",
+            "unit": "kg",
+            "repeated": false,
+            "truncated": false,
+            "children": []
+          },
+          {
+            "assetRef": {
+              "assetType": "physical.batch",
+              "domain": "supply-chain",
+              "externalReferences": [
+                {
+                  "namespace": "agentbadge:supply-chain",
+                  "referenceType": "shipment",
+                  "value": "devin-test-240-prodseed-1-split-b"
+                }
+              ]
+            },
+            "depth": 1,
+            "relationType": "SPLIT_FROM",
+            "quantity": "150",
+            "unit": "kg",
+            "repeated": false,
+            "truncated": false,
+            "children": []
+          }
+        ]
+      },
+      "maxDepth": 1,
+      "truncated": false,
+      "depthLimitReached": false
+    }
+  },
+  "measurements": {
+    "synthetic": true,
+    "testDataMarker": "DEVIN-TEST",
+    "realSensorClaim": false,
+    "device": {
+      "serial": "devin-test-240-synthetic-temp-01",
+      "signingAddress": "0x4FA799165bc11E0571829C6fDfc290d9c7425f45",
+      "ephemeralLocalKey": false,
+      "registryNote": "DEVIN-TEST synthetic measurement device for SLICE-240-5 dogfood only; not real hardware and not evidence of physical-sensor provenance."
+    },
+    "property": "temperature",
+    "unit": "Cel",
+    "stream": {
+      "startSequence": 1,
+      "endSequence": 5,
+      "initialPreviousRecordHash": null,
+      "finalPreviousRecordHash": "0xad60b8aa30f9dcb294d057c6fb85932b535de5ef797c9b0bb29ec019853049b1"
+    },
+    "evidenceRebuildBitStable": true,
+    "trustLevelSemantics": "assessedTrustLevel is server-assessed at ingest; payload trustLevel is declared audit data only",
+    "entries": [
+      {
+        "shipmentId": "devin-test-240-prodseed-1",
+        "assetRef": {
+          "assetType": "physical.batch",
+          "domain": "supply-chain",
+          "externalReferences": [
+            {
+              "namespace": "agentbadge:supply-chain",
+              "referenceType": "shipment",
+              "value": "devin-test-240-prodseed-1"
+            }
+          ]
+        },
+        "sequenceNumber": 1,
+        "observedAt": "2026-01-01T00:01:00.000Z",
+        "value": "-2.500",
+        "unit": "Cel",
+        "ingestId": "mi_bd1cf7cf-4687-44c5-962a-e56dc7b6e905",
+        "artifactDigest": "0x62a9ad2c0b38c1e50a91ca323a9b0607b6aef1cc895e94b759bd436f6bfde2d5",
+        "artifactUri": "https://agentbadge.xyz/api/v1/artifacts/0x62a9ad2c0b38c1e50a91ca323a9b0607b6aef1cc895e94b759bd436f6bfde2d5",
+        "declaredTrustLevel": "DECLARED",
+        "assessedTrustLevel": "SIGNED_DEVICE",
+        "verificationStatus": "artifact-reread-pass",
+        "evidenceRebuildBitStable": true,
+        "canonicalEvidenceRef": {
+          "type": "temperature",
+          "hash": "0x62a9ad2c0b38c1e50a91ca323a9b0607b6aef1cc895e94b759bd436f6bfde2d5",
+          "issuer": {
+            "type": "DEVICE",
+            "externalReferences": [
+              {
+                "namespace": "eip155:5042002",
+                "referenceType": "address",
+                "value": "0x4FA799165bc11E0571829C6fDfc290d9c7425f45"
+              },
+              {
+                "namespace": "agentbadge:supply-chain",
+                "referenceType": "serial",
+                "value": "devin-test-240-synthetic-temp-01"
+              }
+            ]
+          },
+          "uri": "https://agentbadge.xyz/api/v1/artifacts/0x62a9ad2c0b38c1e50a91ca323a9b0607b6aef1cc895e94b759bd436f6bfde2d5"
+        },
+        "econEvidenceRef": {
+          "type": "temperature",
+          "hash": "0x62a9ad2c0b38c1e50a91ca323a9b0607b6aef1cc895e94b759bd436f6bfde2d5",
+          "issuer": {
+            "address": "0x4fa799165bc11e0571829c6fdfc290d9c7425f45",
+            "type": "device",
+            "label": "DEVIN-TEST synthetic temperature sensor"
+          },
+          "uri": "https://agentbadge.xyz/api/v1/artifacts/0x62a9ad2c0b38c1e50a91ca323a9b0607b6aef1cc895e94b759bd436f6bfde2d5"
+        }
+      },
+      {
+        "shipmentId": "devin-test-240-prodseed-1-split-a",
+        "assetRef": {
+          "assetType": "physical.batch",
+          "domain": "supply-chain",
+          "externalReferences": [
+            {
+              "namespace": "agentbadge:supply-chain",
+              "referenceType": "shipment",
+              "value": "devin-test-240-prodseed-1-split-a"
+            }
+          ]
+        },
+        "sequenceNumber": 2,
+        "previousRecordHash": "0x62a9ad2c0b38c1e50a91ca323a9b0607b6aef1cc895e94b759bd436f6bfde2d5",
+        "observedAt": "2026-01-01T00:02:00.000Z",
+        "value": "-2.400",
+        "unit": "Cel",
+        "ingestId": "mi_c2b4d3ed-c9bf-4858-b118-5c3e41301773",
+        "artifactDigest": "0xdf84cd3b9cba952344373133568444fba9ee7bb49037fd06ef0fab12a44c43db",
+        "artifactUri": "https://agentbadge.xyz/api/v1/artifacts/0xdf84cd3b9cba952344373133568444fba9ee7bb49037fd06ef0fab12a44c43db",
+        "declaredTrustLevel": "DECLARED",
+        "assessedTrustLevel": "SIGNED_DEVICE",
+        "verificationStatus": "artifact-reread-pass; commitment-evidence-included",
+        "evidenceRebuildBitStable": true,
+        "canonicalEvidenceRef": {
+          "type": "temperature",
+          "hash": "0xdf84cd3b9cba952344373133568444fba9ee7bb49037fd06ef0fab12a44c43db",
+          "issuer": {
+            "type": "DEVICE",
+            "externalReferences": [
+              {
+                "namespace": "eip155:5042002",
+                "referenceType": "address",
+                "value": "0x4FA799165bc11E0571829C6fDfc290d9c7425f45"
+              },
+              {
+                "namespace": "agentbadge:supply-chain",
+                "referenceType": "serial",
+                "value": "devin-test-240-synthetic-temp-01"
+              }
+            ]
+          },
+          "uri": "https://agentbadge.xyz/api/v1/artifacts/0xdf84cd3b9cba952344373133568444fba9ee7bb49037fd06ef0fab12a44c43db"
+        },
+        "econEvidenceRef": {
+          "type": "temperature",
+          "hash": "0xdf84cd3b9cba952344373133568444fba9ee7bb49037fd06ef0fab12a44c43db",
+          "issuer": {
+            "address": "0x4fa799165bc11e0571829c6fdfc290d9c7425f45",
+            "type": "device",
+            "label": "DEVIN-TEST synthetic temperature sensor"
+          },
+          "uri": "https://agentbadge.xyz/api/v1/artifacts/0xdf84cd3b9cba952344373133568444fba9ee7bb49037fd06ef0fab12a44c43db"
+        }
+      },
+      {
+        "shipmentId": "devin-test-240-prodseed-1-split-a",
+        "assetRef": {
+          "assetType": "physical.batch",
+          "domain": "supply-chain",
+          "externalReferences": [
+            {
+              "namespace": "agentbadge:supply-chain",
+              "referenceType": "shipment",
+              "value": "devin-test-240-prodseed-1-split-a"
+            }
+          ]
+        },
+        "sequenceNumber": 3,
+        "previousRecordHash": "0xdf84cd3b9cba952344373133568444fba9ee7bb49037fd06ef0fab12a44c43db",
+        "observedAt": "2026-01-01T00:03:00.000Z",
+        "value": "-2.375",
+        "unit": "Cel",
+        "ingestId": "mi_f0a62ad8-c587-41e3-b19c-33d087d93fe7",
+        "artifactDigest": "0xd106fda53989b8cd58329dd41b7cbdb89a2ab7ce217a043816e53b3d75481f69",
+        "artifactUri": "https://agentbadge.xyz/api/v1/artifacts/0xd106fda53989b8cd58329dd41b7cbdb89a2ab7ce217a043816e53b3d75481f69",
+        "declaredTrustLevel": "DECLARED",
+        "assessedTrustLevel": "SIGNED_DEVICE",
+        "verificationStatus": "artifact-reread-pass; commitment-evidence-included",
+        "evidenceRebuildBitStable": true,
+        "canonicalEvidenceRef": {
+          "type": "temperature",
+          "hash": "0xd106fda53989b8cd58329dd41b7cbdb89a2ab7ce217a043816e53b3d75481f69",
+          "issuer": {
+            "type": "DEVICE",
+            "externalReferences": [
+              {
+                "namespace": "eip155:5042002",
+                "referenceType": "address",
+                "value": "0x4FA799165bc11E0571829C6fDfc290d9c7425f45"
+              },
+              {
+                "namespace": "agentbadge:supply-chain",
+                "referenceType": "serial",
+                "value": "devin-test-240-synthetic-temp-01"
+              }
+            ]
+          },
+          "uri": "https://agentbadge.xyz/api/v1/artifacts/0xd106fda53989b8cd58329dd41b7cbdb89a2ab7ce217a043816e53b3d75481f69"
+        },
+        "econEvidenceRef": {
+          "type": "temperature",
+          "hash": "0xd106fda53989b8cd58329dd41b7cbdb89a2ab7ce217a043816e53b3d75481f69",
+          "issuer": {
+            "address": "0x4fa799165bc11e0571829c6fdfc290d9c7425f45",
+            "type": "device",
+            "label": "DEVIN-TEST synthetic temperature sensor"
+          },
+          "uri": "https://agentbadge.xyz/api/v1/artifacts/0xd106fda53989b8cd58329dd41b7cbdb89a2ab7ce217a043816e53b3d75481f69"
+        }
+      },
+      {
+        "shipmentId": "devin-test-240-prodseed-1-split-b",
+        "assetRef": {
+          "assetType": "physical.batch",
+          "domain": "supply-chain",
+          "externalReferences": [
+            {
+              "namespace": "agentbadge:supply-chain",
+              "referenceType": "shipment",
+              "value": "devin-test-240-prodseed-1-split-b"
+            }
+          ]
+        },
+        "sequenceNumber": 4,
+        "previousRecordHash": "0xd106fda53989b8cd58329dd41b7cbdb89a2ab7ce217a043816e53b3d75481f69",
+        "observedAt": "2026-01-01T00:04:00.000Z",
+        "value": "-1.900",
+        "unit": "Cel",
+        "ingestId": "mi_14afc563-2e5c-41da-a437-ce2eb7bffef0",
+        "artifactDigest": "0x4df8b5e7a8311969d7d93384a49ba9ca269725b957ee4c256f398dfaa19577e9",
+        "artifactUri": "https://agentbadge.xyz/api/v1/artifacts/0x4df8b5e7a8311969d7d93384a49ba9ca269725b957ee4c256f398dfaa19577e9",
+        "declaredTrustLevel": "DECLARED",
+        "assessedTrustLevel": "SIGNED_DEVICE",
+        "verificationStatus": "artifact-reread-pass; commitment-evidence-included",
+        "evidenceRebuildBitStable": true,
+        "canonicalEvidenceRef": {
+          "type": "temperature",
+          "hash": "0x4df8b5e7a8311969d7d93384a49ba9ca269725b957ee4c256f398dfaa19577e9",
+          "issuer": {
+            "type": "DEVICE",
+            "externalReferences": [
+              {
+                "namespace": "eip155:5042002",
+                "referenceType": "address",
+                "value": "0x4FA799165bc11E0571829C6fDfc290d9c7425f45"
+              },
+              {
+                "namespace": "agentbadge:supply-chain",
+                "referenceType": "serial",
+                "value": "devin-test-240-synthetic-temp-01"
+              }
+            ]
+          },
+          "uri": "https://agentbadge.xyz/api/v1/artifacts/0x4df8b5e7a8311969d7d93384a49ba9ca269725b957ee4c256f398dfaa19577e9"
+        },
+        "econEvidenceRef": {
+          "type": "temperature",
+          "hash": "0x4df8b5e7a8311969d7d93384a49ba9ca269725b957ee4c256f398dfaa19577e9",
+          "issuer": {
+            "address": "0x4fa799165bc11e0571829c6fdfc290d9c7425f45",
+            "type": "device",
+            "label": "DEVIN-TEST synthetic temperature sensor"
+          },
+          "uri": "https://agentbadge.xyz/api/v1/artifacts/0x4df8b5e7a8311969d7d93384a49ba9ca269725b957ee4c256f398dfaa19577e9"
+        }
+      },
+      {
+        "shipmentId": "devin-test-240-prodseed-1-split-b",
+        "assetRef": {
+          "assetType": "physical.batch",
+          "domain": "supply-chain",
+          "externalReferences": [
+            {
+              "namespace": "agentbadge:supply-chain",
+              "referenceType": "shipment",
+              "value": "devin-test-240-prodseed-1-split-b"
+            }
+          ]
+        },
+        "sequenceNumber": 5,
+        "previousRecordHash": "0x4df8b5e7a8311969d7d93384a49ba9ca269725b957ee4c256f398dfaa19577e9",
+        "observedAt": "2026-01-01T00:05:00.000Z",
+        "value": "-1.875",
+        "unit": "Cel",
+        "ingestId": "mi_65947244-dcab-4ce8-928d-a87efa51da58",
+        "artifactDigest": "0xad60b8aa30f9dcb294d057c6fb85932b535de5ef797c9b0bb29ec019853049b1",
+        "artifactUri": "https://agentbadge.xyz/api/v1/artifacts/0xad60b8aa30f9dcb294d057c6fb85932b535de5ef797c9b0bb29ec019853049b1",
+        "declaredTrustLevel": "DECLARED",
+        "assessedTrustLevel": "SIGNED_DEVICE",
+        "verificationStatus": "artifact-reread-pass; commitment-evidence-included",
+        "evidenceRebuildBitStable": true,
+        "canonicalEvidenceRef": {
+          "type": "temperature",
+          "hash": "0xad60b8aa30f9dcb294d057c6fb85932b535de5ef797c9b0bb29ec019853049b1",
+          "issuer": {
+            "type": "DEVICE",
+            "externalReferences": [
+              {
+                "namespace": "eip155:5042002",
+                "referenceType": "address",
+                "value": "0x4FA799165bc11E0571829C6fDfc290d9c7425f45"
+              },
+              {
+                "namespace": "agentbadge:supply-chain",
+                "referenceType": "serial",
+                "value": "devin-test-240-synthetic-temp-01"
+              }
+            ]
+          },
+          "uri": "https://agentbadge.xyz/api/v1/artifacts/0xad60b8aa30f9dcb294d057c6fb85932b535de5ef797c9b0bb29ec019853049b1"
+        },
+        "econEvidenceRef": {
+          "type": "temperature",
+          "hash": "0xad60b8aa30f9dcb294d057c6fb85932b535de5ef797c9b0bb29ec019853049b1",
+          "issuer": {
+            "address": "0x4fa799165bc11e0571829c6fdfc290d9c7425f45",
+            "type": "device",
+            "label": "DEVIN-TEST synthetic temperature sensor"
+          },
+          "uri": "https://agentbadge.xyz/api/v1/artifacts/0xad60b8aa30f9dcb294d057c6fb85932b535de5ef797c9b0bb29ec019853049b1"
+        }
+      }
+    ]
+  },
+  "commitments": [
+    {
+      "childShipmentId": "devin-test-240-prodseed-1-split-a",
+      "commitmentId": "0x1f2f1f0215192269f67f1d4c9e39efd656deb8773ec2b552df7b9a8135261780",
+      "artifactHash": "0x3e0f78a0bd257fd17a67c45987b871dc13935a642dff7f2b3acf70faa2e72a15",
+      "memoId": "0x36edb5b67cd8d401ef5ca17b7f3a4dce8c245a8526bc3df862f9fc7323121dd4",
+      "txHash": "0x26f322261c2f008d2638c3a07e3a76a195a8ac6545cd5fe02d526c3372ac6815",
+      "blockNumber": "75420183",
+      "explorerTx": "https://testnet.arcscan.app/tx/0x26f322261c2f008d2638c3a07e3a76a195a8ac6545cd5fe02d526c3372ac6815",
+      "artifactPath": ".data/e2e/artifact-0x1f2f1f0215192269f67f1d4c9e39efd656deb8773ec2b552df7b9a8135261780.json",
+      "created": true
+    },
+    {
+      "childShipmentId": "devin-test-240-prodseed-1-split-b",
+      "commitmentId": "0xd39664a7be55e96b9fadcae641ac273ce1585367fc8c57cc8e54b1c1a628dd12",
+      "artifactHash": "0x9a0c25d425d24e7f435926473a42513f5fa3e209f611f7ae78886a1d147551f8",
+      "memoId": "0xfeb0c66a436e6d5b1f57b0db20d1475e186941aec14b523802d6b74142f7b8f9",
+      "txHash": "0x1bde49282b2ea5cdc12f1a8e37be006a4634f0d4c0142d92fce5cf603777cdb3",
+      "blockNumber": "75420230",
+      "explorerTx": "https://testnet.arcscan.app/tx/0x1bde49282b2ea5cdc12f1a8e37be006a4634f0d4c0142d92fce5cf603777cdb3",
+      "artifactPath": ".data/e2e/artifact-0xd39664a7be55e96b9fadcae641ac273ce1585367fc8c57cc8e54b1c1a628dd12.json",
+      "created": true
+    }
+  ],
+  "custodyLedgerMode": "canonical econ-events via shipment helpers + InMemoryHopExecutor; no escrow-spend claim",
+  "timings": {
+    "totalMs": 102638
+  },
+  "reportPath": ".data/e2e/measurement-lineage-report-devin-test-240-prodseed-1.json"
+}

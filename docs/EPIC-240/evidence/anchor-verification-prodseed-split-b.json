@@ -1,0 +1,22 @@
+{
+  "verdict": "MATCH",
+  "txHash": "0x1bde49282b2ea5cdc12f1a8e37be006a4634f0d4c0142d92fce5cf603777cdb3",
+  "blockNumber": "75420230",
+  "memo": "0x5294E9927c3306DcBaDb03fe70b92e01cCede505",
+  "sender": "0xc9fA59e889c25b7f0b9494ed5c6bC62fe7EcCC56",
+  "commitmentId": "0xd39664a7be55e96b9fadcae641ac273ce1585367fc8c57cc8e54b1c1a628dd12",
+  "expected": {
+    "memoId": "0xfeb0c66a436e6d5b1f57b0db20d1475e186941aec14b523802d6b74142f7b8f9",
+    "memoData": "0x9a0c25d425d24e7f435926473a42513f5fa3e209f611f7ae78886a1d147551f8"
+  },
+  "onchain": {
+    "memoId": "0xfeb0c66a436e6d5b1f57b0db20d1475e186941aec14b523802d6b74142f7b8f9",
+    "memoData": "0x9a0c25d425d24e7f435926473a42513f5fa3e209f611f7ae78886a1d147551f8"
+  },
+  "checks": {
+    "memoId": true,
+    "memoData": true,
+    "sealedField": true
+  },
+  "explorerTx": "https://testnet.arcscan.app/tx/0x1bde49282b2ea5cdc12f1a8e37be006a4634f0d4c0142d92fce5cf603777cdb3"
+}

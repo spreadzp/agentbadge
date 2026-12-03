@@ -1,0 +1,59 @@
+{
+  "schema": "state-transition-commitment/1",
+  "commitmentId": {
+    "namespace": "agentbadge:commitment",
+    "referenceType": "id",
+    "value": "0xd39664a7be55e96b9fadcae641ac273ce1585367fc8c57cc8e54b1c1a628dd12"
+  },
+  "subjectAssetRef": {
+    "assetType": "physical.batch",
+    "domain": "supply-chain",
+    "externalReferences": [
+      {
+        "namespace": "agentbadge:supply-chain",
+        "referenceType": "shipment",
+        "value": "devin-test-240-prodseed-1-split-b"
+      }
+    ]
+  },
+  "fromState": "supply-chain.paid",
+  "toState": "supply-chain.verified",
+  "causationEventRefs": [
+    {
+      "spec": "econ-events/1",
+      "id": "ev:supply_chain:devin-test-240-prodseed-1-split-b:4"
+    },
+    {
+      "spec": "econ-events/1",
+      "id": "ev:supply_chain:devin-test-240-prodseed-1-split-b:6"
+    }
+  ],
+  "relatedSettlementRefs": [
+    {
+      "spec": "econ-events/1",
+      "id": "ev:supply_chain:devin-test-240-prodseed-1-split-b:5"
+    }
+  ],
+  "policyHash": {
+    "canonicalization": "RFC8785",
+    "hashAlgorithm": "SHA-256",
+    "domainSeparator": "agentbadge.policy",
+    "value": "0x9b616d499602091a3593c14ccddf2e6ee747c7f4971ed547417d3d895294c170"
+  },
+  "evidenceRoot": {
+    "canonicalization": "RFC8785",
+    "hashAlgorithm": "SHA-256",
+    "domainSeparator": "agentbadge.evidence-root",
+    "value": "0xd1496cb19228ca55ce4ce15932a6c37c3433d036b7c3e7d0b42b1b66540826e9"
+  },
+  "verificationResult": "ACCEPTED",
+  "verifierVersion": "0.1.0",
+  "artifactHash": {
+    "algorithm": "KECCAK-256",
+    "value": "0x9a0c25d425d24e7f435926473a42513f5fa3e209f611f7ae78886a1d147551f8"
+  },
+  "signature": {
+    "scheme": "eip712",
+    "value": "0x2682118ff3bd13ffeb09cc0083fcbced5daf1e173f83218a720aceaafe5c844014933775680dfdd7fe0c92083dc15b4ba99a5b97db37492b5c9de78e2cebb0db1b"
+  }
+}
