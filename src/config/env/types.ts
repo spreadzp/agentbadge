@@ -224,6 +224,8 @@ export type { ProcessRuntimeEnvConfig } from "./process-runtime-types";
 import type { ProcessRuntimeEnvConfig } from "./process-runtime-types";
 export type { PolicyEngineEnvConfig } from "./policy-engine-types";
 import type { PolicyEngineEnvConfig } from "./policy-engine-types";
+export type { HederaCommerceEnvConfig } from "./hedera-commerce-types";
+import type { HederaCommerceEnvConfig } from "./hedera-commerce-types";
 export interface AppConfig {
   chainMode: ChainMode;
   hederaOperatorId: string;
@@ -268,4 +270,6 @@ export interface AppConfig {
   processRuntime?: ProcessRuntimeEnvConfig;
   /** EPIC-246 — present only when POLICY_ENGINE_ENABLED=true. */
   policyEngine?: PolicyEngineEnvConfig;
+  /** EPIC-283 — Hedera x402 commerce namespace; feature-local config error never blocks unrelated routes. */
+  hederaCommerce: HederaCommerceEnvConfig;
 }

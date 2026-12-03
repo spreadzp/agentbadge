@@ -53,7 +53,8 @@
     "arch:graph": "bun scripts/arch-graph.mts",
     "arch:graph:check": "bun scripts/arch-graph.mts && git diff --exit-code docs/architecture-graph.md",
     "gen:discovery": "bun scripts/gen-discovery.ts",
-    "probe": "bun scripts/probe-bot/probe.ts"
+    "probe": "bun scripts/probe-bot/probe.ts",
+    "x402:hedera:smoke": "bun scripts/x402-hedera-ping-smoke.mts"
   },
   "dependencies": {
     "@agentbadge/a2a": "^0.1.2",
@@ -71,6 +72,7 @@
     "@agentbadge/payment-forensics": "^0.1.1",
     "@agentbadge/payments": "0.1.4",
     "@agentbadge/webmcp": "^0.5.1",
+    "@agentbadge/x402-hedera": "file:../../packages/x402-hedera",
     "@agentbadge/x402-payto-proof": "^0.2.2",
     "@hashgraph/sdk": "^2.55.0",
     "@hono/swagger-ui": "^0.6.1",
@@ -101,8 +103,8 @@
     "zod": "^4.0.0"
   },
   "optionalDependencies": {
-    "@x402/hedera": "^2.25.0",
-    "@x402/hono": "^2.25.0"
+    "@x402/hedera": "2.32.0",
+    "@x402/hono": "2.32.0"
   },
   "devDependencies": {
     "@agentbadge/verify-verdict": "^0.1.0",
@@ -115,7 +117,7 @@
     "@typescript-eslint/parser": "^8.0.0",
     "@typescript/native-preview": "^7.0.0-dev.20260707.2",
     "@vitest/coverage-v8": "^2.1.9",
-    "@x402/fetch": "^2.25.0",
+    "@x402/fetch": "2.32.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "bun-types": "^1.1.0",

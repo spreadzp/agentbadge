@@ -179,6 +179,7 @@ flowchart LR
   server_wiring["server/wiring"] --> pkg_passport_logger["pkg: passport/logger"]
   server_wiring["server/wiring"] --> pkg_passport_payment["pkg: passport/payment"]
   server_wiring["server/wiring"] --> pkg_payments["pkg: payments"]
+  server_wiring["server/wiring"] --> pkg_x402_hedera["pkg: x402-hedera"]
   server_wiring["server/wiring"] --> server["server"]
   server_wiring["server/wiring"] --> server_lib["server/lib"]
   server_wiring["server/wiring"] --> server_metrics["server/metrics"]
@@ -212,4 +213,4 @@ flowchart LR
 - Nodes are top-level modules (`server/routes`, `views`, `agent-readiness/*`, ...).
 - `pkg:*` nodes are `@agentbadge/*` packages — dependency direction is
   always server → package, never the reverse.
-- 35 modules import across boundaries; 18 packages consumed.
+- 35 modules import across boundaries; 19 packages consumed.
