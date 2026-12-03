@@ -51,7 +51,11 @@ export function createEconLedgerShipmentsRoutes(
         "verified) with roles/evidence provenance, advisory flags, a " +
         "chain aggregate and honest `limits`. roles/evidence are " +
         "SELF-DECLARED claims (see *AssertedBy) — advisory only, never " +
-        "verified identity. Conforms to ShipmentReplayResponseSchema.",
+        "verified identity. When the shipment batch carries asset-lineage " +
+        "edges (EPIC-239 split/merge), an additive `lineage` block shows " +
+        "parent → children with edge quantities — public refs only, never " +
+        "internal ids/tenant/operationEventRef. Conforms to " +
+        "ShipmentReplayResponseSchema.",
       responses: {
         200: { description: "ShipmentReplayResponse" },
         400: { description: "Malformed shipmentId" },
