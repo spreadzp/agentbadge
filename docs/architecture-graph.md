@@ -83,6 +83,7 @@ flowchart LR
   server["server"] --> verifiers["verifiers"]
   server_lib["server/lib"] --> agent_readiness["agent-readiness"]
   server_lib["server/lib"] --> agent_readiness_integrity["agent-readiness/integrity"]
+  server_lib["server/lib"] --> agent_readiness_rule_engine["agent-readiness/rule-engine"]
   server_lib["server/lib"] --> agent_readiness_scanner["agent-readiness/scanner"]
   server_lib["server/lib"] --> agent_readiness_scoring["agent-readiness/scoring"]
   server_lib["server/lib"] --> agents["agents"]

@@ -132,6 +132,9 @@ describe("service-catalog registry", () => {
       "eaas:subscribe-pro",
       "bstock:service-pass",
       "venue:instance-subscription",
+      "hedera:scan-report",
+      "hedera:eaas-evaluate",
+      "hedera:market-feed",
     ]);
   });
 

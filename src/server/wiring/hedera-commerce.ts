@@ -11,11 +11,19 @@ import {
 import { getConfig } from "../../config/env";
 import type { HederaCommerceEnvConfig } from "../../config/env/hedera-commerce-types";
 import { hederaCommerceRoutes } from "../routes/hedera-commerce/hedera-commerce-api";
+import { createHederaEvidenceStore } from "../lib/hedera-commerce/evidence-postgres";
+import type { HederaEvidenceStore } from "../lib/hedera-commerce/evidence";
+import { createSettlementEvidenceHook } from "../lib/hedera-commerce/settlement-hook";
+import { startHederaEvidenceSweeper } from "../lib/hedera-commerce/reconcile";
+import { HEDERA_SKU_PRICES_ATOMIC } from "../lib/hedera-commerce/skus";
+import { bazaarExtensionFor } from "../lib/service-catalog/bazaar";
 
 export interface HederaCommerceWiringDeps {
   config?: HederaCommerceEnvConfig;
   /** Test injection: prebuilt SDK runtime, usually backed by a mock facilitator. */
   x402?: HederaX402;
+  evidenceStore?: HederaEvidenceStore;
+  startEvidenceSweeper?: boolean;
 }
 
 const wiredApps = new WeakSet<Hono>();
@@ -40,11 +48,16 @@ export async function wireHederaCommerce(
   }
 
   try {
+    const evidenceStore = deps.evidenceStore ?? createHederaEvidenceStore();
     const x402 = deps.x402 ?? await createHederaX402({
       network: cfg.network,
       facilitatorUrl: cfg.facilitatorUrl,
       asset: cfg.asset,
       payTo: cfg.payTo,
+    }, {
+      hooks: {
+        onPaymentSettled: createSettlementEvidenceHook(evidenceStore),
+      },
     });
 
     app.use(
@@ -64,14 +77,52 @@ export async function wireHederaCommerce(
           description: "AgentBadge Hedera commerce liveness probe",
           mimeType: "application/json",
         },
+        "POST /api/v1/hedera-commerce/scan-report": {
+          accepts: [{
+            scheme: "exact",
+            network: cfg.network,
+            price: { amount: HEDERA_SKU_PRICES_ATOMIC.scanReport, asset: cfg.asset },
+            payTo: cfg.payTo,
+            maxTimeoutSeconds: 60,
+          }],
+          description: "Agent-readiness scan report paid in HBAR on Hedera",
+          mimeType: "application/json",
+          extensions: bazaarExtensionFor("hedera:scan-report"),
+        },
+        "POST /api/v1/hedera-commerce/eaas-evaluate": {
+          accepts: [{
+            scheme: "exact",
+            network: cfg.network,
+            price: { amount: HEDERA_SKU_PRICES_ATOMIC.eaasEvaluate, asset: cfg.asset },
+            payTo: cfg.payTo,
+            maxTimeoutSeconds: 60,
+          }],
+          description: "Evaluation-as-a-Service policy evaluation paid in HBAR on Hedera",
+          mimeType: "application/json",
+          extensions: bazaarExtensionFor("hedera:eaas-evaluate"),
+        },
+        "GET /api/v1/hedera-commerce/market-feed": {
+          accepts: [{
+            scheme: "exact",
+            network: cfg.network,
+            price: { amount: HEDERA_SKU_PRICES_ATOMIC.marketFeed, asset: cfg.asset },
+            payTo: cfg.payTo,
+            maxTimeoutSeconds: 60,
+          }],
+          description: "Timestamped deterministic service catalog snapshot paid in HBAR on Hedera",
+          mimeType: "application/json",
+          extensions: bazaarExtensionFor("hedera:market-feed"),
+        },
       }),
     );
     app.route("/", hederaCommerceRoutes);
     wiredApps.add(app);
+    if (deps.startEvidenceSweeper !== false) startHederaEvidenceSweeper(evidenceStore);
     logger.info("hedera-commerce wired: /api/v1/hedera-commerce/ping-paid", {
       network: cfg.network,
       asset: cfg.asset,
       priceAtomic: cfg.priceAtomic,
+      evidenceStore: evidenceStore.kind,
     });
     return true;
   } catch (error) {
