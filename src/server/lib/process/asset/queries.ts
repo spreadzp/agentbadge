@@ -181,6 +181,17 @@ export interface LineageTreeResult {
   depthLimitReached: boolean;
 }
 
+/** Content-deterministic child ordering key (239-8 F3): canonical external
+ *  refs first (the public identity), edge quantity/unit as tie-break. Never
+ *  the internal uuid — that would re-introduce per-backend ordering. */
+function lineageChildSortKey(node: LineageTreeNode): string {
+  const refs = node.asset.externalReferences
+    .map((r) => `${r.namespace}|${r.referenceType}|${r.value}`)
+    .sort()
+    .join("\u001f");
+  return `${refs}\u001e${node.viaEdge?.quantity ?? ""}\u001e${node.viaEdge?.unit ?? ""}`;
+}
+
 /** Descendant tree with quantities on `viaEdge`; DAG repeats are marked, not re-expanded. */
 export async function lineageTree(
   input: LineageAssetQueryInput,
@@ -219,11 +230,18 @@ export async function lineageTree(
       }
       return node;
     }
+    // 239-8 F3: backend child order is undefined (memory = insertion,
+    // postgres = row order) — the public tree must be content-deterministic,
+    // so children are sorted by their canonical external refs (+edge
+    // quantity/unit as tie-break), never by backend/insertion order.
+    const built: LineageTreeNode[] = [];
     for (const edge of childEdges) {
       const childAsset = await store.getById(edge.childAssetId);
       if (!childAsset) continue;
-      node.children.push(await build(childAsset, depth + 1, edge));
+      built.push(await build(childAsset, depth + 1, edge));
     }
+    built.sort((a, b) => lineageChildSortKey(a).localeCompare(lineageChildSortKey(b)));
+    node.children.push(...built);
     return node;
   };
 

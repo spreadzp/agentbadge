@@ -1,0 +1,138 @@
+{
+  "mode": "live-testnet-anchor",
+  "testDataMarker": "DEVIN-TEST",
+  "auditGateCaveat": "D-239-Q7 owner waiver — Arc confirm remains deferred audit debt",
+  "databaseMode": "postgres",
+  "shipmentId": "devin-test-239-prodseed-1",
+  "childShipmentIds": [
+    "devin-test-239-prodseed-1-split-a",
+    "devin-test-239-prodseed-1-split-b"
+  ],
+  "split": {
+    "parentQuantity": "400",
+    "unit": "kg",
+    "children": [
+      {
+        "quantity": "250",
+        "unit": "kg"
+      },
+      {
+        "quantity": "150",
+        "unit": "kg"
+      }
+    ],
+    "operationEventRef": {
+      "spec": "asset-lineage-split/1",
+      "id": "split:devin-test-239-prodseed-1",
+      "parent": "devin-test-239-prodseed-1",
+      "children": [
+        {
+          "shipmentId": "devin-test-239-prodseed-1-split-a",
+          "quantity": "250",
+          "unit": "kg"
+        },
+        {
+          "shipmentId": "devin-test-239-prodseed-1-split-b",
+          "quantity": "150",
+          "unit": "kg"
+        }
+      ]
+    },
+    "relationshipCount": 2
+  },
+  "lineage": {
+    "rebuildBitStable": true,
+    "public": {
+      "root": {
+        "assetRef": {
+          "assetType": "physical.batch",
+          "domain": "supply-chain",
+          "externalReferences": [
+            {
+              "namespace": "agentbadge:supply-chain",
+              "referenceType": "shipment",
+              "value": "devin-test-239-prodseed-1"
+            }
+          ]
+        },
+        "depth": 0,
+        "repeated": false,
+        "truncated": false,
+        "children": [
+          {
+            "assetRef": {
+              "assetType": "physical.batch",
+              "domain": "supply-chain",
+              "externalReferences": [
+                {
+                  "namespace": "agentbadge:supply-chain",
+                  "referenceType": "shipment",
+                  "value": "devin-test-239-prodseed-1-split-b"
+                }
+              ]
+            },
+            "depth": 1,
+            "relationType": "SPLIT_FROM",
+            "quantity": "150",
+            "unit": "kg",
+            "repeated": false,
+            "truncated": false,
+            "children": []
+          },
+          {
+            "assetRef": {
+              "assetType": "physical.batch",
+              "domain": "supply-chain",
+              "externalReferences": [
+                {
+                  "namespace": "agentbadge:supply-chain",
+                  "referenceType": "shipment",
+                  "value": "devin-test-239-prodseed-1-split-a"
+                }
+              ]
+            },
+            "depth": 1,
+            "relationType": "SPLIT_FROM",
+            "quantity": "250",
+            "unit": "kg",
+            "repeated": false,
+            "truncated": false,
+            "children": []
+          }
+        ]
+      },
+      "maxDepth": 1,
+      "truncated": false,
+      "depthLimitReached": false
+    }
+  },
+  "commitments": [
+    {
+      "childShipmentId": "devin-test-239-prodseed-1-split-a",
+      "commitmentId": "0x06538d58c4e960e349766cd146529a12d2fec709da1fc2f6726860feb918d93c",
+      "artifactHash": "0x692c2f52aa98cc1fac193ecd99aa45e99ae1971fa1658b83c3fafbff545e78d9",
+      "memoId": "0x118ea041e013bb7521d318a8cbd37d31700cfe1d1bfd2b03e7ca1a5ea563c7c2",
+      "txHash": "0x09d422d94fc652ba71dea966fb94f390521dbe37f5371fbb7a2357c6e4574437",
+      "blockNumber": "75396156",
+      "explorerTx": "https://testnet.arcscan.app/tx/0x09d422d94fc652ba71dea966fb94f390521dbe37f5371fbb7a2357c6e4574437",
+      "artifactPath": ".data/e2e/artifact-0x06538d58c4e960e349766cd146529a12d2fec709da1fc2f6726860feb918d93c.json",
+      "created": true
+    },
+    {
+      "childShipmentId": "devin-test-239-prodseed-1-split-b",
+      "commitmentId": "0x57475190e22094d8aeca073539e0ea22ab0cb7fd05c21032108665d47cb218c2",
+      "artifactHash": "0x9af21b6d739e36b8b821ab54ca1c6b4353d3743cac1d1c4949d81fae4a47aa31",
+      "memoId": "0x0d8b2015f44e329f55ed55dacd2d4f2f6e355ee3b46efc676f68a79aa364e199",
+      "txHash": "0xe24e8f8ceb12abd210e32634528aae42951720e852e8a131b226313e8449241d",
+      "blockNumber": "75396169",
+      "explorerTx": "https://testnet.arcscan.app/tx/0xe24e8f8ceb12abd210e32634528aae42951720e852e8a131b226313e8449241d",
+      "artifactPath": ".data/e2e/artifact-0x57475190e22094d8aeca073539e0ea22ab0cb7fd05c21032108665d47cb218c2.json",
+      "created": true
+    }
+  ],
+  "custodyLedgerMode": "canonical econ-events via shipment helpers + InMemoryHopExecutor; no escrow-spend claim",
+  "timings": {
+    "totalMs": 13423
+  },
+  "reportPath": ".data/e2e/asset-lineage-report-devin-test-239-prodseed-1.json"
+}

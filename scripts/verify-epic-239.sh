@@ -104,10 +104,10 @@ print(json.dumps(json.load(sys.stdin).get("lineage", {})))
 
   # 7. independent anchor verification (testnet evidence, read-only RPC)
   if command -v bun >/dev/null 2>&1; then
-    ev_root="../../docs/EPICS/239-asset-lineage/evidence"
-    if [ -f "$ev_root/commitment-artifact-split-a.json" ]; then
+    ev_root="docs/EPIC-239/evidence"
+    if [ -f "$ev_root/commitment-artifact-devrun-split-a.json" ]; then
       out="$(ARC_NETWORK=testnet ARC_RPC_URL=https://rpc.blockdaemon.testnet.arc.io timeout 60 bun scripts/verify-commitment-anchor.ts \
-        "$ev_root/commitment-artifact-split-a.json" \
+        "$ev_root/commitment-artifact-devrun-split-a.json" \
         0x028dfabea7b01d61523dd04e18b361388261e1aa4f1d6f28bf5b56705a13e0bf 2>/dev/null | grep -o '"memoId": true\|"memoData": true\|"sealedField": true' | sort -u | wc -l)"
       if [ "$out" = "3" ]; then
         ok "anchor-verify — split-a memoId/memoData/sealedField all true (testnet)"

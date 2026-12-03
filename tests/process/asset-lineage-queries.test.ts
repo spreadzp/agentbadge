@@ -156,6 +156,30 @@ function registerParitySuite(label: string, makeStore: () => AssetStore) {
       expect(midNode.children[0]!.viaEdge?.quantity).toBe("25");
     });
 
+    it("lineageTree child order is content-deterministic regardless of insertion order (239-8 F3)", async () => {
+      const s = getStore();
+      const parent = await registerLineageAsset(s, "ord-parent");
+      // Insert children in REVERSE lexical order of their ref values —
+      // memory returns insertion order, postgres its own; the public tree
+      // must not leak backend ordering (cloud-verify finding F3).
+      const zzz = await registerLineageAsset(s, "ord-zzz");
+      const aaa = await registerLineageAsset(s, "ord-aaa");
+      await linkLineageAssets(s, parent.row, zzz.row, "ord-link-z", "10");
+      await linkLineageAssets(s, parent.row, aaa.row, "ord-link-a", "20");
+
+      const tree = await lineageTree({
+        assetRef: parent.assetRef,
+        tenant: LINEAGE_TENANT,
+      }, s);
+      expect(tree).not.toBeNull();
+      expect(tree!.root.children).toHaveLength(2);
+      const values = tree!.root.children.map(
+        (c) => c.asset.externalReferences[0]!.value,
+      );
+      expect(values).toEqual([...values].sort());
+      expect(values[0]).toContain("ord-aaa");
+    });
+
     it("descendant traversal is bounded at depth 64 with explicit truncation", async () => {
       const s = getStore();
       const chain = await buildLineageChain(s, "depth", ASSET_LINEAGE_DEPTH_LIMIT + 2);
