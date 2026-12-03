@@ -2,9 +2,10 @@
  * SLICE-236-1: System actor registry (D-235-30).
  *
  * Version-controlled configuration of platform-internal principals that
- * appear as raw `actor` strings in econ-ledger events. Every entry maps
- * (source, rawActor) → ActorRef {type: "SYSTEM"} via the pure matcher in
- * process-contracts (`resolveActor`).
+ * appear as raw `actor` strings in econ-ledger events; EPIC-241 also uses the
+ * same version-controlled rail for explicit software-conformance fixture inputs.
+ * Every entry maps (source, rawActor) → its declared ActorRef type via the pure
+ * matcher in process-contracts (`resolveActor`).
  *
  * NOT env: these values shape interpretation of history — they need code
  * review + git history, not deploy-time config.
@@ -23,18 +24,25 @@
  * starts emitting into the ledger stream, add a record here — the
  * (source, rawActor) pair must stay unique or the server refuses to start.
  *
- * SYSTEM ≠ SERVICE: all entries are platform-internal automation/ops, i.e.
- * SYSTEM. A future background *service-participant* gets its own record
- * with actorType "SERVICE" — do not reuse these principals.
+ * SYSTEM ≠ SERVICE: prod entries are platform-internal automation/ops.
+ * EPIC-241 adds `fixture:software:*` records for the software conformance
+ * corpus: they are synthetic direct-input actors, never production evidence,
+ * and the prefix is the grep-able isolation marker required by D-241-Q6.
  */
 
 export interface SystemActorRecord {
-  /** econ-ledger event source (`board`, `x402`, `supply_chain`, …). */
+  /** Event/input source (`board`, `x402`, `supply_chain`, `software`, …). */
   readonly source: string;
   /** Raw actor string exactly as it appears in the event. */
   readonly rawActor: string;
-  /** ActorRef.type — platform-internal principals are SYSTEM. */
-  readonly actorType: "SYSTEM" | "SERVICE";
+  /** ActorRef.type — platform-internal principals or explicit fixture actors. */
+  readonly actorType:
+    | "HUMAN"
+    | "ORGANIZATION"
+    | "AI_AGENT"
+    | "DEVICE"
+    | "SERVICE"
+    | "SYSTEM";
   /**
    * Canonical platform principal — becomes
    * `{namespace:"agentbadge:system", referenceType:"principal", value}`.
@@ -72,6 +80,34 @@ export const SYSTEM_ACTORS: readonly SystemActorRecord[] = [
     actorType: "SYSTEM",
     principal: "x402-gateway",
     note: "econ-ledger/x402-fulfillment.ts — payment fulfillment emit",
+  },
+  {
+    source: "software",
+    rawActor: "fixture:software:committer",
+    actorType: "HUMAN",
+    principal: "fixture:software:committer",
+    note: "EPIC-241 synthetic software conformance fixture actor — never prod evidence",
+  },
+  {
+    source: "software",
+    rawActor: "fixture:software:ci-system",
+    actorType: "SERVICE",
+    principal: "fixture:software:ci-system",
+    note: "EPIC-241 synthetic software conformance fixture actor — never prod evidence",
+  },
+  {
+    source: "software",
+    rawActor: "fixture:software:reviewer",
+    actorType: "HUMAN",
+    principal: "fixture:software:reviewer",
+    note: "EPIC-241 synthetic software conformance fixture actor — never prod evidence",
+  },
+  {
+    source: "software",
+    rawActor: "fixture:software:release-issuer",
+    actorType: "SERVICE",
+    principal: "fixture:software:release-issuer",
+    note: "EPIC-241 synthetic software conformance fixture actor — never prod evidence",
   },
 ] as const;
 

@@ -1,0 +1,634 @@
+{
+  "schemaVersion": "epic-241-software-adapter-report/1",
+  "synthetic": true,
+  "syntheticMarker": "fixture:software:* conformance data only — no production adoption claim",
+  "adapter": {
+    "module": "src/server/lib/process/software/adapter.ts",
+    "directInput": true,
+    "ledgerAdapterRegistry": false,
+    "mappingVersion": "0.1.0"
+  },
+  "inputs": {
+    "commit": {
+      "spec": {
+        "id": "fixture-software-spec-v1",
+        "digest": "0x5555555555555555555555555555555555555555555555555555555555555555",
+        "digestAlgorithm": "sha256"
+      },
+      "repo": "fixture-software/repo",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "author": "fixture:software:committer",
+      "branch": "main",
+      "message": "fixture synthetic commit",
+      "files": [
+        "src/index.ts",
+        "tests/index.test.ts"
+      ],
+      "at": "2026-12-03T12:00:00.000Z"
+    },
+    "ci": {
+      "spec": {
+        "id": "fixture-software-spec-v1",
+        "digest": "0x5555555555555555555555555555555555555555555555555555555555555555",
+        "digestAlgorithm": "sha256"
+      },
+      "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "buildId": "fixture-build-42",
+      "status": "pass",
+      "testsSummary": {
+        "total": 12,
+        "passed": 12,
+        "failed": 0
+      },
+      "artifacts": [
+        {
+          "name": "fixture-test-report.json",
+          "digest": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "digestAlgorithm": "sha256",
+          "uri": "ipfs://fixture-software-ci-report"
+        }
+      ],
+      "issuer": "fixture:software:ci-system",
+      "reportDigest": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "reportDigestAlgorithm": "sha256",
+      "reportUri": "ipfs://fixture-software-ci-report",
+      "at": "2026-12-03T12:05:00.000Z"
+    },
+    "review": {
+      "spec": {
+        "id": "fixture-software-spec-v1",
+        "digest": "0x5555555555555555555555555555555555555555555555555555555555555555",
+        "digestAlgorithm": "sha256"
+      },
+      "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "buildId": "fixture-build-42",
+      "reviewId": "fixture-review-7",
+      "reviewer": "fixture:software:reviewer",
+      "verdict": "approve",
+      "diffDigest": "0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "diffDigestAlgorithm": "sha256",
+      "signature": {
+        "scheme": "declared-fixture-attestation",
+        "value": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "at": "2026-12-03T12:10:00.000Z"
+    },
+    "release": {
+      "spec": {
+        "id": "fixture-software-spec-v1",
+        "digest": "0x5555555555555555555555555555555555555555555555555555555555555555",
+        "digestAlgorithm": "sha256"
+      },
+      "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "buildId": "fixture-build-42",
+      "tag": "v0.1.0-fixture",
+      "digest": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "digestAlgorithm": "sha256",
+      "artifacts": [
+        {
+          "name": "fixture-dist.tar.gz",
+          "digest": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "digestAlgorithm": "sha256",
+          "uri": "ipfs://fixture-software-release-manifest"
+        }
+      ],
+      "issuer": "fixture:software:release-issuer",
+      "manifestUri": "ipfs://fixture-software-release-manifest",
+      "at": "2026-12-03T12:15:00.000Z"
+    }
+  },
+  "workflow": {
+    "schema": "workflow-definition/1",
+    "workflowId": "software-development-conformance",
+    "version": "0.1.0",
+    "domain": "software",
+    "steps": [
+      {
+        "stepId": "commit",
+        "stepType": "software.commit",
+        "dependsOn": [],
+        "policyRefs": []
+      },
+      {
+        "stepId": "ci",
+        "stepType": "software.ci",
+        "dependsOn": [
+          "commit"
+        ],
+        "policyRefs": []
+      },
+      {
+        "stepId": "review",
+        "stepType": "software.review",
+        "dependsOn": [
+          "ci"
+        ],
+        "policyRefs": []
+      },
+      {
+        "stepId": "release",
+        "stepType": "software.release",
+        "dependsOn": [
+          "review"
+        ],
+        "policyRefs": []
+      }
+    ]
+  },
+  "projections": {
+    "commit": {
+      "projectionVersion": "process-event-projection/1",
+      "sourceEvent": {
+        "spec": "software-input/1",
+        "id": "0xf4f39e7fc07fc732f0629652835dc37e44440f9ef5de5b798c00a634ec47cad2",
+        "source": "software",
+        "sourceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "seq": 1
+      },
+      "interpretation": {
+        "workflowRef": {
+          "workflowId": "software-development-conformance",
+          "version": "0.1.0"
+        },
+        "stepType": "software.commit",
+        "subjectRefs": [
+          {
+            "assetType": "digital.artifact",
+            "domain": "software",
+            "externalReferences": [
+              {
+                "namespace": "agentbadge:software",
+                "referenceType": "spec",
+                "value": "fixture-software-spec-v1"
+              }
+            ],
+            "contentDigest": {
+              "algorithm": "sha256",
+              "value": "0x5555555555555555555555555555555555555555555555555555555555555555"
+            }
+          },
+          {
+            "assetType": "digital.artifact",
+            "domain": "software",
+            "externalReferences": [
+              {
+                "namespace": "agentbadge:software",
+                "referenceType": "commit",
+                "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            ],
+            "contentDigest": {
+              "algorithm": "git-sha1",
+              "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        ],
+        "actorRefs": [
+          {
+            "type": "HUMAN",
+            "externalReferences": [
+              {
+                "namespace": "agentbadge:system",
+                "referenceType": "principal",
+                "value": "fixture:software:committer"
+              }
+            ]
+          }
+        ],
+        "domainData": {
+          "repo": "fixture-software/repo",
+          "branch": "main",
+          "message": "fixture synthetic commit",
+          "files": [
+            "src/index.ts",
+            "tests/index.test.ts"
+          ],
+          "at": "2026-12-03T12:00:00.000Z",
+          "lineage": {
+            "spec": "fixture-software-spec-v1",
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "mapping": {
+        "adapter": "software",
+        "version": "0.1.0",
+        "status": "SUPPORTED",
+        "issues": []
+      }
+    },
+    "ci": {
+      "projectionVersion": "process-event-projection/1",
+      "sourceEvent": {
+        "spec": "software-input/1",
+        "id": "0xe845b292bf8d6326612dac361108a2490d0a5f06ecd0af7aa2cf9c4461d96026",
+        "source": "software",
+        "sourceId": "fixture-build-42",
+        "seq": 2
+      },
+      "interpretation": {
+        "workflowRef": {
+          "workflowId": "software-development-conformance",
+          "version": "0.1.0"
+        },
+        "stepType": "software.ci",
+        "subjectRefs": [
+          {
+            "assetType": "digital.artifact",
+            "domain": "software",
+            "externalReferences": [
+              {
+                "namespace": "agentbadge:software",
+                "referenceType": "spec",
+                "value": "fixture-software-spec-v1"
+              }
+            ],
+            "contentDigest": {
+              "algorithm": "sha256",
+              "value": "0x5555555555555555555555555555555555555555555555555555555555555555"
+            }
+          },
+          {
+            "assetType": "digital.artifact",
+            "domain": "software",
+            "externalReferences": [
+              {
+                "namespace": "agentbadge:software",
+                "referenceType": "commit",
+                "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            ],
+            "contentDigest": {
+              "algorithm": "git-sha1",
+              "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          },
+          {
+            "assetType": "digital.artifact",
+            "domain": "software",
+            "externalReferences": [
+              {
+                "namespace": "agentbadge:software",
+                "referenceType": "build",
+                "value": "fixture-build-42"
+              }
+            ]
+          }
+        ],
+        "actorRefs": [
+          {
+            "type": "SERVICE",
+            "externalReferences": [
+              {
+                "namespace": "agentbadge:system",
+                "referenceType": "principal",
+                "value": "fixture:software:ci-system"
+              }
+            ]
+          }
+        ],
+        "domainData": {
+          "buildId": "fixture-build-42",
+          "status": "pass",
+          "testsSummary": {
+            "total": 12,
+            "passed": 12,
+            "failed": 0
+          },
+          "artifacts": [
+            {
+              "name": "fixture-test-report.json",
+              "digest": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "digestAlgorithm": "sha256",
+              "uri": "ipfs://fixture-software-ci-report"
+            }
+          ],
+          "at": "2026-12-03T12:05:00.000Z",
+          "lineage": {
+            "spec": "fixture-software-spec-v1",
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "build": "fixture-build-42"
+          },
+          "evidence": [
+            {
+              "type": "document",
+              "hash": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "issuer": {
+                "type": "SERVICE",
+                "externalReferences": [
+                  {
+                    "namespace": "agentbadge:system",
+                    "referenceType": "principal",
+                    "value": "fixture:software:ci-system"
+                  }
+                ]
+              },
+              "uri": "ipfs://fixture-software-ci-report"
+            }
+          ],
+          "evidenceDigest": {
+            "algorithm": "sha256",
+            "value": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        }
+      },
+      "mapping": {
+        "adapter": "software",
+        "version": "0.1.0",
+        "status": "SUPPORTED",
+        "issues": []
+      }
+    },
+    "review": {
+      "projectionVersion": "process-event-projection/1",
+      "sourceEvent": {
+        "spec": "software-input/1",
+        "id": "0xee7b29a286b2c36d2d27c81f75fd371738b32629ee6911e6d217ef396fe77b00",
+        "source": "software",
+        "sourceId": "fixture-review-7",
+        "seq": 3
+      },
+      "interpretation": {
+        "workflowRef": {
+          "workflowId": "software-development-conformance",
+          "version": "0.1.0"
+        },
+        "stepType": "software.review",
+        "subjectRefs": [
+          {
+            "assetType": "digital.artifact",
+            "domain": "software",
+            "externalReferences": [
+              {
+                "namespace": "agentbadge:software",
+                "referenceType": "spec",
+                "value": "fixture-software-spec-v1"
+              }
+            ],
+            "contentDigest": {
+              "algorithm": "sha256",
+              "value": "0x5555555555555555555555555555555555555555555555555555555555555555"
+            }
+          },
+          {
+            "assetType": "digital.artifact",
+            "domain": "software",
+            "externalReferences": [
+              {
+                "namespace": "agentbadge:software",
+                "referenceType": "commit",
+                "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            ],
+            "contentDigest": {
+              "algorithm": "git-sha1",
+              "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        ],
+        "actorRefs": [
+          {
+            "type": "HUMAN",
+            "externalReferences": [
+              {
+                "namespace": "agentbadge:system",
+                "referenceType": "principal",
+                "value": "fixture:software:reviewer"
+              }
+            ]
+          }
+        ],
+        "domainData": {
+          "reviewId": "fixture-review-7",
+          "verdict": "approve",
+          "diffDigest": "0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "diffDigestAlgorithm": "sha256",
+          "signature": {
+            "scheme": "declared-fixture-attestation",
+            "value": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+          },
+          "at": "2026-12-03T12:10:00.000Z",
+          "lineage": {
+            "spec": "fixture-software-spec-v1",
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "build": "fixture-build-42"
+          },
+          "evidence": [
+            {
+              "type": "signature",
+              "hash": "0xf56e1c58e036a83b9aee07a9a80df7edc8c331465ff4e04d58539318cddde221",
+              "issuer": {
+                "type": "HUMAN",
+                "externalReferences": [
+                  {
+                    "namespace": "agentbadge:system",
+                    "referenceType": "principal",
+                    "value": "fixture:software:reviewer"
+                  }
+                ]
+              }
+            }
+          ],
+          "evidenceDigest": {
+            "algorithm": "keccak256",
+            "value": "0xf56e1c58e036a83b9aee07a9a80df7edc8c331465ff4e04d58539318cddde221"
+          },
+          "attestationVerification": "declared-only"
+        }
+      },
+      "mapping": {
+        "adapter": "software",
+        "version": "0.1.0",
+        "status": "SUPPORTED",
+        "issues": []
+      }
+    },
+    "release": {
+      "projectionVersion": "process-event-projection/1",
+      "sourceEvent": {
+        "spec": "software-input/1",
+        "id": "0x19b105da6ceb46bd7c9cc5d42fe46b2d43c8ea0449e96403fd51f4852d5aeb54",
+        "source": "software",
+        "sourceId": "v0.1.0-fixture",
+        "seq": 4
+      },
+      "interpretation": {
+        "workflowRef": {
+          "workflowId": "software-development-conformance",
+          "version": "0.1.0"
+        },
+        "stepType": "software.release",
+        "subjectRefs": [
+          {
+            "assetType": "digital.artifact",
+            "domain": "software",
+            "externalReferences": [
+              {
+                "namespace": "agentbadge:software",
+                "referenceType": "spec",
+                "value": "fixture-software-spec-v1"
+              }
+            ],
+            "contentDigest": {
+              "algorithm": "sha256",
+              "value": "0x5555555555555555555555555555555555555555555555555555555555555555"
+            }
+          },
+          {
+            "assetType": "digital.artifact",
+            "domain": "software",
+            "externalReferences": [
+              {
+                "namespace": "agentbadge:software",
+                "referenceType": "commit",
+                "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            ],
+            "contentDigest": {
+              "algorithm": "git-sha1",
+              "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          },
+          {
+            "assetType": "digital.artifact",
+            "domain": "software",
+            "externalReferences": [
+              {
+                "namespace": "agentbadge:software",
+                "referenceType": "build",
+                "value": "fixture-build-42"
+              }
+            ]
+          },
+          {
+            "assetType": "digital.artifact",
+            "domain": "software",
+            "externalReferences": [
+              {
+                "namespace": "agentbadge:software",
+                "referenceType": "release",
+                "value": "v0.1.0-fixture"
+              }
+            ],
+            "contentDigest": {
+              "algorithm": "sha256",
+              "value": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+            }
+          }
+        ],
+        "actorRefs": [
+          {
+            "type": "SERVICE",
+            "externalReferences": [
+              {
+                "namespace": "agentbadge:system",
+                "referenceType": "principal",
+                "value": "fixture:software:release-issuer"
+              }
+            ]
+          }
+        ],
+        "domainData": {
+          "tag": "v0.1.0-fixture",
+          "artifacts": [
+            {
+              "name": "fixture-dist.tar.gz",
+              "digest": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "digestAlgorithm": "sha256",
+              "uri": "ipfs://fixture-software-release-manifest"
+            }
+          ],
+          "manifestUri": "ipfs://fixture-software-release-manifest",
+          "at": "2026-12-03T12:15:00.000Z",
+          "lineage": {
+            "spec": "fixture-software-spec-v1",
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "build": "fixture-build-42",
+            "release": "v0.1.0-fixture"
+          },
+          "evidence": [
+            {
+              "type": "document",
+              "hash": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "issuer": {
+                "type": "SERVICE",
+                "externalReferences": [
+                  {
+                    "namespace": "agentbadge:system",
+                    "referenceType": "principal",
+                    "value": "fixture:software:release-issuer"
+                  }
+                ]
+              },
+              "uri": "ipfs://fixture-software-release-manifest"
+            }
+          ],
+          "evidenceDigest": {
+            "algorithm": "sha256",
+            "value": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+          }
+        }
+      },
+      "mapping": {
+        "adapter": "software",
+        "version": "0.1.0",
+        "status": "SUPPORTED",
+        "issues": []
+      }
+    }
+  },
+  "negativeProbe": {
+    "input": "unknown fixture committer",
+    "status": "PARTIAL",
+    "issues": [
+      {
+        "code": "ACTOR_UNRESOLVED",
+        "field": "author",
+        "message": "fixture:software:unknown-committer"
+      }
+    ]
+  },
+  "checks": {
+    "workflowSchemaValid": true,
+    "workflowDagIssues": [],
+    "workflowStepTypesMatchProjections": true,
+    "lineageReferenceTypesByProjection": [
+      [
+        "spec",
+        "commit"
+      ],
+      [
+        "spec",
+        "commit",
+        "build"
+      ],
+      [
+        "spec",
+        "commit"
+      ],
+      [
+        "spec",
+        "commit",
+        "build",
+        "release"
+      ]
+    ],
+    "projectionSchemaValid": [
+      true,
+      true,
+      true,
+      true
+    ],
+    "evidenceRefSchemaValid": [
+      true,
+      true,
+      true
+    ],
+    "deterministicRerunBitwiseEqual": true,
+    "allRequiredMappingsSupported": true,
+    "unresolvedActorIsPartial": true,
+    "noShipmentBatchCustodySemantics": true,
+    "reviewAttestationDeclaredOnly": true,
+    "softwareModuleImportIsolation": true
+  }
+}
