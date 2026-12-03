@@ -21,6 +21,8 @@ import type { Database } from "@agentbadge/database";
 import { getDatabase } from "../../lib/database";
 import { createRateLimiter } from "../../middleware/rate-limit";
 import { shipmentReplay } from "../../lib/econ-ledger/supply-chain/replay";
+import { shipmentReplayLineage } from "../../lib/econ-ledger/supply-chain/replay-lineage";
+import { ShipmentReplayResponseSchema } from "../../lib/econ-ledger/supply-chain/replay-types";
 import { SHIPMENT_ID_RE } from "../../lib/econ-ledger/supply-chain/state";
 import { errJson } from "../../lib/econ-ledger/api-utils";
 import { logger } from "@agentbadge/passport/logger";
@@ -87,13 +89,42 @@ export function createEconLedgerShipmentsRoutes(
       if (replay === null) {
         return errJson(c, 404, "not_found", `no replayable shipment ${id}`);
       }
+      // 239-5: lineage is additive read-side evidence. A lineage read
+      // failure degrades to the pre-existing replay plus an honest limit,
+      // never to a fabricated tree or a lost shipment response.
+      let lineage = null;
+      let lineageUnavailable = false;
+      try {
+        lineage = await shipmentReplayLineage(db.assets, id);
+      } catch (err) {
+        lineageUnavailable = true;
+        logger.warn("shipment lineage replay failed", {
+          shipmentId: id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+      const withLineage = {
+        ...replay,
+        ...(lineage !== null ? { lineage } : {}),
+        ...(lineageUnavailable
+          ? { limits: [...replay.limits, "lineage unavailable — asset registry read failed"] }
+          : {}),
+      };
+      const parsed = ShipmentReplayResponseSchema.safeParse(withLineage);
+      if (!parsed.success) {
+        logger.error("shipment replay lineage schema conformance failed", {
+          shipmentId: id,
+          issues: parsed.error.issues.map((issue) => issue.message).slice(0, 8),
+        });
+        return errJson(c, 503, "unavailable", "lineage read failed conformance");
+      }
       // 215-5 nit: a completed shipment is immutable history — let
       // clients/cache it briefly; in-flight replays stay uncached.
       c.header(
         "Cache-Control",
         replay.status === "completed" ? "public, max-age=60" : "no-store",
       );
-      return c.json(replay);
+      return c.json(parsed.data);
     },
   );
 

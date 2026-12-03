@@ -119,6 +119,59 @@ export const ReplayAggregateSchema = z.object({
 });
 export type ReplayAggregate = z.infer<typeof ReplayAggregateSchema>;
 
+/** Public external reference — the asset registry's internal row id is
+ *  deliberately absent (D-235-20: public lineage is ref-addressed). */
+export const ReplayAssetExternalReferenceSchema = z.object({
+  namespace: z.string().min(1).max(255),
+  referenceType: z.string().min(1).max(64),
+  value: z.string().min(1).max(512),
+});
+
+/** Public AssetRef projection used by the replay lineage block. */
+export const ReplayAssetRefSchema = z.object({
+  assetType: z.string().min(1).max(128),
+  domain: z.string().min(1).max(64),
+  externalReferences: z.array(ReplayAssetExternalReferenceSchema).min(1).max(64),
+});
+export type ReplayAssetRef = z.infer<typeof ReplayAssetRefSchema>;
+
+/** One public lineage node. Quantities ride the incoming edge; internal
+ *  asset UUIDs and operationEventRef payloads are intentionally not exported. */
+export interface ReplayLineageNode {
+  assetRef: ReplayAssetRef;
+  depth: number;
+  relationType?: string;
+  quantity?: string;
+  unit?: string;
+  repeated: boolean;
+  truncated: boolean;
+  children: ReplayLineageNode[];
+}
+
+export const ReplayLineageNodeSchema: z.ZodType<ReplayLineageNode> = z.lazy(() =>
+  z.object({
+    assetRef: ReplayAssetRefSchema,
+    depth: z.number().int().nonnegative(),
+    relationType: z.string().min(1).max(64).optional(),
+    quantity: z.string().min(1).max(64).optional(),
+    unit: z.string().min(1).max(64).optional(),
+    repeated: z.boolean(),
+    truncated: z.boolean(),
+    children: z.array(ReplayLineageNodeSchema),
+  }),
+);
+
+/** Bounded descendant tree attached to a shipment replay when the batch
+ *  is present in the asset registry. Absence of the field means no
+ *  registered lineage was found — the vitrine never fabricates one. */
+export const ReplayLineageSchema = z.object({
+  root: ReplayLineageNodeSchema,
+  maxDepth: z.number().int().nonnegative(),
+  truncated: z.boolean(),
+  depthLimitReached: z.boolean(),
+});
+export type ReplayLineage = z.infer<typeof ReplayLineageSchema>;
+
 /** Honest-limitation strings shipped in every response (D-215-3). */
 export const REPLAY_LIMITS_V1 = [
   "linear hops only",
@@ -142,6 +195,8 @@ export const ShipmentReplayResponseSchema = z.object({
   timeline: z.array(ReplayTimelineEntrySchema),
   hops: z.array(ReplayHopSchema),
   aggregate: ReplayAggregateSchema,
+  /** Optional public asset lineage projection (239-5). */
+  lineage: ReplayLineageSchema.optional(),
   /** Always non-empty (D-215-3): the vitrine declares its own limits. */
   limits: z.array(z.string().min(1).max(256)).min(1),
 });
