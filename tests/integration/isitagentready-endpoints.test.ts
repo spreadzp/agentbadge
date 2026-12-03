@@ -139,11 +139,13 @@ describe("SLICE-49-12: isitagentready compliance endpoints (integration)", () =>
   });
 
   describe("Web Bot Auth", () => {
-    it("GET /.well-known/http-message-signatures-directory returns JWKS", async () => {
+    it("GET /.well-known/http-message-signatures-directory honest absence without DID_SIGNING_KEY", async () => {
+      // SLICE-259-38 contract: no key configured → 404 (honest absence),
+      // never a placeholder key. Key-present behavior is covered in
+      // tests/well-known/web-bot-auth-259-38.test.ts.
+      delete process.env.DID_SIGNING_KEY;
       const res = await wellKnownRoutes.request("/.well-known/http-message-signatures-directory");
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.keys).toBeInstanceOf(Array);
+      expect(res.status).toBe(404);
     });
   });
 

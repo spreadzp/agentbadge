@@ -45,9 +45,24 @@ export interface ReleaseEvaluationMaterials {
   releaseContent: Uint8Array;
 }
 
+export type SoftwareVerificationRejectionCode =
+  | "ACTOR_UNRESOLVED"
+  | "ASSET_UNRESOLVED"
+  | "EVIDENCE_MISMATCH"
+  | "POLICY_HASH_MISMATCH"
+  | "TRANSITION_NOT_ALLOWED"
+  | "NO_ACCEPTING_VERDICT";
+
+export interface SoftwareVerificationRejection {
+  code: SoftwareVerificationRejectionCode;
+  message: string;
+  field?: string;
+}
+
 export interface SoftwareReleaseGateEvaluation {
   accepted: boolean;
   reasons: string[];
+  rejections: SoftwareVerificationRejection[];
   candidate?: TransitionCandidate;
   policyHash: DigestDescriptor;
   evidenceRefs: CandidateEvidenceRef[];
@@ -129,6 +144,21 @@ export function evaluateSoftwareReleaseGate(
   m: ReleaseEvaluationMaterials,
 ): SoftwareReleaseGateEvaluation {
   const reasons: string[] = [];
+  const rejections: SoftwareVerificationRejection[] = [];
+  const push = (code: SoftwareVerificationRejectionCode, message: string, field?: string) => {
+    reasons.push(message);
+    rejections.push({ code, message, ...(field ? { field } : {}) });
+  };
+  const unsupportedCode = (projection: ProcessEventProjection, fallback: SoftwareVerificationRejectionCode) =>
+    projection.mapping.issues.some((issue) => issue.code === "ACTOR_UNRESOLVED")
+      ? "ACTOR_UNRESOLVED"
+      : fallback;
+  const unsupportedMessage = (projection: ProcessEventProjection, label: string) => {
+    const actorIssue = projection.mapping.issues.find((issue) => issue.code === "ACTOR_UNRESOLVED");
+    return actorIssue
+      ? `${label} projection is not SUPPORTED: actor unresolved at ${actorIssue.field ?? "unknown field"} (${actorIssue.message})`
+      : `${label} projection is not SUPPORTED`;
+  };
   const policyHash = portableDigest(DIGEST_DOMAIN_SEPARATORS.POLICY, fixture.policy);
   const ciDocument = asDocument(m.ciDocument);
   const releaseDocument = asDocument(m.releaseDocument);
@@ -139,25 +169,25 @@ export function evaluateSoftwareReleaseGate(
   const reviewDigest = reviewAttestationDigest(m.reviewInput);
 
   if (fixture.policyRef.hash.toLowerCase() !== policyHash.value) {
-    reasons.push("policyRef hash does not match recomputed policy digest");
+    push("POLICY_HASH_MISMATCH", "policyRef hash does not match recomputed policy digest", "policyRef");
   }
   if (m.commitProjection.mapping.status !== "SUPPORTED") {
-    reasons.push("commit projection is not SUPPORTED");
+    push(unsupportedCode(m.commitProjection, "NO_ACCEPTING_VERDICT"), unsupportedMessage(m.commitProjection, "commit"), "commitProjection");
   }
   if (m.ciProjection.mapping.status !== fixture.policy.required.ci.projectionStatus) {
-    reasons.push("ci projection status does not satisfy release policy");
+    push(unsupportedCode(m.ciProjection, "NO_ACCEPTING_VERDICT"), "ci projection status does not satisfy release policy", "ciProjection");
   }
   if (m.ciInput.status !== fixture.policy.required.ci.status) {
-    reasons.push(`ci status "${m.ciInput.status}" does not satisfy release policy`);
+    push("NO_ACCEPTING_VERDICT", `ci status "${m.ciInput.status}" does not satisfy release policy`, "ciInput.status");
   }
   if (m.reviewProjection.mapping.status !== fixture.policy.required.review.projectionStatus) {
-    reasons.push("review projection status does not satisfy release policy");
+    push(unsupportedCode(m.reviewProjection, "TRANSITION_NOT_ALLOWED"), "review projection status does not satisfy release policy", "reviewProjection");
   }
   if (m.reviewInput.verdict !== fixture.policy.required.review.verdict) {
-    reasons.push(`review verdict "${m.reviewInput.verdict}" does not satisfy release policy`);
+    push("TRANSITION_NOT_ALLOWED", `review verdict "${m.reviewInput.verdict}" does not satisfy release policy`, "reviewInput.verdict");
   }
   if (m.releaseProjection.mapping.status !== "SUPPORTED") {
-    reasons.push("release projection is not SUPPORTED");
+    push(unsupportedCode(m.releaseProjection, "NO_ACCEPTING_VERDICT"), unsupportedMessage(m.releaseProjection, "release"), "releaseProjection");
   }
 
   if (
@@ -165,22 +195,22 @@ export function evaluateSoftwareReleaseGate(
     m.reviewInput.commitSha !== m.commitInput.sha ||
     m.releaseInput.commitSha !== m.commitInput.sha
   ) {
-    reasons.push("commit identity is not continuous across ci/review/release inputs");
+    push("NO_ACCEPTING_VERDICT", "commit identity is not continuous across ci/review/release inputs", "commitSha");
   }
   if (
     m.reviewInput.buildId !== m.ciInput.buildId ||
     m.releaseInput.buildId !== m.ciInput.buildId
   ) {
-    reasons.push("build identity is not continuous across ci/review/release inputs");
+    push("NO_ACCEPTING_VERDICT", "build identity is not continuous across ci/review/release inputs", "buildId");
   }
   if (hex(m.ciInput.reportDigest) !== ciContentHash || ciDocHash !== ciContentHash) {
-    reasons.push("ci evidence digest does not match exact committed content bytes");
+    push("EVIDENCE_MISMATCH", "ci evidence digest does not match exact committed content bytes", "ciEvidence");
   }
   if (hex(m.releaseInput.digest) !== releaseContentHash || releaseDocHash !== releaseContentHash) {
-    reasons.push("release evidence digest does not match exact committed content bytes");
+    push("EVIDENCE_MISMATCH", "release evidence digest does not match exact committed content bytes", "releaseEvidence");
   }
   if (!lineageMatches(fixture, m)) {
-    reasons.push("spec → commit → build → release lineage is incomplete");
+    push("ASSET_UNRESOLVED", "spec → commit → build → release lineage is incomplete", "lineage");
   }
 
   const evidenceRefs: CandidateEvidenceRef[] = [
@@ -198,7 +228,7 @@ export function evaluateSoftwareReleaseGate(
   ];
 
   if (reasons.length > 0) {
-    return { accepted: false, reasons, policyHash, evidenceRefs };
+    return { accepted: false, reasons, rejections, policyHash, evidenceRefs };
   }
 
   const releaseAsset = releaseAssetRef(
@@ -225,6 +255,13 @@ export function evaluateSoftwareReleaseGate(
       reasons: [
         `candidate invalid: ${candidateParse.error.issues[0]?.message ?? "schema rejection"}`,
       ],
+      rejections: [
+        {
+          code: "NO_ACCEPTING_VERDICT",
+          message: `candidate invalid: ${candidateParse.error.issues[0]?.message ?? "schema rejection"}`,
+          field: "candidate",
+        },
+      ],
       policyHash,
       evidenceRefs,
     };
@@ -232,6 +269,7 @@ export function evaluateSoftwareReleaseGate(
   return {
     accepted: true,
     reasons: [],
+    rejections: [],
     candidate: candidateParse.data,
     policyHash,
     evidenceRefs,

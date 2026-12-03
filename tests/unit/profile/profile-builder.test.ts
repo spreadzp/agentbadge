@@ -74,11 +74,14 @@ describe("SLICE-101-2: buildProfile — service section", () => {
   });
 
   it("sets verified_at to latest assertion timestamp", () => {
+    // Reuse one assertions array — timestamps are dynamic (Date.now()),
+    // so a second makeFixtureAssertions() call can land in a later ms.
+    const assertions = makeFixtureAssertions();
     const profile = buildProfile({
       scanReport: makeFixtureScanReport(),
-      assertions: makeFixtureAssertions(),
+      assertions,
     });
-    const latest = makeFixtureAssertions()
+    const latest = assertions
       .map((a) => a.verified_at ?? a.timestamp)
       .filter(Boolean)
       .sort()

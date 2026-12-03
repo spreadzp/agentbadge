@@ -22,6 +22,8 @@ keeps the git-visible executable evidence generator and generated report.
 | `software-conformance-commitment.json` | full synthetic StateTransitionCommitment artifact produced through the EPIC-237 commitment creation path |
 | `software-conformance-anchor.json` | local mock-send anchor evidence; `blockNumber: "0"` and `mode: "mock-send-no-chain"` explicitly mean no chain claim |
 | `software-conformance-adversarial-review.md` | independent clean-context Devin/SWE truthfulness review verdict, findings, and dispositions; Arc Studio intentionally deferred per D-241-Q14 |
+| `generate-software-negative-cases.mts` | deterministic SLICE-241-4 negative-case evidence generator; no network/chain/secrets |
+| `software-negative-cases.json` | structured evidence for CI-fail, review-reject, forged-release-digest, and unknown-committer negatives with their own rejection codes |
 
 ## Reproduce
 
@@ -30,7 +32,8 @@ From `hackathon/server`:
 ```bash
 bun docs/EPIC-241/evidence/generate-software-adapter-report.mts
 bun docs/EPIC-241/evidence/generate-software-conformance-report.mts
-git diff --exit-code docs/EPIC-241/evidence/software-adapter-report.json docs/EPIC-241/evidence/software-adapter-green-projections.json docs/EPIC-241/evidence/software-adapter-branch-projections.json docs/EPIC-241/evidence/software-conformance-report.json docs/EPIC-241/evidence/software-conformance-commitment.json docs/EPIC-241/evidence/software-conformance-anchor.json
+bun docs/EPIC-241/evidence/generate-software-negative-cases.mts
+git diff --exit-code docs/EPIC-241/evidence/software-adapter-report.json docs/EPIC-241/evidence/software-adapter-green-projections.json docs/EPIC-241/evidence/software-adapter-branch-projections.json docs/EPIC-241/evidence/software-conformance-report.json docs/EPIC-241/evidence/software-conformance-commitment.json docs/EPIC-241/evidence/software-conformance-anchor.json docs/EPIC-241/evidence/software-negative-cases.json
 ```
 
 Expected report checks include: all four green-path mappings `SUPPORTED`,
