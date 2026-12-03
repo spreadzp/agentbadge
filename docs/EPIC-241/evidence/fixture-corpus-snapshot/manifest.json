@@ -1,0 +1,37 @@
+{
+  "schema": "software-fixture-manifest/1",
+  "synthetic": true,
+  "fixtureSet": "software-development-conformance",
+  "version": "0.1.0",
+  "files": {
+    "inputs": [
+      "inputs/commit.green.json",
+      "inputs/ci-pass.green.json",
+      "inputs/ci-fail.branch.json",
+      "inputs/review-approve.green.json",
+      "inputs/review-request-changes.branch.json",
+      "inputs/release.green.json"
+    ],
+    "workflow": [
+      "workflow.software-development.json"
+    ],
+    "lineage": [
+      "lineage.software-release.json"
+    ],
+    "policy": [
+      "policy.release-gate.json",
+      "policy-ref.release-gate.json"
+    ],
+    "actors": [
+      "actors.json"
+    ],
+    "artifacts": [
+      "artifacts/ci-report.content.json",
+      "artifacts/ci-report.document.json",
+      "artifacts/ci-report-fail.content.json",
+      "artifacts/ci-report-fail.document.json",
+      "artifacts/release-manifest.content.json",
+      "artifacts/release-manifest.document.json"
+    ]
+  }
+}

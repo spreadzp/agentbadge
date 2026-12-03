@@ -1,0 +1,12 @@
+{
+  "synthetic": true,
+  "buildId": "fixture-build-42",
+  "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "status": "pass",
+  "testsSummary": {
+    "total": 12,
+    "passed": 12,
+    "failed": 0
+  },
+  "finishedAt": "2026-12-03T12:05:00.000Z"
+}

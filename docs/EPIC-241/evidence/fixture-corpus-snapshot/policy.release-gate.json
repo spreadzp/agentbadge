@@ -1,0 +1,20 @@
+{
+  "schema": "software-release-gate-policy/1",
+  "synthetic": true,
+  "version": "1.0.0",
+  "domain": "software",
+  "required": {
+    "ci": {
+      "projectionStatus": "SUPPORTED",
+      "status": "pass"
+    },
+    "review": {
+      "projectionStatus": "SUPPORTED",
+      "verdict": "approve"
+    }
+  },
+  "transition": {
+    "fromState": "software.review-approved",
+    "toState": "software.released"
+  }
+}

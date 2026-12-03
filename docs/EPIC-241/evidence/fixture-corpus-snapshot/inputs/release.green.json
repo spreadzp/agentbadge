@@ -1,0 +1,23 @@
+{
+  "spec": {
+    "id": "fixture-software-spec-v1",
+    "digest": "0x5555555555555555555555555555555555555555555555555555555555555555",
+    "digestAlgorithm": "sha256"
+  },
+  "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "buildId": "fixture-build-42",
+  "tag": "v0.1.0-fixture",
+  "digest": "0x65545452a457e33114512b03bfdfcb2f7f617139d957035a7d033eca49ae6b61",
+  "digestAlgorithm": "sha256",
+  "artifacts": [
+    {
+      "name": "fixture-dist.tar.gz",
+      "digest": "0x8888888888888888888888888888888888888888888888888888888888888888",
+      "digestAlgorithm": "sha256",
+      "uri": "ipfs://fixture-software-release-dist"
+    }
+  ],
+  "issuer": "fixture:software:release-issuer",
+  "manifestUri": "ipfs://fixture-software-release-manifest",
+  "at": "2026-12-03T12:15:00.000Z"
+}

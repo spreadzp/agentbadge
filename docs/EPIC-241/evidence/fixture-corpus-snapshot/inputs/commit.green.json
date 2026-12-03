@@ -1,0 +1,17 @@
+{
+  "spec": {
+    "id": "fixture-software-spec-v1",
+    "digest": "0x5555555555555555555555555555555555555555555555555555555555555555",
+    "digestAlgorithm": "sha256"
+  },
+  "repo": "fixture-software/repo",
+  "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "author": "fixture:software:committer",
+  "branch": "main",
+  "message": "fixture synthetic commit",
+  "files": [
+    "src/index.ts",
+    "tests/index.test.ts"
+  ],
+  "at": "2026-12-03T12:00:00.000Z"
+}

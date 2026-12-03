@@ -1,0 +1,45 @@
+{
+  "schema": "workflow-definition/1",
+  "workflowId": "software-development-conformance",
+  "version": "0.1.0",
+  "domain": "software",
+  "steps": [
+    {
+      "stepId": "commit",
+      "stepType": "software.commit",
+      "dependsOn": [],
+      "policyRefs": []
+    },
+    {
+      "stepId": "ci",
+      "stepType": "software.ci",
+      "dependsOn": [
+        "commit"
+      ],
+      "policyRefs": []
+    },
+    {
+      "stepId": "review",
+      "stepType": "software.review",
+      "dependsOn": [
+        "ci"
+      ],
+      "policyRefs": []
+    },
+    {
+      "stepId": "release",
+      "stepType": "software.release",
+      "dependsOn": [
+        "review"
+      ],
+      "policyRefs": [
+        {
+          "policyId": "software.release-gate",
+          "version": "1.0.0",
+          "uri": "ipfs://fixture-software-release-gate-policy",
+          "hash": "0xebb1eeaea53a7db562763f7403cc466ab04613d61fdd27dc1650249a913f120e"
+        }
+      ]
+    }
+  ]
+}
