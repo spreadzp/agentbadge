@@ -32,6 +32,37 @@ function kindFor(path: string): SpendKind {
 const refIdFor = (c: Context) =>
   `x402:${c.req.method} ${c.req.path}`;
 
+/**
+ * SLICE-234-48: x402 automatic idempotency key from the VERIFIED
+ * payment identity `(network,payer,nonce)` — never the static path
+ * refId (independent payments on one path must not coalesce). The
+ * EIP-3009 nonce is consumable exactly once on-chain, so keying the
+ * budget/ledger decision on the same identity aligns both layers.
+ * Non-derivable → undefined = honest non-deduped control.
+ */
+function x402IdemKey(
+  paymentPayload: PaymentPayload,
+  requirements: PaymentRequirements,
+): { key: string; payload: unknown } | undefined {
+  const raw = paymentPayload.payload as
+    | { authorization?: { from?: string; nonce?: string } }
+    | undefined;
+  const from = raw?.authorization?.from;
+  const nonce = raw?.authorization?.nonce;
+  const network = requirements.network;
+  if (!from || !nonce || !network) return undefined;
+  return {
+    key: `x402:${network}:${String(from).toLowerCase()}:${nonce}`,
+    payload: {
+      network,
+      payer: String(from).toLowerCase(),
+      nonce,
+      amount: requirements.amount,
+      payTo: requirements.payTo,
+    },
+  };
+}
+
 export interface SpendX402Hooks {
   onBeforeSettle?: (args: {
     c: Context;
@@ -42,6 +73,7 @@ export interface SpendX402Hooks {
   onSettleResult?: (args: {
     c: Context;
     ok: boolean;
+    outcome?: "unknown";
     payment?: PaymentInfo;
     error?: string;
   }) => Promise<void> | void;
@@ -50,7 +82,7 @@ export interface SpendX402Hooks {
 /** Bound hooks for `requirePayment` — no-ops when feature off. */
 export function createSpendX402Hooks(): SpendX402Hooks {
   return {
-    onBeforeSettle: async ({ c, requirements }) => {
+    onBeforeSettle: async ({ c, paymentPayload, requirements }) => {
       const enforcer = getSpendEnforcer();
       if (!enforcer) return;
       const amountUsd = Number(requirements.amount) / ATOMIC;
@@ -59,6 +91,7 @@ export function createSpendX402Hooks(): SpendX402Hooks {
         amountUsd,
         kindFor(c.req.path),
         refIdFor(c),
+        x402IdemKey(paymentPayload, requirements),
       );
       if (res instanceof Response) return res;
       c.set(CTX_KEY, res);
@@ -67,13 +100,13 @@ export function createSpendX402Hooks(): SpendX402Hooks {
       applyClampHeaders(c, res);
       return;
     },
-    onSettleResult: async ({ c, ok, payment }) => {
+    onSettleResult: async ({ c, ok, outcome, payment }) => {
       const enforcer = getSpendEnforcer();
       const begun = c.get(CTX_KEY) as EnforceBegin | undefined;
       if (!enforcer || !begun) return;
       await enforcer.complete(
         begun,
-        ok,
+        outcome === "unknown" ? "unknown" : ok,
         payment ? Number(payment.amount) / ATOMIC : undefined,
         kindFor(c.req.path),
         refIdFor(c),

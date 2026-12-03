@@ -17,12 +17,12 @@
 // Unregistered wallets pass opt-in unless requireRegistered (env
 // AGENT_WALLET_REQUIRE_REGISTERED=1).
 
-import type { Context } from "hono";
 import { isAddress } from "viem";
 
 import { errorResponse } from "../error-response";
 import { ErrorCodes } from "../error-codes";
 import { checkEnvelope, insertReserved } from "./envelope";
+import { beginDigestParts, keyedBeginReserve } from "./spend-decision";
 import {
   emitSpendDeny,
   emitKindDeny,
@@ -34,7 +34,6 @@ import { emitSpendAlert } from "./audit";
 import { DEFAULT_APPROVAL_TTL_MS } from "./approvals";
 import { createCompleter } from "./enforcer-complete";
 import type {
-  EnforceBegin,
   SpendEnforcer,
   SpendEnforcerDeps,
 } from "./enforcer-types";
@@ -58,7 +57,7 @@ export type {
 
 export function createSpendEnforcer(deps: SpendEnforcerDeps): SpendEnforcer {
   return {
-    async begin(c, amountUsd, kind, refId) {
+    async begin(c, amountUsd, kind, refId, idem) {
       const wallet = resolveSpendWallet(c);
       if (!wallet || !isAddress(wallet)) {
         if (deps.requireRegistered) {
@@ -197,15 +196,51 @@ export function createSpendEnforcer(deps: SpendEnforcerDeps): SpendEnforcer {
       // D6: the ONLY amount that may be reserved is verdict.amount
       // (effective after clamp resolution) — begin never re-derives it
       // (D7: entry.amountUsd === verdict.amount, no arithmetic).
-      const entry = await insertReserved(
-        deps.ledger,
-        wallet as `0x${string}`,
-        verdict.amount,
-        kind,
-        refId,
-        rec.venueId,
-        verdict.clamped,
-      );
+      let entry;
+      let replay = false;
+      if (idem) {
+        // SLICE-234-48: keyed decision — deterministic id, digest-
+        // compared replay/conflict/in-flight (spend-decision.ts).
+        const kr = await keyedBeginReserve(deps.ledger, {
+          wallet: wallet as `0x${string}`,
+          kind,
+          refId,
+          effectiveAmountUsd: verdict.amount,
+          ...(rec.venueId ? { venueId: rec.venueId } : {}),
+          ...(verdict.clamped ? { clamped: verdict.clamped } : {}),
+          digestParts: beginDigestParts({
+            wallet,
+            kind,
+            requestedAmountUsd: amountUsd,
+            refId,
+            ...(idem.payload !== undefined ? { payload: idem.payload } : {}),
+          }),
+          key: idem.key,
+        });
+        if (kr.kind === "conflict" || kr.kind === "in_flight") {
+          if (kr.kind === "in_flight") c.header("Retry-After", "1");
+          return errorResponse(
+            c,
+            409,
+            ErrorCodes.PAYMENT_REQUIRED,
+            kr.kind === "conflict"
+              ? "idempotency-key reuse with a different request payload"
+              : "spend with this idempotency key is still in flight — retry",
+          );
+        }
+        entry = kr.entry;
+        replay = kr.kind === "replay";
+      } else {
+        entry = await insertReserved(
+          deps.ledger,
+          wallet as `0x${string}`,
+          verdict.amount,
+          kind,
+          refId,
+          rec.venueId,
+          verdict.clamped,
+        );
+      }
       // 176-8: emit only once the entry exists — alert links permit↔spendId.
       if (consumedApproval) {
         emitSpendAlert(
@@ -224,6 +259,7 @@ export function createSpendEnforcer(deps: SpendEnforcerDeps): SpendEnforcer {
       return {
         wallet: wallet as `0x${string}`,
         entry,
+        ...(replay ? { replay: true } : {}),
         ...(verdict.clamped
           ? {
               clamped: true,
@@ -240,35 +276,14 @@ export function createSpendEnforcer(deps: SpendEnforcerDeps): SpendEnforcer {
   };
 }
 
-/* ------------------------- module singleton + gate ------------------------ */
-
-let _enforcer: SpendEnforcer | null = null;
-
-/** Called by wiring when AGENT_WALLET_ENABLED — off = gates pass-through. */
-export function initSpendEnforcer(e: SpendEnforcer | null): void {
-  _enforcer = e;
-}
-export function getSpendEnforcer(): SpendEnforcer | null {
-  return _enforcer;
-}
-
-/**
- * EPIC-263-1: caller-visible clamp (draft §5 MUST) — appends
- * X-Spend-Clamped/-Effective-Usd/-Requested-Usd onto the FINAL
- * response. `c.header` either mutates an existing c.res (post-next())
- * or lands in preparedHeaders merged into the next response — in both
- * cases downstream headers/status are preserved (D8). Emitted only on
- * an actual clamp — never `X-Spend-Clamped:false` on ordinary spends.
- */
-export function applyClampHeaders(c: Context, begun: EnforceBegin): void {
-  if (begun.clamped !== true || !begun.entry) return;
-  c.header("X-Spend-Clamped", "true");
-  c.header("X-Spend-Effective-Usd", String(begun.entry.amountUsd));
-  c.header("X-Spend-Requested-Usd", String(begun.requestedAmountUsd));
-}
-
-// Gate middleware + withEnvelope live in envelope-gate.ts
-// (300-line guard) — re-exported so enforcer.ts stays the surface.
+// Module singleton + applyClampHeaders + gate re-exports live in
+// enforcer-singleton.ts (300-line guard) — re-exported here so
+// enforcer.ts stays the single import surface.
+export {
+  initSpendEnforcer,
+  getSpendEnforcer,
+  applyClampHeaders,
+} from "./enforcer-singleton";
 export {
   spendEnvelopeGate,
   withEnvelope,

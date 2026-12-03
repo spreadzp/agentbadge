@@ -23,8 +23,13 @@ export interface SpendEnforcerDeps {
 }
 
 export interface EnforceBegin {
-  /** Set when a reservation was made (caps applied). */
+  /** Set when a reservation was made (caps applied). On a keyed replay
+   *  this is the ORIGINAL entry — never a second reservation. */
   entry?: SpendEntry;
+  /** SLICE-234-48: true when this begin is a replay of a stored keyed
+   *  decision — callers re-execute on rails with their own idempotency
+   *  (x402 nonce), the ledger/cap side is untouched. */
+  replay?: boolean;
   /** Resolved wallet — for post-settle accounting even without caps. */
   wallet?: `0x${string}`;
   /** SLICE-155-11: venue of the wallet record (typed col on settled rows). */
@@ -43,13 +48,17 @@ export interface SpendEnforcer {
     amountUsd: number,
     kind: SpendKind,
     refId: string,
+    /** SLICE-234-48: optional idempotency contract — explicit caller
+     *  key or x402-derived (network,payer,nonce); absent = non-deduped
+     *  honest control. */
+    idem?: { key: string; payload?: unknown },
   ): Promise<Response | EnforceBegin>;
   /** Post-execution transition; also records settled spend when no
    *  reservation existed (no caps configured — ledger completeness).
    *  Async since SLICE-155-11 — ledger writes must be awaited (fail-closed). */
   complete(
     begun: EnforceBegin,
-    ok: boolean,
+    ok: boolean | "unknown",
     amountUsd?: number,
     kind?: SpendKind,
     refId?: string,

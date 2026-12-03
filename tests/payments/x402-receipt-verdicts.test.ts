@@ -356,6 +356,13 @@ describe("x402-receipt verdicts", () => {
     chain2.receiptStatus = async () => "success";
     const r2 = await pull(app2, {}, await authHeader(buyer, q()));
     expect(r2.body.verdict).toBe("not_found");
+    const byType = Object.fromEntries(
+      r2.body.claims.map((cl: { type: string; outcome: string }) => [cl.type, cl.outcome]),
+    );
+    // Compatibility verdict is seller-local "no receipt/debt"; typed
+    // claims must not upgrade that into universal absence of payment.
+    expect(byType.payment_execution).toBe("NOT_MAPPABLE");
+    expect(byType.settlement).toBe("NOT_MAPPABLE");
   });
 
   it("arc-audit M7: the tx hint is never persisted or echoed", async () => {

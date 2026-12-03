@@ -204,7 +204,7 @@ describe("enrichment worker (C12/C13)", () => {
     );
   });
 
-  it("C3: UR + VALID fulfillment evidence voids the recon row → failed", async () => {
+  it("C3: UR + VALID fulfillment evidence voids the recon row → voided terminal state", async () => {
     const stores = createInMemoryReceiptPullStores();
     const { row } = await stores.refundRecords.createOrGet(reconInsert());
     const usageRecords = new InMemoryUsageRecordStore();
@@ -228,7 +228,7 @@ describe("enrichment worker (C12/C13)", () => {
       }),
     );
     expect(r.voided).toBe(1);
-    expect((await stores.refundRecords.getById(row.id))?.state).toBe("failed");
+    expect((await stores.refundRecords.getById(row.id))?.state).toBe("voided");
   });
 
   it("D-282-CN-5: UR + INVALID fulfillment (upstream_error) enriches — the debt is real", async () => {

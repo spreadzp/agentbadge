@@ -19,7 +19,7 @@ export function createCompleter(
     if (begun.entry) {
       await deps.ledger.transition(
         begun.entry.id,
-        ok ? "settled" : "released",
+        ok === true ? "settled" : ok === "unknown" ? "failed" : "released",
         txHash,
         sourceChain,
       );
@@ -49,7 +49,7 @@ export function createCompleter(
         );
       }
       // SLICE-155-6: settle tx failed after reserve — alertable.
-      if (!ok && begun.wallet) {
+      if (ok !== true && begun.wallet) {
         emitSpendAlert(
           "spend.failed",
           begun.wallet,

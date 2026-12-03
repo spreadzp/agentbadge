@@ -2,8 +2,10 @@
  *  pin a4738e7f). Gate order is load-bearing (C14): source-RL → auth →
  *  payer-RL → sigHash replay insert → record lookups → chain probe.
  *  Errors are uniform `{error}` — never reveal payment existence.
- *  Verdicts (§7): delivered (UsageRecord) / pending (verified window
- *  open, Retry-After) / credited (recon refund row) / not_found.
+ *  Verdicts (§7) are conservative x402 compatibility projections over
+ *  typed claims: delivered requires payment evidence AND post-handler
+ *  fulfillment evidence; pending covers verified windows and settled
+ *  payments whose fulfillment evidence is still indeterminate.
  *  arc-audit fixes (282-6): recon lookup precedes the chain probe for
  *  every state (H1); committed-without-UR seeds needs_enrichment, the
  *  worker re-verifies delivery before promotion (C3); the self-settle

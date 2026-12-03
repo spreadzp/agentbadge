@@ -159,6 +159,12 @@ export function wireEaas(
   app.route("/", createVerifyRoutes(verifyDeps));
   app.route("/", createVerifyPageRoutes(verifyDeps));
 
+  // SLICE-234-47: refund+seam stack hoisted out of the jobs gate — the
+  // verdicts seam depends only on the payment router, not ARC_SETTLE_KEY.
+  const refundStack = deps.circleRuntime
+    ? createEaasRefundStack({ router: deps.circleRuntime.router, evalUsd: cfg.evalUsd, net, chain })
+    : null;
+
   app.route(
     "/",
     createEaasRoutes({
@@ -171,6 +177,7 @@ export function wireEaas(
       store,
       quota,
       async_: asyncDeps,
+      ...(refundStack ? { seamForPrice: refundStack.seamForPrice } : {}),
       ...(anchorer && anchorStore
         ? {
           anchor: {
@@ -198,13 +205,6 @@ export function wireEaas(
     });
     const evalStore = pickEvalStore(db);
 
-    const { seam: seamTwoPhase } = createEaasRefundStack({
-      router: deps.circleRuntime!.router,
-      evalUsd: cfg.evalUsd,
-      net,
-      chain,
-    });
-
     app.route(
       "/",
       createEaasJobsRoutes({
@@ -214,7 +214,7 @@ export function wireEaas(
         rateRpm: cfg.rateRpm,
         chainId,
         paymentForPrice: paymentFor,
-        seamTwoPhase,
+        seamTwoPhase: refundStack!.seam,
         quota,
         async_: asyncDeps,
         escrowFor: (rec) =>

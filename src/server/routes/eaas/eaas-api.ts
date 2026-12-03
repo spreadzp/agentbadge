@@ -25,33 +25,20 @@ import type {
   FindAnchorFn,
   VerdictAnchorer,
 } from "../../lib/eaas/anchor";
-import { verifyReceipt } from "../../lib/verify/receipt";
 import { chainProofOf, type ChainService } from "../../lib/eaas/chain";
-import {
-  eaasQuotaGate,
-  type EaasQuotaDeps,
-} from "../../lib/eaas/subscription";
-import { accessBodyHash } from "../../middleware/agent-auth";
-import {
-  respondAsync,
-  type EaasAsyncDeps,
-} from "../../lib/eaas/requests";
-import {
-  issueVerdict,
-  type EaasServiceDeps,
-} from "../../lib/eaas/index";
+import type { EaasQuotaDeps } from "../../lib/eaas/subscription";
+import type { EaasAsyncDeps } from "../../lib/eaas/requests";
+import type { EaasServiceDeps } from "../../lib/eaas/index";
 import {
   bad,
   consumerKey,
   createRateLimiter,
-  EXPENSIVE_POLICIES,
   HEX32_RE,
-  parseBody,
   type EaasVariables,
-  type ParsedVerdictRequest,
 } from "../../lib/eaas/request";
 import type { PaymentMiddleware } from "../identity/identity";
-import { bazaarExtensionFor } from "../../lib/service-catalog/bazaar";
+import type { PaymentHandle } from "../../lib/x402-settle-seam";
+import { registerVerdictPostRoute } from "./eaas-verdicts-post";
 
 export interface EaasRoutesDeps {
   /** Explicit-price payment middleware factory (CirclePaymentsRuntime.paymentForPrice); opts.extensions carries the per-SKU bazaar declaration (179-3). */
@@ -59,6 +46,15 @@ export interface EaasRoutesDeps {
     priceUsd: string,
     opts?: { extensions?: Record<string, unknown> },
   ) => PaymentMiddleware;
+  /** SLICE-234-47: two-phase settle seam factory keyed by (price, sku) —
+   *  when present the x402 fallback verifies first and settles only
+   *  after the successful verdict (verified_payments + UsageRecord
+   *  coverage for /.well-known/x402-receipt). Absent → legacy atomic
+   *  paymentForPrice middleware. */
+  seamForPrice?: (
+    priceUsd: string,
+    skuId: string,
+  ) => (c: Context) => Promise<PaymentHandle | null>;
   /** Flat per-verdict price, "$x.xx" USDC. */
   verdictUsd: string;
   /** readiness-scan price override. */
@@ -105,100 +101,8 @@ export function createEaasRoutes(
     ...(deps.chain ? { chain: deps.chain } : {}),
   };
 
-  // Payment middleware per policy tier — keyed by SKU (179-3: the
-  // extension differs per SKU even when prices coincide).
-  const paymentCache = new Map<string, PaymentMiddleware>();
-  const paymentFor = (policy: string): PaymentMiddleware => {
-    const expensive = EXPENSIVE_POLICIES.has(policy);
-    const skuId = expensive ? "eaas:readiness-scan" : "eaas:verdict";
-    let mw = paymentCache.get(skuId);
-    if (!mw) {
-      mw = deps.paymentForPrice(expensive ? deps.scanUsd : deps.verdictUsd, {
-        extensions: bazaarExtensionFor(skuId),
-      });
-      paymentCache.set(skuId, mw);
-    }
-    return mw;
-  };
+  registerVerdictPostRoute(routes, deps, serviceDeps, limiter);
 
-  routes.post(
-    "/api/eaas/verdicts",
-    describeRoute({
-      description:
-        "Issue a signed EIP-712 verdict artifact for a deliverable (x402 pay-per-verdict)",
-      responses: {
-        200: { description: "Signed VerdictArtifact" },
-        400: { description: "Invalid request (unknown policy, missing expectedHash, oversize data)" },
-        402: { description: "Payment required (x402)" },
-        429: { description: "Rate limit exceeded" },
-      },
-    }),
-    async (c, next) => {
-      await accessBodyHash(c); // 234-21: hash raw body before parseBody consumes it
-      const parsed = await parseBody(c, deps.maxBytes, deps.registry);
-      if (parsed instanceof Response) return parsed;
-      c.set("eaasReq", parsed); return next();
-    },
-    async (c, next) => {
-      if (!limiter.allow(consumerKey(c))) {
-        return c.json({ error: "rate limit exceeded" }, 429);
-      }
-      return next();
-    },
-    eaasQuotaGate({
-      quota: deps.quota,
-      policy: (c) => (c.get("eaasReq") as ParsedVerdictRequest).policy,
-      fallback: async (c, next) =>
-        paymentFor((c.get("eaasReq") as ParsedVerdictRequest).policy)(c, next),
-    }),
-    async (c) => {
-      const req = c.get("eaasReq");
-      const payment = c.get("payment");
-      const run = () =>
-        issueVerdict(
-          {
-            policy: req.policy,
-            deliverable: req.deliverable,
-            deliverableUri: req.deliverableUri,
-            expectedHash: req.expectedHash,
-            nonce: req.nonce,
-            consumerWallet: payment?.payer,
-            paymentTx: payment?.transaction,
-          },
-          serviceDeps,
-        ).then((r) => r.artifact);
-
-      // SLICE-154-6: async mode — payment already settled; run in bg.
-      const early = respondAsync(c, deps.async_, {
-        isAsync: req.async,
-        kind: "verdict",
-        ...(payment?.payer ? { wallet: payment.payer } : {}),
-        ...(req.webhookUrl ? { webhookUrl: req.webhookUrl } : {}),
-        run,
-      });
-      if (early) return early;
-
-      const t0 = Date.now();
-      const result = await issueVerdict(
-        {
-          policy: req.policy,
-          deliverable: req.deliverable,
-          deliverableUri: req.deliverableUri,
-          expectedHash: req.expectedHash,
-          nonce: req.nonce,
-          consumerWallet: payment?.payer,
-          paymentTx: payment?.transaction,
-        },
-        serviceDeps,
-      );
-      deps.async_?.metrics.observeVerdict(Date.now() - t0);
-      return c.json({
-        artifact: result.artifact,
-        duplicate: result.duplicate,
-        ...verifyReceipt(result.artifact.verdictId), // 180-4 inline receipt
-      });
-    },
-  );
   routes.get(
     "/api/eaas/verdicts/:verdictId",
     describeRoute({

@@ -175,18 +175,22 @@ export function refundClaims(row: RefundRecordRow): ReceiptClaim[] {
   out.push(
     claim(
       "refund_execution",
-      row.state === "sent"
+      (row.state as string) === "sent"
         ? "VALID"
-        : row.state === "failed"
+        : (row.state as string) === "failed"
           ? "INVALID"
-          : "INDETERMINATE",
+          : (row.state as string) === "voided"
+            ? "NOT_MAPPABLE"
+            : "INDETERMINATE",
       "refund_records",
       {
         reference: row.id,
         detail:
-          row.state === "needs_enrichment"
+          (row.state as string) === "needs_enrichment"
             ? "recon enrichment incomplete — not sendable, not proven debt"
-            : `refund execution state ${row.state}`,
+            : (row.state as string) === "voided"
+              ? "recon case closed: delivery evidence voided the refund debt"
+              : `refund execution state ${row.state}`,
       },
     ),
   );

@@ -42,7 +42,16 @@ export function spendEnvelopeGate(opts: EnvelopeGateOpts): MiddlewareHandler {
     const refId =
       opts.refIdFor?.(c) ||
       `${opts.kind}:${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
-    const begun = await enforcer.begin(c, amountUsd, opts.kind, refId);
+    // SLICE-234-48: explicit caller idempotency key — opt-in contract;
+    // absent header = non-deduped honest control, unchanged behavior.
+    const idemKey = c.req.header("idempotency-key");
+    const begun = await enforcer.begin(
+      c,
+      amountUsd,
+      opts.kind,
+      refId,
+      idemKey ? { key: `explicit:${idemKey}` } : undefined,
+    );
     if (begun instanceof Response) return begun;
     try {
       await next();

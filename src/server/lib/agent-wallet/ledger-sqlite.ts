@@ -33,7 +33,13 @@ function openBunSqlite(path: string): SqliteDatabase | null {
     )`);
     // Guarded ALTERs for pre-existing DBs (duplicate column error
     // is expected, ignored): SLICE-156-3 sourceChain, 155-11 venueId/denialReason.
-    for (const col of ["sourceChain TEXT", "venueId TEXT", "denialReason TEXT"]) {
+    for (const col of [
+      "sourceChain TEXT",
+      "venueId TEXT",
+      "denialReason TEXT",
+      "idempotencyKey TEXT",
+      "requestDigest TEXT",
+    ]) {
       try {
         db.run(`ALTER TABLE spend_ledger ADD COLUMN ${col}`);
       } catch { /* column already present */ }
@@ -55,6 +61,8 @@ interface SqliteRow {
   sourceChain: string | null;
   venueId: string | null;
   denialReason: string | null;
+  idempotencyKey: string | null;
+  requestDigest: string | null;
   state: string;
   at: number;
 }
@@ -72,6 +80,8 @@ function rowToEntry(r: SqliteRow): SpendEntry {
     ...(r.sourceChain ? { sourceChain: r.sourceChain } : {}),
     ...(r.venueId ? { venueId: r.venueId } : {}),
     ...(r.denialReason ? { denialReason: r.denialReason } : {}),
+    ...(r.idempotencyKey ? { idempotencyKey: r.idempotencyKey } : {}),
+    ...(r.requestDigest ? { requestDigest: r.requestDigest } : {}),
   };
 }
 
@@ -85,8 +95,8 @@ export function createSqliteSpendLedger(
     async insert(entry) {
       db.run(
         `INSERT OR IGNORE INTO spend_ledger
-         (id, wallet, amountUsd, kind, refId, txHash, sourceChain, venueId, denialReason, state, at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, wallet, amountUsd, kind, refId, txHash, sourceChain, venueId, denialReason, idempotencyKey, requestDigest, state, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           entry.id,
           entry.wallet,
@@ -97,10 +107,41 @@ export function createSqliteSpendLedger(
           entry.sourceChain ?? null,
           entry.venueId ?? null,
           entry.denialReason ?? null,
+          entry.idempotencyKey ?? null,
+          entry.requestDigest ?? null,
           entry.state,
           entry.at,
         ],
       );
+    },
+    async insertIfAbsent(entry) {
+      const res = db.run(
+        `INSERT OR IGNORE INTO spend_ledger
+         (id, wallet, amountUsd, kind, refId, txHash, sourceChain, venueId, denialReason, idempotencyKey, requestDigest, state, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          entry.id,
+          entry.wallet,
+          entry.amountUsd,
+          entry.kind,
+          entry.refId,
+          entry.txHash ?? null,
+          entry.sourceChain ?? null,
+          entry.venueId ?? null,
+          entry.denialReason ?? null,
+          entry.idempotencyKey ?? null,
+          entry.requestDigest ?? null,
+          entry.state,
+          entry.at,
+        ],
+      );
+      return res.changes > 0;
+    },
+    async get(id) {
+      const row = db
+        .query("SELECT * FROM spend_ledger WHERE id = ?")
+        .get(id) as SqliteRow | null;
+      return row ? rowToEntry(row) : null;
     },
     async transition(id, to, txHash, sourceChain) {
       const res = db.run(

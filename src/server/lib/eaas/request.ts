@@ -83,6 +83,8 @@ export interface EaasVariables {
   eaasReq: ParsedVerdictRequest;
   /** Set by requirePayment after successful settle. */
   payment?: { payer?: string; transaction?: string; amount?: string };
+  /** SLICE-234-47: verified-not-settled payment on the two-phase path. */
+  paymentHandle?: import("../x402-settle-seam").PaymentHandle;
   /** SLICE-154-5: chosen billing tier on POST /api/eaas/subscribe. */
   eaasTier?: string;
   /** SLICE-154-5: set when the call rode the subscription quota path. */

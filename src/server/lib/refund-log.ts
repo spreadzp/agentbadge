@@ -27,7 +27,7 @@ import type {
 } from "@agentbadge/database";
 
 export type RefundStatus =
-  | "needs_enrichment" | "pending" | "sending" | "sent" | "failed";
+  | "needs_enrichment" | "pending" | "sending" | "sent" | "failed" | "voided";
 
 export interface RefundRecord {
   id: string;
@@ -141,7 +141,7 @@ function rowToRecord(row: RefundRecordRow): RefundRecord {
   };
 }
 
-const ALL_STATES = ["needs_enrichment", "pending", "sending", "sent", "failed"] as const;
+const ALL_STATES = ["needs_enrichment", "pending", "sending", "sent", "failed", "voided"] as const;
 
 /** RefundLog over refund_records — keyed create-or-get (Q13/C11). */
 export function createPrismaRefundLog(store: RefundRecordStore): RefundLog {
@@ -160,21 +160,21 @@ export function createPrismaRefundLog(store: RefundRecordStore): RefundLog {
         asset: r.asset ?? null,
         paymentTx: r.paymentTx || null,
         refundTx: r.refundTx ?? null,
-        state: r.status,
+        state: r.status as never, // widen locally until database package type release
         reason: r.reason,
         source: r.source ?? "existing",
       });
       return rowToRecord(row);
     },
     transition: async (id, from, to, patch) => {
-      const row = await store.transition(id, from, to, {
+      const row = await store.transition(id, from as never, to as never, {
         ...(patch?.refundTx !== undefined ? { refundTx: patch.refundTx } : {}),
       });
       return row ? rowToRecord(row) : null;
     },
     list: async () => {
       const rows = (
-        await Promise.all(ALL_STATES.map((s) => store.listByState(s)))
+        await Promise.all(ALL_STATES.map((s) => store.listByState(s as never)))
       ).flat();
       return rows.map(rowToRecord);
     },
@@ -265,7 +265,7 @@ export function createRefundService(deps: RefundServiceDeps): RefundService {
     // the fire-and-forget call would crash the process after money moved.
     async tryAutoRefund(rec) {
       const terminal = rec.status === "sent" || rec.status === "sending"
-        || rec.status === "needs_enrichment";
+        || rec.status === "needs_enrichment" || rec.status === "voided";
       if (!deps.autoEnabled() || !deps.send || terminal) return rec;
       try {
         const claimed = await deps.log.transition(rec.id, ["pending", "failed"], "sending");

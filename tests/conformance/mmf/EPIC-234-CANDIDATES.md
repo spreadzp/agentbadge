@@ -61,6 +61,7 @@ random refIds (`x402:{METHOD} {path}`, `bstock:{serviceId}`,
 `buyfx:{pair}`, `sub:{id}`, `{kind}:{random}`).
 **Fix class:** caller idempotency key → ledger unique index +
 stored-decision lookup (MMF REPLAY semantic as the target).
+**Tracked:** `docs/EPICS/234-bug-fix/slices/SLICE-234-48-spend-decision-store-idempotency.md`.
 
 ## P2 — velocity-void evasion (lifecycle L05, L09)
 

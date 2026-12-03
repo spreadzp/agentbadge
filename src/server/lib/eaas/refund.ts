@@ -94,19 +94,36 @@ export function createEaasRefundStack(opts: EaasRefundStackOpts) {
       }
       : {}),
   });
-  const seam = createSettleSeamTwoPhase({
-    router: opts.router,
-    amountAtomic: () =>
-      usdToBaseUnits(opts.evalUsd.replace(/^\$/, "")).toString(),
+  // SLICE-234-47: per-SKU seam factory — verdicts carry two price points
+  // (verdict/scan) over the same refund + receipt-pull coverage stack.
+  const seamFor = (seamOpts: {
+    priceUsd: string;
+    description: string;
+    skuId: string;
+  }) =>
+    createSettleSeamTwoPhase({
+      router: opts.router,
+      amountAtomic: () =>
+        usdToBaseUnits(seamOpts.priceUsd.replace(/^\$/, "")).toString(),
+      description: seamOpts.description,
+      extensions: bazaarExtensionFor(seamOpts.skuId),
+      refunds,
+      // 282-2: verified window for the pull endpoint (C1) — the DB layer
+      // in-memory fallback covers DATABASE_ENABLED=false (dev/tests).
+      verifiedPayments: getDatabase().receiptPull.verifiedPayments,
+      // 282-3: commit() writes the UsageRecord so the pull answers
+      // `delivered` for settled EaaS evals (not `credited`).
+      usageRecords: getDatabase().payments.usageRecords,
+    });
+  const seam = seamFor({
+    priceUsd: opts.evalUsd,
     description: "EaaS external job evaluation",
-    extensions: bazaarExtensionFor("eaas:jobs-evaluate"),
-    refunds,
-    // 282-2: verified window for the pull endpoint (C1) — the DB layer
-    // in-memory fallback covers DATABASE_ENABLED=false (dev/tests).
-    verifiedPayments: getDatabase().receiptPull.verifiedPayments,
-    // 282-3: commit() writes the UsageRecord so the pull answers
-    // `delivered` for settled EaaS evals (not `credited`).
-    usageRecords: getDatabase().payments.usageRecords,
+    skuId: "eaas:jobs-evaluate",
   });
-  return { refunds, seam };
+  // SLICE-234-47: ready-made adapter matching the verdicts route's
+  // seamForPrice(priceUsd, skuId) contract — keeps wiring/eaas.ts net-zero
+  // under the 300-line cap.
+  const seamForPrice = (priceUsd: string, skuId: string) =>
+    seamFor({ priceUsd, description: `EaaS verdict issuance (${skuId})`, skuId });
+  return { refunds, seam, seamFor, seamForPrice };
 }

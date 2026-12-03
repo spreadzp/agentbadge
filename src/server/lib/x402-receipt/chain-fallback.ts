@@ -148,6 +148,30 @@ export async function chainFallback(args: {
         }),
       );
     }
+    // A real tx that is not a successful payment to THIS seller is not
+    // negative universal-payment evidence. Keep the x402 `not_found`
+    // compatibility projection only as "no seller receipt/debt"; the
+    // typed claims carry the narrower truth (D-282-CN-10/6).
+    return c.json({
+      ...base,
+      verdict: "not_found" as const,
+      claims: [
+        claim("payment_execution", "NOT_MAPPABLE", "chain.transaction", {
+          observedAt,
+          reference: query.nonce,
+          detail: "transaction evidence is not a successful payment obligation to this seller",
+        }),
+        claim("settlement", "NOT_MAPPABLE", "chain.transaction_receipt", {
+          observedAt,
+          reference: query.nonce,
+          detail: status === "success"
+            ? "payment settled to a different payee; absence of debt to this seller only"
+            : "transaction is not successful settlement evidence",
+        }),
+        ...localMissClaims(),
+      ],
+      credit: null,
+    });
   }
   return null;
 }

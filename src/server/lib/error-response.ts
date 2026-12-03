@@ -14,8 +14,10 @@ interface ErrorBody {
 export interface RefundNotice {
   /** 282-4: needs_enrichment can surface when the refusal resolved an
    *  existing recon row by key — the client sees the same state the
-   *  pull endpoint reports. "sending" = claimed, tx in flight (C1). */
-  status: "needs_enrichment" | "pending" | "sending" | "sent" | "failed";
+   *  pull endpoint reports. "sending" = claimed, tx in flight (C1);
+   *  "voided" = recon case closed because delivery evidence exists —
+   *  never a refund execution failure. */
+  status: "needs_enrichment" | "pending" | "sending" | "sent" | "failed" | "voided";
   /** Refund transaction hash when an auto-refund was broadcast. */
   tx?: string;
 }

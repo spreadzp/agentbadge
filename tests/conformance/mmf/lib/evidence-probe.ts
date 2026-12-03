@@ -243,6 +243,12 @@ export async function runEvidenceFailClosed(): Promise<{
       async insert() {
         throw new Error("disk full — evidence write failed");
       },
+      async insertIfAbsent() {
+        throw new Error("disk full — evidence write failed");
+      },
+      async get() {
+        return null;
+      },
       async transition() {
         return false;
       },

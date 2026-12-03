@@ -29,10 +29,10 @@ import { dirname, join } from "node:path";
 
 import type { SpendLedgerRepository } from "@agentbadge/database";
 import { createSqliteSpendLedger } from "./ledger-sqlite";
-
-/** Repo insert payload column type (JsonValue) — avoids importing
- *  prisma codec-types transitively. */
-type RepoPayload = Parameters<SpendLedgerRepository["append"]>[0]["payload"];
+// SLICE-234-48: db backend moved to ./ledger-db (300-line guard) —
+// re-exported so ledger.ts stays the single import surface.
+import { createDbSpendLedger } from "./ledger-db";
+export { createDbSpendLedger } from "./ledger-db";
 
 /* --------------------------------- types ---------------------------------- */
 
@@ -72,6 +72,15 @@ export interface SpendEntry {
    *  the EFFECTIVE amount, requestedAmountUsd the agent's intent,
    *  effectiveCapUsd the cap it was clamped to (MMF v0.5 draft §5). */
   clamped?: boolean;
+  /** SLICE-234-48: idempotency contract — present only on keyed
+   *  decisions. Entry id is deterministically derived from
+   *  (wallet,kind,idempotencyKey); requestDigest is the canonical
+   *  request fingerprint for replay-vs-conflict detection. The db
+   *  backend carries both inside the payload JSON column (no
+   *  migration); sqlite has typed columns; memory/json persist the
+   *  whole entry object. */
+  idempotencyKey?: string;
+  requestDigest?: string;
   requestedAmountUsd?: number;
   effectiveCapUsd?: number;
   state: SpendState;
@@ -83,6 +92,15 @@ export interface SpendLedger {
   name: "json" | "sqlite" | "memory" | "db";
   /** Insert a new entry (id-unique, insert-or-ignore). */
   insert(entry: SpendEntry): Promise<void>;
+  /** SLICE-234-48: atomic claim primitive — insert only when absent,
+   *  returns true iff THIS call won the insert. All backends are
+   *  id-unique by construction; db read-back on create-error keeps
+   *  the check-then-create race fail-closed. */
+  insertIfAbsent(entry: SpendEntry): Promise<boolean>;
+  /** SLICE-234-48: point lookup by entry id (replay/conflict reads).
+   *  `wallet` is a scan hint — REQUIRED for the db backend (no cross-
+   *  wallet index access here); memory/json/sqlite ignore it. */
+  get(id: string, wallet?: string): Promise<SpendEntry | null>;
   /** Transition reserved → settled|released|failed. No-op otherwise. */
   transition(
     id: string,
@@ -146,6 +164,18 @@ export function createJsonSpendLedger(
       data.entries[entry.id] = entry;
       writeJson(path, data);
     },
+    async insertIfAbsent(entry) {
+      // dev-backend: single-writer file, microtask-atomic — honest
+      // for dev/test only, not multi-process correctness.
+      const data = readJson(path);
+      if (data.entries[entry.id]) return false;
+      data.entries[entry.id] = entry;
+      writeJson(path, data);
+      return true;
+    },
+    async get(id) {
+      return readJson(path).entries[id] ?? null;
+    },
     async transition(id, to, txHash, sourceChain) {
       const data = readJson(path);
       const e = data.entries[id];
@@ -177,6 +207,14 @@ export function createMemorySpendLedger(): SpendLedger {
     async insert(entry) {
       if (!map.has(entry.id)) map.set(entry.id, entry);
     },
+    async insertIfAbsent(entry) {
+      if (map.has(entry.id)) return false;
+      map.set(entry.id, entry);
+      return true;
+    },
+    async get(id) {
+      return map.get(id) ?? null;
+    },
     async transition(id, to, txHash, sourceChain) {
       const e = map.get(id);
       if (!e || e.state !== "reserved") return false;
@@ -193,59 +231,6 @@ export function createMemorySpendLedger(): SpendLedger {
       return [...map.values()]
         .filter((e) => e.wallet.toLowerCase() === w)
         .sort(byNewest);
-    },
-  };
-}
-
-/* ---------------------------------- db ------------------------------------ */
-
-type SpendEventRow = Awaited<
-  ReturnType<SpendLedgerRepository["listByWallet"]>
->[number];
-
-/** Overlay current typed columns onto the insert-time payload snapshot. */
-function spendRowToEntry(r: SpendEventRow): SpendEntry {
-  const payload = r.payload as unknown as SpendEntry;
-  return {
-    ...payload,
-    state: r.state as SpendState,
-    ...(r.txHash ? { txHash: r.txHash as `0x${string}` } : {}),
-    ...(r.sourceChain ? { sourceChain: r.sourceChain } : {}),
-    ...(r.venueId ? { venueId: r.venueId } : {}),
-    ...(r.denialReason ? { denialReason: r.denialReason } : {}),
-  };
-}
-
-/**
- * SLICE-155-11: Postgres-backed ledger over SpendLedgerRepository.
- * Write-through + fail-closed by construction: every method awaits the
- * DB call before returning, errors propagate to the payment path.
- */
-export function createDbSpendLedger(repo: SpendLedgerRepository): SpendLedger {
-  return {
-    name: "db",
-    async insert(entry) {
-      await repo.append({
-        id: entry.id,
-        wallet: entry.wallet,
-        venueId: entry.venueId ?? null,
-        kind: entry.kind,
-        amountUsd: entry.amountUsd,
-        state: entry.state,
-        refId: entry.refId,
-        txHash: entry.txHash ?? null,
-        sourceChain: entry.sourceChain ?? null,
-        denialReason: entry.denialReason ?? null,
-        at: entry.at,
-        payload: entry as unknown as RepoPayload,
-      });
-    },
-    async transition(id, to, txHash, sourceChain) {
-      return repo.transition(id, to, txHash, sourceChain);
-    },
-    async listByWallet(wallet) {
-      const rows = await repo.listByWallet(wallet);
-      return rows.map(spendRowToEntry);
     },
   };
 }

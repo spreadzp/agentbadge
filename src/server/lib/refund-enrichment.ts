@@ -32,7 +32,7 @@
  * never logged as contradictory evidence.
  *
  * Idempotent (R2-2): rows re-listed each tick; the needs_enrichment→
- * pending|failed transitions are guarded CAS — concurrent/crash
+ * pending|failed|voided transitions are guarded CAS — concurrent/crash
  * retries are no-ops by construction.
  */
 
@@ -194,10 +194,10 @@ async function enrichOne(
         const voided = await store.transition(
           row.id,
           "needs_enrichment",
-          "failed",
+          "voided" as never, // until @agentbadge/database >0.7.7 carries the state union
         );
         if (voided) {
-          anomaly("fulfillment evidence exists — recon row voided (delivered)", row, {
+          anomaly("fulfillment evidence exists — recon case closed as voided (not refund failure)", row, {
             usageRecordId: ur.id,
           });
         }
