@@ -10,7 +10,10 @@
 import type { Hono } from "hono";
 
 import { DEVICE_REGISTRY } from "../../config/device-trust";
+import { getConfig } from "../../config/env";
+import { getCache } from "../lib/cache";
 import { getDatabase } from "../lib/database";
+import { CacheRateLimitStore } from "../middleware/rate-limit-redis-store";
 import { createMeasurementRoutes } from "../routes/measurements/measurements-api";
 
 export function wireMeasurements(app: Hono): void {
@@ -19,6 +22,9 @@ export function wireMeasurements(app: Hono): void {
     "/",
     createMeasurementRoutes({
       artifacts: database.artifacts,
+      rateLimitStore: getConfig().cache?.enabled
+        ? new CacheRateLimitStore(getCache())
+        : undefined,
       ingest: {
         artifacts: database.artifacts,
         measurementIngests: database.measurementIngests,

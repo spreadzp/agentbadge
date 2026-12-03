@@ -20,6 +20,7 @@ import { describeRoute } from "hono-openapi";
 import { errorResponse } from "../../lib/error-response";
 import { ErrorCodes } from "../../lib/error-codes";
 import { requireWalletSig, type AgentAuthVariables } from "../../middleware/agent-auth";
+import { createRateLimiter, type RateLimitStore } from "../../middleware/rate-limit";
 import type { ArtifactStore } from "@agentbadge/database";
 import type {
   MeasurementIngestDeps,
@@ -32,6 +33,10 @@ import { normalizedDocumentDigest } from "../../lib/process/document/canonical";
 /** Measurement bodies are small — a signed observation is ~1-2KB; 64KB is
  *  generous headroom, not a streaming contract (D-240-Q17 payload cap). */
 export const MEASUREMENT_BODY_CAP_BYTES = 64 * 1024;
+/** First-line abuse control for rejection-audit write amplification. Legitimate
+ *  v1 device telemetry is low-rate; distributed sybil traffic remains a
+ *  production-hardening limitation documented in EPIC-240. */
+export const MEASUREMENT_RATE_LIMIT_PER_MINUTE = 12;
 
 const MEASUREMENT_REQUEST_EXAMPLE = {
   schema: "measurement-observation/1",
@@ -100,6 +105,7 @@ const REJECTION_HTTP: Record<MeasurementErrorCode, number> = {
 export interface MeasurementRoutesDeps {
   ingest: Omit<MeasurementIngestDeps, "tenant"> & { tenant?: string };
   artifacts: ArtifactStore;
+  rateLimitStore?: RateLimitStore;
 }
 
 export function createMeasurementRoutes(
@@ -134,7 +140,16 @@ export function createMeasurementRoutes(
         409: { description: "Sequence gap or artifact/ingest conflict (stable code in body)" },
         413: { description: "Body over the 64KB measurement cap" },
         422: { description: "Domain rejection — stable MEASUREMENT_* / DEVICE_* code in body" },
+        429: { description: "Rate limited — retry after the window resets" },
       },
+    }),
+    // Storage/CPU abuse guard: cap request rate before signature recovery,
+    // canonicalization and rejection-audit writes. IP+route is only first-line
+    // protection, matching the document-upload threat model.
+    createRateLimiter({
+      max: MEASUREMENT_RATE_LIMIT_PER_MINUTE,
+      keyBy: "ip+route",
+      ...(deps.rateLimitStore ? { store: deps.rateLimitStore } : {}),
     }),
     // Byte-based streaming cap must run BEFORE wallet auth: auth hashes the
     // raw body, so a cap inside the handler would be dead memory protection.

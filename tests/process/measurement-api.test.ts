@@ -210,6 +210,17 @@ describe("measurement ingest HTTP API", () => {
     expect((await res.json()).code).toBe("PAYLOAD_TOO_LARGE");
   });
 
+  it("measurement endpoint is rate-limited before repeated rejection-audit writes", async () => {
+    const h = harness("rate-limit", false);
+    const statuses: number[] = [];
+    for (let i = 0; i < 13; i += 1) {
+      const res = await postMeasurement(h.app, "{}", h.fixture.account);
+      statuses.push(res.status);
+    }
+    expect(statuses.slice(0, 12)).not.toContain(429);
+    expect(statuses[12]).toBe(429);
+  });
+
   it("domain rejection returns stable JSON code, never generic 500", async () => {
     const h = harness("unregistered", false);
     const signed = await signMeasurement(
