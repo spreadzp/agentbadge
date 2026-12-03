@@ -78,6 +78,7 @@ import { article as arcC71ExplorerApi } from "./arc-c71-explorer-api";
 import { article as arcC72VerifiableCommitments } from "./arc-c72-verifiable-commitments";
 import { article as arcC73ExplorerShell } from "./arc-c73-explorer-shell";
 import { article as arcC74ProcessRuntime } from "./arc-c74-process-runtime";
+import { article as arcC75AssetLineage } from "./arc-c75-asset-lineage";
 import { article as ups0LayersBricks } from "./ups-0-layers-bricks";
 
 export const BLOG_ARTICLES: BlogArticle[] = [
@@ -160,5 +161,6 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   arcC72VerifiableCommitments,
   arcC73ExplorerShell,
   arcC74ProcessRuntime,
+  arcC75AssetLineage,
   ups0LayersBricks,
 ];
