@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "epic-241-software-local-anchor/1",
+  "synthetic": true,
+  "syntheticMarker": "fixture:software:* conformance data only — no production adoption claim",
+  "localAnchor": {
+    "anchorType": "local",
+    "status": "anchored",
+    "commitmentId": "0x67ccdfe2d551b92d326d2132315953ceebf61d228a3ab3ff2045ec8b568a2c53",
+    "artifactHash": "0xbd2c56640b1bdeb2b13c19796d0f7773f72f6b56620a39cca5a7048abcd16d10",
+    "reference": "0x745a0e69aa5550d9951314ff0e1ff7d84b202f63115d5dcb3c67a528ef0c47a9",
+    "memoId": "0x745a0e69aa5550d9951314ff0e1ff7d84b202f63115d5dcb3c67a528ef0c47a9",
+    "recordedAt": "2026-12-03T12:15:00.000Z",
+    "txHash": "0x58f6b2ace098888f2d6ef15b623654fd73069440a887ab15589b7c782d7b6b74",
+    "blockNumber": "0",
+    "mode": "mock-send-no-chain"
+  },
+  "verification": {
+    "commitmentIdMatchesArtifact": true,
+    "artifactHashMatchesArtifact": true,
+    "anchorType": "local",
+    "chainRpcUsed": false,
+    "networkUsed": false,
+    "blockNumberZeroMeansMockSend": true
+  }
+}
