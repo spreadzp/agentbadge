@@ -172,6 +172,44 @@ export const ReplayLineageSchema = z.object({
 });
 export type ReplayLineage = z.infer<typeof ReplayLineageSchema>;
 
+
+/** Public measurement verification states for the replay vitrine. The
+ *  happy path means the evidence digest resolved to a measurement artifact
+ *  whose canonical bytes rehash to the same digest AND whose ingest row is
+ *  accepted; anything less is shown as a limitation state, never upgraded. */
+export const REPLAY_MEASUREMENT_VERIFICATION_STATUSES = [
+  "verified-artifact-and-accepted-ingest",
+  "artifact-read-error",
+  "artifact-missing",
+  "artifact-invalid",
+  "artifact-digest-mismatch",
+  "accepted-ingest-missing",
+  "asset-ref-mismatch",
+] as const;
+
+/** Public measurement row attached to custody evidence. Internal database
+ *  ids are deliberately absent; the artifact digest and public endpoint
+ *  are the durable references. Optional value/trust fields stay absent on
+ *  unreadable/invalid artifacts rather than inventing measurement data. */
+export const ReplayMeasurementSchema = z.object({
+  artifactDigest: z.string().regex(HEX32),
+  artifactUri: z.string().min(1).max(2048),
+  hopIndex: z.number().int().nonnegative().optional(),
+  property: z.string().min(1).max(32).optional(),
+  value: z.string().min(1).max(64).optional(),
+  unit: z.string().min(1).max(64).optional(),
+  observedAt: z.string().regex(ISO_TS).optional(),
+  sequenceNumber: z.number().int().nonnegative().optional(),
+  declaredTrustLevel: z.string().min(1).max(64).optional(),
+  assessedTrustLevel: z.string().min(1).max(64).optional(),
+  verificationStatus: z.enum(REPLAY_MEASUREMENT_VERIFICATION_STATUSES),
+  subjectAssetRef: ReplayAssetRefSchema.optional(),
+  /** Positive test-data marker only. Absence does NOT mean production/real
+   *  data; presence means the row is explicitly synthetic DEVIN-TEST data. */
+  testDataMarker: z.literal("DEVIN-TEST").optional(),
+});
+export type ReplayMeasurement = z.infer<typeof ReplayMeasurementSchema>;
+
 /** Honest-limitation strings shipped in every response (D-215-3). */
 export const REPLAY_LIMITS_V1 = [
   "linear hops only",
@@ -197,6 +235,10 @@ export const ShipmentReplayResponseSchema = z.object({
   aggregate: ReplayAggregateSchema,
   /** Optional public asset lineage projection (239-5). */
   lineage: ReplayLineageSchema.optional(),
+  /** Optional public measurement rows resolved from temperature custody
+   *  evidence (240-5). Rows are artifact/ingest verification projections,
+   *  never proof that the physical value is true. */
+  measurements: z.array(ReplayMeasurementSchema).optional(),
   /** Always non-empty (D-215-3): the vitrine declares its own limits. */
   limits: z.array(z.string().min(1).max(256)).min(1),
 });

@@ -148,6 +148,9 @@ OPTIONAL_SECRETS=(
   # ── EaaS eval surface (EPIC-173 dogfood → prod) ──
   ARC_EAAS_ENABLED
   ARC_VERDICT_SIGNER_KEY
+  # EPIC-240 synthetic DEVIN-TEST measurement device (test-only key; address
+  # is in the reviewed device registry, private key never enters git)
+  DEVIN_TEST_MEASUREMENT_DEVICE_KEY
   ACCESS_PASS_MINTER_KEY
   # ── ERC-8004 canonical registration (EPIC-194) ──
   ERC8004_CHAIN_ID

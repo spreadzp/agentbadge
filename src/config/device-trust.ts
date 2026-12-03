@@ -66,13 +66,8 @@ export interface DeviceTrustRecord {
   readonly note?: string;
 }
 
-/**
- * v1 registry — EMPTY by default: no production devices are registered yet.
- * Devices are added by reviewed commit when real hardware keys are provisioned
- * (dogfood devices land with SLICE-240-5). Tests inject their own registry
- * into the ingest service — never mutate this array at runtime.
- */
-export const DEVICE_REGISTRY: readonly DeviceTrustRecord[] = [];
+import { DEVICE_REGISTRY } from "./device-registry";
+export { DEVICE_REGISTRY } from "./device-registry";
 
 const EIP155_NAMESPACE_RE = /^eip155:\d+$/;
 const EVM_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;

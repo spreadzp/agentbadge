@@ -22,6 +22,7 @@ import { getDatabase } from "../../lib/database";
 import { createRateLimiter } from "../../middleware/rate-limit";
 import { shipmentReplay } from "../../lib/econ-ledger/supply-chain/replay";
 import { shipmentReplayLineage } from "../../lib/econ-ledger/supply-chain/replay-lineage";
+import { shipmentReplayMeasurements } from "../../lib/econ-ledger/supply-chain/replay-measurements";
 import { ShipmentReplayResponseSchema } from "../../lib/econ-ledger/supply-chain/replay-types";
 import { SHIPMENT_ID_RE } from "../../lib/econ-ledger/supply-chain/state";
 import { errJson } from "../../lib/econ-ledger/api-utils";
@@ -54,8 +55,12 @@ export function createEconLedgerShipmentsRoutes(
         "verified identity. When the shipment batch carries asset-lineage " +
         "edges (EPIC-239 split/merge), an additive `lineage` block shows " +
         "parent → children with edge quantities — public refs only, never " +
-        "internal ids/tenant/operationEventRef. Conforms to " +
-        "ShipmentReplayResponseSchema.",
+        "internal ids/tenant/operationEventRef. When temperature custody " +
+        "evidence resolves to measurement artifacts (EPIC-240), an additive " +
+        "`measurements` block shows observedAt, exact decimal value/unit, " +
+        "sequence, digest, server-assessed trust level, verification status " +
+        "and artifact endpoint link — artifact/ingest integrity only, never " +
+        "physical-truth proof. Conforms to ShipmentReplayResponseSchema.",
       responses: {
         200: { description: "ShipmentReplayResponse" },
         400: { description: "Malformed shipmentId" },
@@ -107,11 +112,37 @@ export function createEconLedgerShipmentsRoutes(
           error: err instanceof Error ? err.message : String(err),
         });
       }
+      // 240-5: measurement rows are additive read-side projections of
+      // temperature custody evidence. As with lineage, a read failure degrades
+      // to the base replay plus an honest limit — never fabricated telemetry.
+      let measurements = null;
+      let measurementsUnavailable = false;
+      try {
+        measurements = await shipmentReplayMeasurements({
+          shipmentId: id,
+          hops: replay.hops,
+          deps: {
+            artifacts: db.artifacts,
+            measurementIngests: db.measurementIngests,
+          },
+        });
+      } catch (err) {
+        measurementsUnavailable = true;
+        logger.warn("shipment measurement replay failed", {
+          shipmentId: id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+      const extraLimits = [
+        ...(lineageUnavailable ? ["lineage unavailable — asset registry read failed"] : []),
+        ...(measurementsUnavailable ? ["measurements unavailable — artifact/ingest read failed"] : []),
+      ];
       const withLineage = {
         ...replay,
         ...(lineage !== null ? { lineage } : {}),
-        ...(lineageUnavailable
-          ? { limits: [...replay.limits, "lineage unavailable — asset registry read failed"] }
+        ...(measurements !== null && measurements.length > 0 ? { measurements } : {}),
+        ...(extraLimits.length > 0
+          ? { limits: [...replay.limits, ...extraLimits] }
           : {}),
       };
       const parsed = ShipmentReplayResponseSchema.safeParse(withLineage);

@@ -14,9 +14,21 @@ function record(overrides: Partial<DeviceTrustRecord> = {}): DeviceTrustRecord {
 }
 
 describe("device trust registry validation", () => {
-  it("accepts the empty production registry and a fully populated valid record", () => {
+  it("accepts the reviewed synthetic DEVIN-TEST registry and a fully populated valid record", () => {
     expect(() => assertDeviceRegistryValid()).not.toThrow();
-    expect(DEVICE_REGISTRY).toEqual([]);
+    expect(DEVICE_REGISTRY).toHaveLength(1);
+    expect(DEVICE_REGISTRY[0]?.deviceRef.externalReferences).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          referenceType: "serial",
+          value: "devin-test-240-synthetic-temp-01",
+        }),
+      ]),
+    );
+    expect(DEVICE_REGISTRY[0]?.secureElement).toBeUndefined();
+    expect(DEVICE_REGISTRY[0]?.calibrations).toBeUndefined();
+    expect(DEVICE_REGISTRY[0]?.verifications).toBeUndefined();
+    expect(DEVICE_REGISTRY[0]?.note).toMatch(/DEVIN-TEST synthetic/);
     expect(() =>
       assertDeviceRegistryValid([
         record({
