@@ -7,6 +7,7 @@ import {
   InMemoryMeasurementIngestStore,
   type ArtifactStore,
   type AssetStore,
+  type MeasurementIngestInsert,
   type MeasurementIngestStore,
 } from "@agentbadge/database";
 
@@ -44,12 +45,16 @@ interface RouteHarness {
   tenant: string;
 }
 
-function harness(label: string, registry = true): RouteHarness {
+function harness(
+  label: string,
+  registry = true,
+  measurementIngests?: MeasurementIngestStore,
+): RouteHarness {
   const fixture = measurementFixture(label);
   const tenant = `tenant-route-${label}-${Date.now()}`;
   const stores = {
     artifacts: new InMemoryArtifactStore(),
-    measurementIngests: new InMemoryMeasurementIngestStore(),
+    measurementIngests: measurementIngests ?? new InMemoryMeasurementIngestStore(),
     assets: new InMemoryAssetStore(),
   };
   const app = createMeasurementRoutes({
@@ -64,6 +69,22 @@ function harness(label: string, registry = true): RouteHarness {
     },
   });
   return { app, stores, fixture, tenant };
+}
+
+function countingMeasurementIngestStore(inner: MeasurementIngestStore) {
+  const inserts: MeasurementIngestInsert[] = [];
+  const store: MeasurementIngestStore = {
+    insertMeasurementIngest: async (input, options) => {
+      inserts.push(input);
+      return inner.insertMeasurementIngest(input, options);
+    },
+    getByIngestId: (ingestId) => inner.getByIngestId(ingestId),
+    findAcceptedByArtifactDigest: (artifactDigest) =>
+      inner.findAcceptedByArtifactDigest(artifactDigest),
+    getLatestAcceptedSequence: (key) => inner.getLatestAcceptedSequence(key),
+    listBySequenceKey: (key) => inner.listBySequenceKey(key),
+  };
+  return { store, inserts };
 }
 
 async function postMeasurement(
@@ -211,14 +232,19 @@ describe("measurement ingest HTTP API", () => {
   });
 
   it("measurement endpoint is rate-limited before repeated rejection-audit writes", async () => {
-    const h = harness("rate-limit", false);
+    const counting = countingMeasurementIngestStore(new InMemoryMeasurementIngestStore());
+    const h = harness("rate-limit", false, counting.store);
     const statuses: number[] = [];
-    for (let i = 0; i < 13; i += 1) {
+    for (let i = 0; i < 12; i += 1) {
       const res = await postMeasurement(h.app, "{}", h.fixture.account);
       statuses.push(res.status);
     }
-    expect(statuses.slice(0, 12)).not.toContain(429);
-    expect(statuses[12]).toBe(429);
+    expect(statuses).toEqual(Array.from({ length: 12 }, () => 422));
+    expect(counting.inserts).toHaveLength(12);
+
+    const thirteenth = await postMeasurement(h.app, "{}", h.fixture.account);
+    expect(thirteenth.status).toBe(429);
+    expect(counting.inserts).toHaveLength(12);
   });
 
   it("domain rejection returns stable JSON code, never generic 500", async () => {
