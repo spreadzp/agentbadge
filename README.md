@@ -4,44 +4,130 @@
   <img src="docs/images/arc-logo.svg" width="200" alt="Arc">
 </p>
 
-# ETHGlobal Hackathon — x402 Payments on Hedera
+# ETHGlobal Agentic Markets — x402 Payments on Hedera
 
-> **TL;DR:** `@agentbadge/x402-hedera` — a small TypeScript SDK that lets any
-> Hono service sell endpoints for HBAR over the x402 protocol, and any agent
-> buy them without signup or API keys. Three paid services are live on Hedera
-> testnet, settled through the Blocky402 facilitator, with every payment
-> verifiable on Hashscan.
+> **Receipts that confess.** Agents can pay APIs without signup — and the
+> receipt admits what was estimated, what was actually consumed, and whether
+> the operation really completed. Paid, completed and consumed are three
+> different facts.
 
-**Try it in 5 minutes (no server, no database):**
-**[`examples/hedera-agent-buyer`](examples/hedera-agent-buyer/)** —
-clone, `bun install`, run a zero-key discovery probe, then make a real paid
-testnet purchase yourself. You are the agent.
+## Judge entry points
 
-**The product:** [`packages/x402-hedera`](packages/x402-hedera/) — merchant
-middleware + payer client + typed errors. Thin, auditable, testnet-proven.
+- **Live verification hub:** [agentbadge.xyz/hackathon/agentic-markets](https://agentbadge.xyz/hackathon/agentic-markets) —
+  run the zero-key probe, compare free metering quotes, and inspect the public
+  usage receipt in the browser.
+- **Judge quickstart:** [`examples/hedera-agent-buyer`](examples/hedera-agent-buyer/) —
+  make your own real Hedera testnet purchase in about five minutes.
+- **SDK under evaluation:** [`packages/x402-hedera`](packages/x402-hedera/) —
+  merchant middleware + payer client + typed errors. Workspace package, not yet
+  npm-published.
+- **Final immutable reference:** [`hackathon-agentic-markets-v2`](https://github.com/spreadzp/agentbadge/tree/hackathon-agentic-markets-v2)
+  after the final freeze. `hackathon-agentic-markets-v1` is the earlier deployed proof checkpoint;
+  neither tag is reused or moved.
+- **AI tooling disclosure:** [`AI-DISCLOSURE.md`](AI-DISCLOSURE.md).
+- **Submission and video production package:**
+  [`docs/AGENTIC-MARKETS-SUBMISSION.md`](docs/AGENTIC-MARKETS-SUBMISSION.md).
 
-**Live paid endpoints (Hedera testnet, HBAR):**
+## The 60-second version
+
+`@agentbadge/x402-hedera` lets a Hono service sell endpoints for HBAR over
+x402, and lets an agent buy them without signup, API keys, or a custodial
+wallet. The reference deployment sells three machine-payable APIs on Hedera
+testnet. The scan-report endpoint is metered: a free quote prices estimated
+rule volume before payment, then the post-settlement usage record exposes what
+actually happened.
+
+In the canonical verified purchase, the buyer paid **0.003 ℏ** for a scan
+quoted at **40 estimated rules**. The scan completed, but only **19 rules**
+were actually consumed. The public receipt says so:
+`over_estimate`, `delta=21`. That is the submission in one sentence: agents
+can pay machine-to-machine, and the receipt does not pretend the estimate was
+perfect.
+
+The motivation is practical: if agents are going to act as economic
+participants, their receipts have to be machine-verifiable public evidence,
+not a green checkmark inside one service's dashboard.
+
+## What existed before vs what is new
+
+This is a continuity / ship-a-feature submission, not a claim that the whole
+AgentBadge product was built during this hackathon.
+
+| Existed before the hackathon | New during Agentic Markets |
+|---|---|
+| AgentBadge marketplace/product server on Arc | `@agentbadge/x402-hedera` workspace SDK |
+| Hono API, scanner, service catalog, evidence and database patterns | Hedera x402 merchant middleware and payer client |
+| Existing paid endpoints on other payment rails | `/api/v1/hedera-commerce/*` machine-payable Hedera endpoints |
+| Existing deployment and test infrastructure | Dynamic scan metering, usage records and Hedera evidence adapter |
+| Existing hackathon landing-page framework | `/hackathon/agentic-markets` interactive judge verification hub |
+| Existing agent/testnet operational knowledge | Hedera judge quickstart, browser probe and live verification proofs |
+
+Implementation history is public in [PR #10](https://github.com/spreadzp/agentbadge/pull/10),
+[PR #11](https://github.com/spreadzp/agentbadge/pull/11), and
+[PR #12](https://github.com/spreadzp/agentbadge/pull/12), and
+[PR #13](https://github.com/spreadzp/agentbadge/pull/13). The final tag is
+created only after the last readiness merge and deploy.
+
+## Live proof judges can check now
+
+**Canonical dynamic metered scan:**
+
+- settlement: [Hashscan transaction `0.0.7162784-1796377525-027738784`](https://hashscan.io/testnet/transaction/0.0.7162784-1796377525-027738784)
+- usage receipt: [`GET /api/v1/hedera-commerce/usage/...`](https://agentbadge.xyz/api/v1/hedera-commerce/usage/0.0.7162784%401796377525.027738784)
+- paid: `300000` tinybars = `0.003 ℏ`
+- estimated units: `40`
+- actual units: `19`
+- discrepancy: `over_estimate`, `delta=21`
+
+**Other verifier-confirmed testnet settlements:**
+
+- market-feed — [Hashscan](https://hashscan.io/testnet/transaction/0.0.7162784-1796325485-856761768)
+- eaas-evaluate — [Hashscan](https://hashscan.io/testnet/transaction/0.0.7162784-1796329533-745154916)
+
+## Hedera primitives used
+
+| Hedera primitive | How it is used |
+|---|---|
+| HBAR `0.0.0` | Exact x402 payment asset |
+| Hedera testnet accounts | Payer `0.0.5266614`, payTo `0.0.5266613` in the canonical proof |
+| Hiero SDK / ECDSA keys | Local payer signing and agent-account helper |
+| Blocky402 facilitator | Verify/settle x402 payments and subsidize network fees |
+| Hashscan | Public settlement proof |
+| Hedera mirror node | Independent verifier confirmation and reconciliation |
+| `createHederaAgentAccount` helper | SDK onboarding path for new agent accounts |
+
+HCS and passport features exist in the broader AgentBadge platform, but they
+are not required to evaluate this x402 submission and are not presented as the
+critical proof path here.
+
+## Paid endpoints live on Hedera testnet
 
 | SKU | Price | Endpoint |
 |---|---|---|
 | Market feed snapshot | 0.002 ℏ | `GET /api/v1/hedera-commerce/market-feed` |
 | EaaS policy evaluation | 0.005 ℏ | `POST /api/v1/hedera-commerce/eaas-evaluate` |
 | Agent-readiness scan report | metered: 0.001 + 0.00005 ℏ/rule, cap 0.012 ℏ | `POST /api/v1/hedera-commerce/scan-report` |
+| Free scan quote | free | `POST /api/v1/hedera-commerce/scan-report/quote` |
 
-**On-chain proof (testnet settlements, all verifier-confirmed):**
+## Reproduce it yourself
 
-- market-feed — [Hashscan](https://hashscan.io/testnet/transaction/0.0.7162784-1796325485-856761768)
-- scan-report — [Hashscan](https://hashscan.io/testnet/transaction/0.0.7162784-1796329511-993524841)
-- eaas-evaluate — [Hashscan](https://hashscan.io/testnet/transaction/0.0.7162784-1796329533-745154916)
+```bash
+git clone https://github.com/spreadzp/agentbadge.git
+cd agentbadge/examples/hedera-agent-buyer
+bun install
+bun run inspect   # zero-key probe: expect HTTP 402 + decoded requirements
+```
 
-**How it fits together:** the reference marketplace (this repo's server) sells
-three SKUs using the SDK's merchant middleware; the example buyer uses the
-SDK's payer client; Blocky402 verifies/settles and subsidizes network fees;
-every settlement is persisted as evidence and reconciled against the Hedera
-mirror node. The rest of this README describes the broader AgentBadge
-marketplace — you do **not** need to run it to evaluate the Hedera x402 work.
+Then create a free testnet account at [portal.hedera.com](https://portal.hedera.com),
+copy `.env.example` to `.env`, paste your testnet credentials locally, and run
+`bun run buy`. The key never leaves the buyer process; the resulting Hashscan
+transaction is yours, not a screenshot of ours.
 
 ---
+
+> **Boundary for judges:** everything below this line is the broader
+> pre-existing AgentBadge product context. It is useful background, but it is
+> not required to evaluate the Agentic Markets submission.
 
 # AgentBadge — Agent Marketplace on Arc
 
