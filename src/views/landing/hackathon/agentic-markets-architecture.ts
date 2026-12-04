@@ -80,7 +80,7 @@ export function ArchitectureSection() {
           <rect class="agentic-node" x="495" y="80" width="140" height="68" stroke="rgb(52 211 153)" />
           <text class="agentic-title" x="565" y="106">Merchant SDK</text>
           <text class="agentic-sub" x="565" y="124">dynamic price + verify</text>
-          <text class="agentic-code" x="565" y="139">paymentMiddleware()</text>
+          <text class="agentic-code" x="565" y="139">createHederaX402()</text>
 
           <rect class="agentic-node" x="305" y="218" width="155" height="70" stroke="rgb(251 191 36)" />
           <text class="agentic-title" x="382" y="244">Paid operation</text>
