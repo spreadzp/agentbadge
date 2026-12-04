@@ -21,13 +21,41 @@ describe("system-actors registry (SLICE-236-1)", () => {
   });
 
   it("every record is well-formed", () => {
+    const VALID_TYPES = new Set([
+      "HUMAN",
+      "ORGANIZATION",
+      "AI_AGENT",
+      "DEVICE",
+      "SERVICE",
+      "SYSTEM",
+    ]);
     for (const r of SYSTEM_ACTORS) {
       expect(r.source.length).toBeGreaterThan(0);
       expect(r.source).toMatch(/^[a-z0-9-]+$/);
       expect(r.rawActor.length).toBeGreaterThan(0);
-      expect(r.actorType).toBe("SYSTEM");
-      expect(r.principal).toMatch(/^[a-z0-9][a-z0-9-]*[a-z0-9]$/);
+      expect(VALID_TYPES.has(r.actorType)).toBe(true);
+      // fixture principals use `fixture:<domain>:<role>` colon namespaces
+      expect(r.principal).toMatch(/^[a-z0-9][a-z0-9:-]*[a-z0-9]$/);
       expect(r.note.length).toBeGreaterThan(10);
+    }
+  });
+
+  it("production ledger actors are SYSTEM; fixture actors carry the isolation prefix", () => {
+    // SLICE-241-7/F1 root-cause fix: the original SLICE-236-1 test flattened
+    // every record to actorType SYSTEM — valid while the registry held only
+    // platform-internal automation, but EPIC-241 deliberately adds typed
+    // fixture actors (D-241-Q6). The invariant that matters is narrower:
+    // production ledger actors stay SYSTEM, and synthetic fixture actors
+    // are unmistakably marked so they can never pass as prod evidence.
+    for (const r of SYSTEM_ACTORS) {
+      const isFixture = r.rawActor.startsWith("fixture:");
+      if (isFixture) {
+        expect(r.principal).toBe(r.rawActor);
+        expect(r.principal).toMatch(/^fixture:/);
+        expect(r.note).toMatch(/synthetic|never prod/i);
+      } else {
+        expect(r.actorType).toBe("SYSTEM");
+      }
     }
   });
 

@@ -1,0 +1,15 @@
+{
+  "synthetic": true,
+  "tag": "v0.1.0-fixture",
+  "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "buildId": "fixture-build-42",
+  "createdAt": "2026-12-03T12:15:00.000Z",
+  "artifacts": [
+    {
+      "name": "fixture-dist.tar.gz",
+      "digest": "0x8888888888888888888888888888888888888888888888888888888888888888",
+      "digestAlgorithm": "sha256",
+      "uri": "ipfs://fixture-software-release-dist"
+    }
+  ]
+}

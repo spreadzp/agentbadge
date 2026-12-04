@@ -8,7 +8,17 @@ Put ad-hoc ops/dogfood scripts that run next to real credentials in
 `scripts/local/` — it is gitignored and never pushed. Committed scripts
 must read secrets from `process.env`; the pre-commit hook scans staged
 files for key patterns and blocks likely leaks (`secret-scan:allow`
-inline marker for false positives).
+inline marker for manually reviewed public identifiers/test fixtures).
+
+## Hook and secret-scan checks
+
+- `bun run test:secret-scan` — fixture corpus for the canonical scanner in
+  `scripts/lib/secret-scan.sh`. True secrets must be blocked; public tx/artifact
+  digests, signer identifiers, and non-seed project markers must pass.
+- `bun run setup:hooks` — sets `core.hooksPath=.githooks` for a fresh clone and
+  then validates the setup.
+- `bun run check:hooks` — verifies `core.hooksPath=.githooks` and fails on a
+  divergent stale `.git/hooks/pre-commit` copy.
 
 ## sign-transaction.ts
 

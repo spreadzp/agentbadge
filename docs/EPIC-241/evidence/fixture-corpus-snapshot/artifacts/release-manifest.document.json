@@ -1,0 +1,21 @@
+{
+  "schema": "document-artifact/1",
+  "documentType": "software.release-manifest",
+  "contentDigest": {
+    "algorithm": "sha256",
+    "value": "0x65545452a457e33114512b03bfdfcb2f7f617139d957035a7d033eca49ae6b61"
+  },
+  "uri": "ipfs://fixture-software-release-manifest",
+  "mimeType": "application/json",
+  "issuer": {
+    "type": "SERVICE",
+    "externalReferences": [
+      {
+        "namespace": "agentbadge:system",
+        "referenceType": "principal",
+        "value": "fixture:software:release-issuer"
+      }
+    ]
+  },
+  "issuedAt": "2026-12-03T12:15:00.000Z"
+}

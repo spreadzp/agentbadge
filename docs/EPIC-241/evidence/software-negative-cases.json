@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "software-negative-cases/1",
+  "synthetic": true,
+  "syntheticMarker": "fixture:software:* conformance data only — no production adoption claim",
+  "networkUsed": false,
+  "chainRpcUsed": false,
+  "cases": [
+    {
+      "id": "ci-fail",
+      "accepted": false,
+      "codes": [
+        "NO_ACCEPTING_VERDICT"
+      ],
+      "reasons": [
+        "ci status \"fail\" does not satisfy release policy"
+      ],
+      "candidateCreated": false,
+      "dependencyBlocked": [
+        "review",
+        "release"
+      ]
+    },
+    {
+      "id": "review-reject",
+      "accepted": false,
+      "codes": [
+        "TRANSITION_NOT_ALLOWED"
+      ],
+      "reasons": [
+        "review verdict \"request-changes\" does not satisfy release policy"
+      ],
+      "candidateCreated": false
+    },
+    {
+      "id": "release-evidence-mismatch",
+      "accepted": false,
+      "codes": [
+        "EVIDENCE_MISMATCH"
+      ],
+      "reasons": [
+        "release evidence digest does not match exact committed content bytes"
+      ],
+      "candidateCreated": false
+    },
+    {
+      "id": "unknown-committer",
+      "accepted": false,
+      "codes": [
+        "ACTOR_UNRESOLVED"
+      ],
+      "reasons": [
+        "commit projection is not SUPPORTED: actor unresolved at author (fixture:software:unknown-committer)"
+      ],
+      "candidateCreated": false,
+      "projectionStatus": "PARTIAL",
+      "projectionIssueCodes": [
+        "ACTOR_UNRESOLVED"
+      ]
+    }
+  ]
+}

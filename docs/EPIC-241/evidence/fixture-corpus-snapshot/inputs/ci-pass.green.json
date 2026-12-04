@@ -1,0 +1,28 @@
+{
+  "spec": {
+    "id": "fixture-software-spec-v1",
+    "digest": "0x5555555555555555555555555555555555555555555555555555555555555555",
+    "digestAlgorithm": "sha256"
+  },
+  "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "buildId": "fixture-build-42",
+  "status": "pass",
+  "testsSummary": {
+    "total": 12,
+    "passed": 12,
+    "failed": 0
+  },
+  "artifacts": [
+    {
+      "name": "fixture-test-report.json",
+      "digest": "0xa2476d8ee59a37d1f49f6b936ee3e963bb6c986083ec3d64d8728ae3d0011eda",
+      "digestAlgorithm": "sha256",
+      "uri": "ipfs://fixture-software-ci-report"
+    }
+  ],
+  "issuer": "fixture:software:ci-system",
+  "reportDigest": "0xa2476d8ee59a37d1f49f6b936ee3e963bb6c986083ec3d64d8728ae3d0011eda",
+  "reportDigestAlgorithm": "sha256",
+  "reportUri": "ipfs://fixture-software-ci-report",
+  "at": "2026-12-03T12:05:00.000Z"
+}

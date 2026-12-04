@@ -1,0 +1,93 @@
+[
+  {
+    "parentAssetRef": {
+      "assetType": "digital.artifact",
+      "domain": "software",
+      "externalReferences": [
+        {
+          "namespace": "agentbadge:software",
+          "referenceType": "spec",
+          "value": "fixture-software-spec-v1"
+        }
+      ],
+      "contentDigest": {
+        "algorithm": "sha256",
+        "value": "0x5555555555555555555555555555555555555555555555555555555555555555"
+      }
+    },
+    "childAssetRef": {
+      "assetType": "digital.artifact",
+      "domain": "software",
+      "externalReferences": [
+        {
+          "namespace": "agentbadge:software",
+          "referenceType": "commit",
+          "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "contentDigest": {
+        "algorithm": "git-sha1",
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    "relationType": "DERIVED_FROM"
+  },
+  {
+    "parentAssetRef": {
+      "assetType": "digital.artifact",
+      "domain": "software",
+      "externalReferences": [
+        {
+          "namespace": "agentbadge:software",
+          "referenceType": "commit",
+          "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "contentDigest": {
+        "algorithm": "git-sha1",
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    "childAssetRef": {
+      "assetType": "digital.artifact",
+      "domain": "software",
+      "externalReferences": [
+        {
+          "namespace": "agentbadge:software",
+          "referenceType": "build",
+          "value": "fixture-build-42"
+        }
+      ]
+    },
+    "relationType": "DERIVED_FROM"
+  },
+  {
+    "parentAssetRef": {
+      "assetType": "digital.artifact",
+      "domain": "software",
+      "externalReferences": [
+        {
+          "namespace": "agentbadge:software",
+          "referenceType": "build",
+          "value": "fixture-build-42"
+        }
+      ]
+    },
+    "childAssetRef": {
+      "assetType": "digital.artifact",
+      "domain": "software",
+      "externalReferences": [
+        {
+          "namespace": "agentbadge:software",
+          "referenceType": "release",
+          "value": "v0.1.0-fixture"
+        }
+      ],
+      "contentDigest": {
+        "algorithm": "sha256",
+        "value": "0x65545452a457e33114512b03bfdfcb2f7f617139d957035a7d033eca49ae6b61"
+      }
+    },
+    "relationType": "DERIVED_FROM"
+  }
+]

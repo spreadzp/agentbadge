@@ -1,0 +1,19 @@
+{
+  "spec": {
+    "id": "fixture-software-spec-v1",
+    "digest": "0x5555555555555555555555555555555555555555555555555555555555555555",
+    "digestAlgorithm": "sha256"
+  },
+  "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "buildId": "fixture-build-42",
+  "reviewId": "fixture-review-7",
+  "reviewer": "fixture:software:reviewer",
+  "verdict": "approve",
+  "diffDigest": "0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "diffDigestAlgorithm": "sha256",
+  "signature": {
+    "scheme": "declared-fixture-attestation",
+    "value": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  "at": "2026-12-03T12:10:00.000Z"
+}

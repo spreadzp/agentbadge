@@ -1,0 +1,61 @@
+{
+  "schema": "state-transition-commitment/1",
+  "commitmentId": {
+    "namespace": "agentbadge:commitment",
+    "referenceType": "id",
+    "value": "0x67ccdfe2d551b92d326d2132315953ceebf61d228a3ab3ff2045ec8b568a2c53"
+  },
+  "subjectAssetRef": {
+    "assetType": "digital.artifact",
+    "domain": "software",
+    "externalReferences": [
+      {
+        "namespace": "agentbadge:software",
+        "referenceType": "release",
+        "value": "v0.1.0-fixture"
+      }
+    ],
+    "contentDigest": {
+      "algorithm": "sha256",
+      "value": "0x65545452a457e33114512b03bfdfcb2f7f617139d957035a7d033eca49ae6b61"
+    }
+  },
+  "fromState": "software.review-approved",
+  "toState": "software.released",
+  "causationEventRefs": [
+    {
+      "spec": "software-input/1",
+      "id": "0x1901199ed1b4ced18e4bc3e451b620ffd2346621b3ce41dd9d4dc8e2710993f5"
+    },
+    {
+      "spec": "software-input/1",
+      "id": "0xee7b29a286b2c36d2d27c81f75fd371738b32629ee6911e6d217ef396fe77b00"
+    },
+    {
+      "spec": "software-input/1",
+      "id": "0xe745eda2a9c4cbf7e3dba2d943777456f4a8654bdfb689e866dc8d53deed9930"
+    }
+  ],
+  "policyHash": {
+    "canonicalization": "RFC8785",
+    "hashAlgorithm": "SHA-256",
+    "domainSeparator": "agentbadge.policy",
+    "value": "0xebb1eeaea53a7db562763f7403cc466ab04613d61fdd27dc1650249a913f120e"
+  },
+  "evidenceRoot": {
+    "canonicalization": "RFC8785",
+    "hashAlgorithm": "SHA-256",
+    "domainSeparator": "agentbadge.evidence-root",
+    "value": "0xd3fa7e4f10256dddea06fdf55ef0eb3592efcd0dd55290cfa9bc39ca13abf492"
+  },
+  "verificationResult": "ACCEPTED",
+  "verifierVersion": "0.1.0",
+  "artifactHash": {
+    "algorithm": "KECCAK-256",
+    "value": "0xbd2c56640b1bdeb2b13c19796d0f7773f72f6b56620a39cca5a7048abcd16d10"
+  },
+  "signature": {
+    "scheme": "eip712",
+    "value": "0x874ef643c795a94b7feaadebdd24aecfaa42a209b1934ab73d53e5e1a60afd4064d6abd683fff098a48ea162cda6ab7d1e7bb3332856a960e0bde239e715afbe1b"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "policyId": "software.release-gate",
+  "version": "1.0.0",
+  "uri": "ipfs://fixture-software-release-gate-policy",
+  "hash": "0xebb1eeaea53a7db562763f7403cc466ab04613d61fdd27dc1650249a913f120e"
+}

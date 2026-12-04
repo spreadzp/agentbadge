@@ -1,0 +1,42 @@
+{
+  "committer": {
+    "type": "HUMAN",
+    "externalReferences": [
+      {
+        "namespace": "agentbadge:system",
+        "referenceType": "principal",
+        "value": "fixture:software:committer"
+      }
+    ]
+  },
+  "ciSystem": {
+    "type": "SERVICE",
+    "externalReferences": [
+      {
+        "namespace": "agentbadge:system",
+        "referenceType": "principal",
+        "value": "fixture:software:ci-system"
+      }
+    ]
+  },
+  "reviewer": {
+    "type": "HUMAN",
+    "externalReferences": [
+      {
+        "namespace": "agentbadge:system",
+        "referenceType": "principal",
+        "value": "fixture:software:reviewer"
+      }
+    ]
+  },
+  "releaseIssuer": {
+    "type": "SERVICE",
+    "externalReferences": [
+      {
+        "namespace": "agentbadge:system",
+        "referenceType": "principal",
+        "value": "fixture:software:release-issuer"
+      }
+    ]
+  }
+}

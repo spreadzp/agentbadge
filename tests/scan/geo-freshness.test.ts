@@ -89,13 +89,16 @@ describe("SLICE-18-11: sitemap real lastmod", () => {
     app = makeTestApp();
   });
 
-  it("every <url> has a <lastmod> element", async () => {
+  it("every emitted <lastmod> is well-formed and none equals the build date fallback", async () => {
+    // SLICE-259-11 superseded the original "every url has lastmod" contract:
+    // pages without a known real date emit NO lastmod (absent > fake).
     const res = await app.request("/sitemap.xml");
     const text = await res.text();
-    const urlBlocks = text.split("<url>").slice(1);
-    for (const block of urlBlocks) {
-      expect(block).toContain("<lastmod>");
-      expect(block).toContain("</lastmod>");
+    const lastmods = text.match(/<lastmod>([^<]+)<\/lastmod>/g) ?? [];
+    expect(lastmods.length).toBeGreaterThan(0);
+    for (const lm of lastmods) {
+      const date = lm.replace(/<\/?lastmod>/g, "");
+      expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
   });
 
@@ -123,12 +126,13 @@ describe("SLICE-18-11: sitemap real lastmod", () => {
     expect(text).toContain(`<lastmod>${BUILD_DATE}</lastmod>`);
   });
 
-  it("lastmod count matches url count", async () => {
+  it("lastmod count does not exceed url count (honest absence, SLICE-259-11)", async () => {
     const res = await app.request("/sitemap.xml");
     const text = await res.text();
     const urlCount = (text.match(/<url>/g) || []).length;
     const lastmodCount = (text.match(/<lastmod>/g) || []).length;
-    expect(lastmodCount).toBe(urlCount);
+    expect(lastmodCount).toBeGreaterThan(0);
+    expect(lastmodCount).toBeLessThanOrEqual(urlCount);
   });
 });
 

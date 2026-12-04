@@ -1,0 +1,21 @@
+{
+  "schema": "document-artifact/1",
+  "documentType": "software.ci-report",
+  "contentDigest": {
+    "algorithm": "sha256",
+    "value": "0x47b171ce163a3394887f7ba9630779d2271330c276d87d6f7a9bc60c6c887665"
+  },
+  "uri": "ipfs://fixture-software-ci-report-fail",
+  "mimeType": "application/json",
+  "issuer": {
+    "type": "SERVICE",
+    "externalReferences": [
+      {
+        "namespace": "agentbadge:system",
+        "referenceType": "principal",
+        "value": "fixture:software:ci-system"
+      }
+    ]
+  },
+  "issuedAt": "2026-12-03T12:06:00.000Z"
+}
