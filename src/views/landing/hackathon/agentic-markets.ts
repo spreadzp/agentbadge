@@ -5,10 +5,12 @@ import { sectionWrapper } from "./shared";
 import { ArchitectureSection } from "./agentic-markets-architecture";
 
 const PR_URL = "https://github.com/spreadzp/agentbadge/pull/10";
-const BUYER_URL = "https://github.com/spreadzp/agentbadge/tree/epic-283-agentic-markets/examples/hedera-agent-buyer";
-const SDK_URL = "https://github.com/spreadzp/agentbadge/tree/epic-283-agentic-markets/packages/x402-hedera";
+const TAG_URL = "https://github.com/spreadzp/agentbadge/tree/hackathon-agentic-markets-v1";
+const BUYER_URL = "https://github.com/spreadzp/agentbadge/tree/hackathon-agentic-markets-v1/examples/hedera-agent-buyer";
+const SDK_URL = "https://github.com/spreadzp/agentbadge/tree/hackathon-agentic-markets-v1/packages/x402-hedera";
 const HASHSCAN_MARKET = "https://hashscan.io/testnet/transaction/0.0.7162784-1796325485-856761768";
-const HASHSCAN_SCAN = "https://hashscan.io/testnet/transaction/0.0.7162784-1796329511-993524841";
+const HASHSCAN_SCAN = "https://hashscan.io/testnet/transaction/0.0.7162784-1796377525-027738784";
+const LIVE_USAGE_URL = "https://agentbadge.xyz/api/v1/hedera-commerce/usage/0.0.7162784%401796377525.027738784";
 const HASHSCAN_EAAS = "https://hashscan.io/testnet/transaction/0.0.7162784-1796329533-745154916";
 
 export function AgenticMarketsHackathonPage() {
@@ -171,16 +173,16 @@ function MeteredUsage() {
           <span class="font-mono text-xs text-slate-500">JSON</span>
         </div>
         <pre class="mt-4 overflow-x-auto text-xs leading-6 text-slate-300"><code>{
-  "evidenceRef": "0.0.7162784@…",
+  "evidenceRef": "0.0.7162784@1796377525.027738784",
   "skuId": "hedera:scan-report",
-  "payer": "0.0.9735035",
+  "payer": "0.0.5266614",
   "paidAmountAtomic": "300000",
   "estimatedUnits": 40,
-  "actualUnits": 32,
+  "actualUnits": 19,
   "opCompleted": true,
   "discrepancy": {
     "kind": "over_estimate",
-    "delta": 8
+    "delta": 21
   }
 }</code></pre>
       </div>
@@ -199,13 +201,22 @@ function ProofSection() {
     </div>
     <div class="mt-8 grid gap-4 md:grid-cols-3">
       ${ProofCard("market-feed", "0.002 ℏ", HASHSCAN_MARKET)}
-      ${ProofCard("scan-report", "legacy flat-price proof", HASHSCAN_SCAN)}
+      ${ProofCard("scan-report", "0.003 ℏ · dynamic metered proof", HASHSCAN_SCAN)}
       ${ProofCard("eaas-evaluate", "0.005 ℏ", HASHSCAN_EAAS)}
+    </div>
+    <div class="mt-6 rounded-xl border border-emerald-800/40 bg-emerald-950/20 p-5">
+      <h3 class="font-semibold text-emerald-200">Latest verifier-confirmed scan usage</h3>
+      <p class="mt-2 text-sm leading-6 text-slate-300">
+        Paid 0.003 ℏ for an estimated 40 rules; the scan completed with 19 actual rules, so the public record shows
+        <code class="rounded bg-slate-800 px-1 text-xs text-emerald-200">over_estimate delta=21</code> instead of hiding the mismatch.
+      </p>
+      <a class="mt-3 inline-flex text-sm text-emerald-300 underline decoration-emerald-500/50 underline-offset-4 hover:text-emerald-200" target="_blank" rel="noopener" href="${LIVE_USAGE_URL}">Open the live UsageRecord JSON</a>
     </div>
     <div class="mt-8 rounded-xl border border-slate-800 bg-slate-950/70 p-5">
       <h3 class="font-semibold text-white">Submission artifacts</h3>
       <div class="mt-4 flex flex-wrap gap-4 text-sm">
         <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${PR_URL}">Pull request #10</a>
+        <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${TAG_URL}">Immutable tag</a>
         <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${SDK_URL}">SDK source</a>
         <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${BUYER_URL}">Judge quickstart</a>
       </div>
