@@ -52,7 +52,7 @@ Expected output:
   feePayer:  0.0.7162784 (Blocky402 facilitator subsidizes the tx fee)
 
 [3] service catalog — what else can an agent buy here?
-  - hedera:scan-report      POST  (0.01 HBAR)
+  - hedera:scan-report      POST  (metered: 0.001 + 0.00005 HBAR/rule, cap 0.012)
   - hedera:eaas-evaluate    POST  (0.005 HBAR)
   - hedera:market-feed      GET   (0.002 HBAR)
 ```

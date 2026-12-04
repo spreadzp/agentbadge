@@ -58,8 +58,9 @@ export function hederaCommerceSkus(
       sku_id: HEDERA_SKU_IDS.scanReport,
       name: "Hedera-paid agent readiness scan report",
       description:
-        "Full deterministic agent-readiness scan report for a public target, paid in HBAR over x402.",
-      price_native: { amount: "0.01", currency: "HBAR" },
+        "Metered agent-readiness scan report for a public target, paid in HBAR over x402. Price is 0.001 HBAR base + 0.00005 HBAR per estimated rule (0.012 HBAR cap); use /api/v1/hedera-commerce/scan-report/quote for the exact estimate.",
+      pricing: "dynamic",
+      price_native: { amount: "0.012", currency: "HBAR" },
       endpoint: { method: "POST", path: "/api/v1/hedera-commerce/scan-report" },
       input_schema: SCAN_SCHEMA,
       input_example: { url: "https://agentbadge.xyz", bundles: ["discovery-crawling"] },

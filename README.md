@@ -26,7 +26,7 @@ middleware + payer client + typed errors. Thin, auditable, testnet-proven.
 |---|---|---|
 | Market feed snapshot | 0.002 ℏ | `GET /api/v1/hedera-commerce/market-feed` |
 | EaaS policy evaluation | 0.005 ℏ | `POST /api/v1/hedera-commerce/eaas-evaluate` |
-| Agent-readiness scan report | 0.01 ℏ | `POST /api/v1/hedera-commerce/scan-report` |
+| Agent-readiness scan report | metered: 0.001 + 0.00005 ℏ/rule, cap 0.012 ℏ | `POST /api/v1/hedera-commerce/scan-report` |
 
 **On-chain proof (testnet settlements, all verifier-confirmed):**
 

@@ -1,6 +1,5 @@
 /** Price constants in tinybars for Hedera-commerce SKUs. */
 export const HEDERA_SKU_PRICES_ATOMIC = {
-  scanReport: "1000000", // 0.01 HBAR
   eaasEvaluate: "500000", // 0.005 HBAR
   marketFeed: "200000", // 0.002 HBAR
 } as const;

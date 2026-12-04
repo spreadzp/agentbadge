@@ -7,6 +7,7 @@ import {
   type NewHederaPaymentEvidence,
 } from "./evidence";
 import { HEDERA_SKU_BY_PATH } from "./skus";
+import { pushSettlementFact, usageCorrelationKey } from "./usage-correlation";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" ? value as Record<string, unknown> : null;
@@ -55,9 +56,23 @@ export function evidenceFromSettleContext(context: SettleResultContext): NewHede
 export function createSettlementEvidenceHook(store: HederaEvidenceStore) {
   return async (context: SettleResultContext): Promise<void> => {
     if (!context.result.success || !context.result.transaction) return;
+    const evidence = evidenceFromSettleContext(context);
     // persistSettlementEvidence is non-throwing by design: a storage failure is
     // queued for reconciliation and must never turn a settled payment into a
     // failed paid response.
-    await persistSettlementEvidence(store, evidenceFromSettleContext(context));
+    await persistSettlementEvidence(store, evidence);
+
+    const transport = context.transportContext as HTTPTransportContext | undefined;
+    const paymentHeader = transport?.request?.paymentHeader;
+    if (paymentHeader) {
+      pushSettlementFact({
+        correlationKey: usageCorrelationKey(paymentHeader),
+        txId: evidence.settleTxId,
+        payer: evidence.payerAccountId,
+        skuId: evidence.skuId,
+        paidAmountAtomic: evidence.amountAtomic,
+        recordedAtMs: Date.now(),
+      });
+    }
   };
 }

@@ -16,6 +16,9 @@ import type { HederaEvidenceStore } from "../lib/hedera-commerce/evidence";
 import { createSettlementEvidenceHook } from "../lib/hedera-commerce/settlement-hook";
 import { startHederaEvidenceSweeper } from "../lib/hedera-commerce/reconcile";
 import { HEDERA_SKU_PRICES_ATOMIC } from "../lib/hedera-commerce/skus";
+import { estimateScanUnits, priceForUnits, type UsageStore } from "../lib/hedera-commerce/metering";
+import { getSharedUsageStore, setSharedUsageStore } from "../lib/hedera-commerce/usage-store";
+import { createUsageRecorderMiddleware } from "../lib/hedera-commerce/usage-recorder";
 import { bazaarExtensionFor } from "../lib/service-catalog/bazaar";
 
 export interface HederaCommerceWiringDeps {
@@ -23,6 +26,7 @@ export interface HederaCommerceWiringDeps {
   /** Test injection: prebuilt SDK runtime, usually backed by a mock facilitator. */
   x402?: HederaX402;
   evidenceStore?: HederaEvidenceStore;
+  usageStore?: UsageStore;
   startEvidenceSweeper?: boolean;
 }
 
@@ -49,16 +53,18 @@ export async function wireHederaCommerce(
 
   try {
     const evidenceStore = deps.evidenceStore ?? createHederaEvidenceStore();
+    const usageStore = deps.usageStore ?? getSharedUsageStore();
+    setSharedUsageStore(usageStore);
+    const onPaymentSettled = createSettlementEvidenceHook(evidenceStore);
     const x402 = deps.x402 ?? await createHederaX402({
       network: cfg.network,
       facilitatorUrl: cfg.facilitatorUrl,
       asset: cfg.asset,
       payTo: cfg.payTo,
     }, {
-      hooks: {
-        onPaymentSettled: createSettlementEvidenceHook(evidenceStore),
-      },
+      hooks: { onPaymentSettled },
     });
+    if (deps.x402) x402.resourceServer.onAfterSettle(onPaymentSettled);
 
     app.use(
       "/api/v1/hedera-commerce/*",
@@ -81,9 +87,22 @@ export async function wireHederaCommerce(
           accepts: [{
             scheme: "exact",
             network: cfg.network,
-            price: { amount: HEDERA_SKU_PRICES_ATOMIC.scanReport, asset: cfg.asset },
+            price: async (context) => {
+              const body = context.adapter.getBody ? await context.adapter.getBody() : undefined;
+              const input = body && typeof body === "object" ? body as { bundles?: unknown } : {};
+              const bundles = Array.isArray(input.bundles)
+                ? input.bundles.filter((bundle): bundle is string => typeof bundle === "string").slice(0, 5)
+                : undefined;
+              return {
+                amount: priceForUnits(estimateScanUnits({ bundles })),
+                asset: cfg.asset,
+              };
+            },
             payTo: cfg.payTo,
             maxTimeoutSeconds: 60,
+            // Upfront settlement is deliberate for the metered scan: even a
+            // paid-but-failed scan must leave a UsageRecord with opCompleted=false.
+            extra: { paymentFlow: "upfront" },
           }],
           description: "Agent-readiness scan report paid in HBAR on Hedera",
           mimeType: "application/json",
@@ -115,6 +134,7 @@ export async function wireHederaCommerce(
         },
       }),
     );
+    app.use("/api/v1/hedera-commerce/scan-report", createUsageRecorderMiddleware(usageStore));
     app.route("/", hederaCommerceRoutes);
     wiredApps.add(app);
     if (deps.startEvidenceSweeper !== false) startHederaEvidenceSweeper(evidenceStore);
@@ -123,6 +143,7 @@ export async function wireHederaCommerce(
       asset: cfg.asset,
       priceAtomic: cfg.priceAtomic,
       evidenceStore: evidenceStore.kind,
+      usageStore: usageStore.kind,
     });
     return true;
   } catch (error) {

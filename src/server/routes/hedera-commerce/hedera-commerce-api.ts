@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { quoteForScan } from "../../lib/hedera-commerce/metering";
+import { getSharedUsageStore } from "../../lib/hedera-commerce/usage-store";
 import {
   eaasEvaluate,
   eaasEvaluateInputSchema,
@@ -21,6 +23,23 @@ async function parseJson(c: { req: { json(): Promise<unknown> } }): Promise<unkn
     return null;
   }
 }
+
+// SLICE-283-6: free quote endpoint — price discovery before payment (not an offer).
+hederaCommerceRoutes.post("/api/v1/hedera-commerce/scan-report/quote", async (c) => {
+  const raw = await parseJson(c);
+  const input = typeof raw === "object" && raw !== null ? (raw as { bundles?: unknown }) : {};
+  const bundles = Array.isArray(input.bundles)
+    ? input.bundles.filter((b): b is string => typeof b === "string").slice(0, 5)
+    : undefined;
+  return c.json(quoteForScan({ bundles }));
+});
+
+// SLICE-283-6: public usage read surface — paid / op / actual / discrepancy.
+hederaCommerceRoutes.get("/api/v1/hedera-commerce/usage/:evidenceRef", async (c) => {
+  const record = await getSharedUsageStore().get(c.req.param("evidenceRef"));
+  if (!record) return c.json({ error: "not_found" }, 404);
+  return c.json(record);
+});
 
 hederaCommerceRoutes.get("/api/v1/hedera-commerce/ping-paid", (c) =>
   c.json({
