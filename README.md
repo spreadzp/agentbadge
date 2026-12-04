@@ -13,6 +13,9 @@
 
 ## Judge entry points
 
+- **Demo video (3:55):** [youtu.be/1Ip4o6flDsA](https://youtu.be/1Ip4o6flDsA) —
+  full round trip in one take: zero-key probe, free metering quote, real testnet
+  purchase in the terminal, Hashscan proof, usage receipt confession.
 - **Live verification hub:** [agentbadge.xyz/hackathon/agentic-markets](https://agentbadge.xyz/hackathon/agentic-markets) —
   run the zero-key probe, compare free metering quotes, and inspect the public
   usage receipt in the browser.
