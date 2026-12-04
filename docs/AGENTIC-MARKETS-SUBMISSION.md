@@ -177,6 +177,72 @@ ETHGlobal constraints to preserve:
 | 2:45–3:00 | SDK reuse | Show `packages/x402-hedera` file tree and a small merchant/payer snippet |
 | 3:00–3:10 | Continuity close | “AgentBadge existed before; the hackathon work is the Hedera x402 rail, documented in PRs and the final tag.” |
 
+
+## Exact voiceover script (~3:05)
+
+Use this as a teleprompter, but speak naturally. Do not read faster to fit the
+time; trim pauses and waiting in edit instead.
+
+### 0:00–0:15 — problem and motivation
+
+“Agents can now pay APIs without signup. But a payment confirmation only
+proves that money moved. It does not prove what the service actually did. If
+agents are going to act as economic participants, receipts have to be
+machine-verifiable evidence.”
+
+### 0:15–0:40 — browser zero-key probe
+
+“This is the live verification page. I am not logged in, and I do not need a
+wallet for this first check. I click **Run zero-key probe**. The browser calls
+the paid endpoint, receives HTTP 402, and decodes the payment requirement.
+Here is the exact scheme, Hedera testnet, the native HBAR asset, the amount,
+the recipient, and the facilitator fee payer.”
+
+### 0:40–1:05 — free metering quote
+
+“Before payment, the scan endpoint exposes a free metering quote. With one
+bundle it estimates forty rules and prices the scan at zero point zero zero
+three HBAR. With two bundles it estimates eighty rules and zero point zero
+zero five HBAR. The price is a function of expected work before any payment
+happens.”
+
+### 1:05–1:40 — real buyer payment
+
+“Now the optional real purchase. This terminal uses a disposable Hedera
+testnet account. The private key stays local and is not shown. The buyer
+client signs locally, the service verifies and settles through Blocky402, and
+the paid service comes back in the same HTTP response together with the
+settlement reference.”
+
+### 1:40–2:15 — Hashscan settlement proof
+
+“Here is the canonical settlement on Hashscan. The transaction is successful.
+This payer account paid three hundred thousand tinybars — zero point zero
+zero three HBAR — to the service account. Anyone can verify this independently;
+you do not need to trust my screenshot.”
+
+### 2:15–2:45 — usage receipt confession
+
+“The important part is here. The usage receipt separates the facts. Paid
+amount: three hundred thousand tinybars. Operation completed: true. Estimated
+units: forty. Actual units: nineteen. Discrepancy: over-estimate, delta
+twenty-one. The receipt confesses that the estimate was too high. Paid,
+completed, and consumed are not the same fact.”
+
+### 2:45–3:00 — SDK reuse
+
+“This is not only a demo script. The same workspace package contains the
+merchant middleware and the payer client. A Hono service can price endpoints,
+and an agent can wrap fetch, sign locally, and pay those endpoints with
+explicit spend controls.”
+
+### 3:00–3:10 — continuity close
+
+“AgentBadge existed before this hackathon. The new work is the Hedera x402
+payment rail, dynamic metering, usage receipts, and the judge verification
+path. That delta is documented in the README, the public pull requests, and
+the final immutable tag. Thanks.”
+
 ## Recording cheat sheet
 
 Prepare these tabs before recording:
