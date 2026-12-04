@@ -44,6 +44,10 @@ were actually consumed. The public receipt says so:
 can pay machine-to-machine, and the receipt does not pretend the estimate was
 perfect.
 
+The motivation is practical: if agents are going to act as economic
+participants, their receipts have to be machine-verifiable public evidence,
+not a green checkmark inside one service's dashboard.
+
 ## What existed before vs what is new
 
 This is a continuity / ship-a-feature submission, not a claim that the whole

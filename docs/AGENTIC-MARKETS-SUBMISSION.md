@@ -10,6 +10,12 @@ Core narrative:
 > the receipt admits what was estimated, what was actually consumed, and
 > whether the operation really completed.
 
+Motivation framing approved by the maintainer:
+
+> If agents are going to act as economic participants, their receipts have to
+> be machine-verifiable public evidence, not a green checkmark inside one
+> service's dashboard.
+
 Supporting line:
 
 > Paid, completed and consumed are three different facts.
@@ -20,8 +26,10 @@ Do not use unproven claims such as “fraud-proof”, “trustless”,
 ## Submission positioning
 
 - Track/framing: continuity / ship-a-feature.
-- Partner prize: Hedera.
+- Partner prize: Hedera continuity only.
 - Primary Hedera prize fit: continuity “Built on Hedera”.
+- Maintainer decision: no external counterparty exists before the deadline, so
+  there is no Most Profitable Agent spike.
 - Do **not** claim Most Profitable Agent qualification in the current form:
   the canonical payment is builder-owned payer → builder-owned seller. That is
   valid payment proof, but it is not external revenue under the prize rules.
@@ -49,7 +57,9 @@ The canonical verified scan paid 0.003 HBAR for 40 estimated rules. The scan
 completed, but only 19 rules were actually consumed. Instead of hiding that
 mismatch, the receipt reports `over_estimate` with `delta=21`. This is the
 core idea: agent commerce needs receipts that confess, not just successful
-payment transactions.
+payment transactions. If agents are going to act as economic participants,
+their receipts have to be machine-verifiable public evidence, not a green
+checkmark inside one service's dashboard.
 
 This is a continuity submission. AgentBadge already existed as an agent
 marketplace/product server. The new hackathon work is the Hedera x402 SDK,
@@ -158,7 +168,7 @@ ETHGlobal constraints to preserve:
 
 | Time | Shot | Exact content |
 |---|---|---|
-| 0:00–0:15 | Problem/pitch | “Agents can pay APIs without signup — but how do they know what they actually bought?” |
+| 0:00–0:15 | Problem/pitch | “Agents can pay APIs without signup — but how do they know what they actually bought? If agents are economic participants, receipts have to be machine-verifiable evidence.” |
 | 0:15–0:40 | Browser probe | Open live verification hub, click **Run zero-key probe**, show decoded 402 requirements |
 | 0:40–1:05 | Free quote | Choose one bundle, then two bundles, show estimated units and price changing |
 | 1:05–1:40 | Real buyer payment | Terminal quickstart with funded testnet account; hide private key and `.env` contents |
@@ -227,13 +237,13 @@ Capture after final deploy:
 - mobile rendering sanity screenshot;
 - Hashscan transaction success page crop.
 
-## Open maintainer inputs
+## Maintainer decisions already made
 
-Before final submission the maintainer still needs to decide/provide:
+- `AI-DISCLOSURE.md` wording approved as written.
+- Motivation framing: use the factual machine-verifiable-receipts sentence;
+  do not invent a personal biography or traction story.
+- Positioning: Hedera continuity only.
+- External counterparty: none before the deadline, so no Most Profitable Agent
+  spike and no claim of that prize.
 
-1. final approval of `AI-DISCLOSURE.md` wording;
-2. whether to include one personal motivation sentence;
-3. finalist/general judging vs only partner-prize positioning;
-4. whether any real external counterparty exists for a separate profitable-agent
-   experiment;
-5. who records the human-voice video and when.
+Remaining input: who records the human-voice video and when.
