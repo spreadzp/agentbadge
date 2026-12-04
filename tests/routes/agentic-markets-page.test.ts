@@ -33,4 +33,18 @@ describe("agentic-markets hackathon page", () => {
     expect(html).toContain("https://github.com/spreadzp/agentbadge/pull/10");
     expect(html).toContain("hashscan.io/testnet/transaction/0.0.7162784-1796325485-856761768");
   });
+
+  it("renders the browser-playable zero-key probe, quote form, and usage receipt console", async () => {
+    const html = await (await makeApp().request("/hackathon/agentic-markets")).text();
+    expect(html).toContain("Touch the payment challenge");
+    expect(html).toContain('id="am-probe-button"');
+    expect(html).toContain('id="am-quote-form"');
+    expect(html).toContain('name="am-scan-scope" value="one"');
+    expect(html).toContain('name="am-scan-scope" value="two"');
+    expect(html).toContain('name="am-scan-scope" value="full"');
+    expect(html).toContain('id="am-usage-result"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain('src="/js/agentic-markets-probe.js"');
+    expect(html).toContain("Receipt that confesses");
+  });
 });

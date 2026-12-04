@@ -54,7 +54,7 @@ export function Footer(): ReturnType<typeof html> {
           </a>
         </div>
       </div>
-      <div class="mt-6 grid grid-cols-2 gap-x-8 gap-y-2 text-sm text-slate-400 sm:grid-cols-3 lg:grid-cols-4">
+      <div class="mt-6 grid grid-cols-2 gap-x-4 gap-y-2 text-sm text-slate-400 sm:grid-cols-3 sm:gap-x-8 lg:grid-cols-4">
         <div class="flex flex-col gap-2">
           <span class="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Services</span>
           <a href="/services/scanner" class="footer-pop inline-flex items-center gap-2 py-1 hover:text-emerald-400">
@@ -130,7 +130,7 @@ export function Footer(): ReturnType<typeof html> {
             <svg class="h-4 w-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-0L10 14" /></svg>
             ${explorerName()}
           </a>
-          <a href="mailto:support@agentbadge.xyz" class="footer-pop inline-flex items-center gap-2 py-1 hover:text-emerald-400">
+          <a href="mailto:support@agentbadge.xyz" class="footer-pop inline-flex items-center gap-2 break-all py-1 hover:text-emerald-400">
             <svg class="h-4 w-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
             support@agentbadge.xyz
           </a>
