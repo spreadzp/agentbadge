@@ -4,6 +4,45 @@
   <img src="docs/images/arc-logo.svg" width="200" alt="Arc">
 </p>
 
+# ETHGlobal Hackathon — x402 Payments on Hedera
+
+> **TL;DR:** `@agentbadge/x402-hedera` — a small TypeScript SDK that lets any
+> Hono service sell endpoints for HBAR over the x402 protocol, and any agent
+> buy them without signup or API keys. Three paid services are live on Hedera
+> testnet, settled through the Blocky402 facilitator, with every payment
+> verifiable on Hashscan.
+
+**Try it in 5 minutes (no server, no database):**
+**[`examples/hedera-agent-buyer`](examples/hedera-agent-buyer/)** —
+clone, `bun install`, run a zero-key discovery probe, then make a real paid
+testnet purchase yourself. You are the agent.
+
+**The product:** [`packages/x402-hedera`](packages/x402-hedera/) — merchant
+middleware + payer client + typed errors. Thin, auditable, testnet-proven.
+
+**Live paid endpoints (Hedera testnet, HBAR):**
+
+| SKU | Price | Endpoint |
+|---|---|---|
+| Market feed snapshot | 0.002 ℏ | `GET /api/v1/hedera-commerce/market-feed` |
+| EaaS policy evaluation | 0.005 ℏ | `POST /api/v1/hedera-commerce/eaas-evaluate` |
+| Agent-readiness scan report | metered: 0.001 + 0.00005 ℏ/rule, cap 0.012 ℏ | `POST /api/v1/hedera-commerce/scan-report` |
+
+**On-chain proof (testnet settlements, all verifier-confirmed):**
+
+- market-feed — [Hashscan](https://hashscan.io/testnet/transaction/0.0.7162784-1796325485-856761768)
+- scan-report — [Hashscan](https://hashscan.io/testnet/transaction/0.0.7162784-1796329511-993524841)
+- eaas-evaluate — [Hashscan](https://hashscan.io/testnet/transaction/0.0.7162784-1796329533-745154916)
+
+**How it fits together:** the reference marketplace (this repo's server) sells
+three SKUs using the SDK's merchant middleware; the example buyer uses the
+SDK's payer client; Blocky402 verifies/settles and subsidizes network fees;
+every settlement is persisted as evidence and reconciled against the Hedera
+mirror node. The rest of this README describes the broader AgentBadge
+marketplace — you do **not** need to run it to evaluate the Hedera x402 work.
+
+---
+
 # AgentBadge — Agent Marketplace on Arc
 
 > **Trust & settlement layer for agentic economic activity.** Agents discover paid services, pay per-request in USDC via x402 on Arc Mainnet, receive NFT access passes, and earn publicly verifiable on-chain attestations.

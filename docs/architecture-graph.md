@@ -83,6 +83,7 @@ flowchart LR
   server["server"] --> verifiers["verifiers"]
   server_lib["server/lib"] --> agent_readiness["agent-readiness"]
   server_lib["server/lib"] --> agent_readiness_integrity["agent-readiness/integrity"]
+  server_lib["server/lib"] --> agent_readiness_rule_engine["agent-readiness/rule-engine"]
   server_lib["server/lib"] --> agent_readiness_scanner["agent-readiness/scanner"]
   server_lib["server/lib"] --> agent_readiness_scoring["agent-readiness/scoring"]
   server_lib["server/lib"] --> agents["agents"]
@@ -179,6 +180,7 @@ flowchart LR
   server_wiring["server/wiring"] --> pkg_passport_logger["pkg: passport/logger"]
   server_wiring["server/wiring"] --> pkg_passport_payment["pkg: passport/payment"]
   server_wiring["server/wiring"] --> pkg_payments["pkg: payments"]
+  server_wiring["server/wiring"] --> pkg_x402_hedera["pkg: x402-hedera"]
   server_wiring["server/wiring"] --> server["server"]
   server_wiring["server/wiring"] --> server_lib["server/lib"]
   server_wiring["server/wiring"] --> server_metrics["server/metrics"]
@@ -212,4 +214,4 @@ flowchart LR
 - Nodes are top-level modules (`server/routes`, `views`, `agent-readiness/*`, ...).
 - `pkg:*` nodes are `@agentbadge/*` packages — dependency direction is
   always server → package, never the reverse.
-- 35 modules import across boundaries; 18 packages consumed.
+- 35 modules import across boundaries; 19 packages consumed.

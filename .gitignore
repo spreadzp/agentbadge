@@ -38,3 +38,7 @@ deploy/database/.claude/
 deploy/database/.cursor/
 deploy/database/.devin/
 deploy/database/bun.lock
+
+# EPIC-283: vendored SDK build output is committed intentionally —
+# judges must be able to clone + install + run without a build step.
+!packages/x402-hedera/dist/
