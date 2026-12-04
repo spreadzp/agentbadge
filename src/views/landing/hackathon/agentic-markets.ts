@@ -3,6 +3,7 @@
 import { html } from "hono/html";
 import { sectionWrapper } from "./shared";
 import { ArchitectureSection } from "./agentic-markets-architecture";
+import { InteractiveProbeSection } from "./agentic-markets-probe";
 
 const PR_URL = "https://github.com/spreadzp/agentbadge/pull/10";
 const TAG_URL = "https://github.com/spreadzp/agentbadge/tree/hackathon-agentic-markets-v1";
@@ -14,14 +15,17 @@ const LIVE_USAGE_URL = "https://agentbadge.xyz/api/v1/hedera-commerce/usage/0.0.
 const HASHSCAN_EAAS = "https://hashscan.io/testnet/transaction/0.0.7162784-1796329533-745154916";
 
 export function AgenticMarketsHackathonPage() {
-  return html`${Hero()}
+  return html`<div class="overflow-x-hidden">
+    ${Hero()}
+    ${InteractiveProbeSection()}
     ${ArchitectureSection()}
     ${VerifyPath()}
     ${ApiSurface()}
     ${MeteredUsage()}
     ${ProofSection()}
     ${SdkSection()}
-    ${FooterCta()}`;
+    ${FooterCta()}
+  </div>`;
 }
 
 function Hero() {
@@ -151,7 +155,7 @@ function ApiRow(name: string, endpoint: string, price: string, note: string) {
 function MeteredUsage() {
   return html`<section class="bg-slate-950">
     <div class="mx-auto grid max-w-6xl gap-10 px-6 py-16 sm:px-8 lg:grid-cols-2 lg:px-12">
-      <div>
+      <div class="min-w-0">
         <h2 class="text-3xl font-bold tracking-tight text-white">Metering without hiding the mismatch</h2>
         <p class="mt-4 leading-7 text-slate-400">
           The scan price is fixed before payment from estimated rule volume. After settlement, the server records what was paid,
@@ -167,7 +171,7 @@ function MeteredUsage() {
           </p>
         </div>
       </div>
-      <div class="rounded-2xl border border-slate-700/60 bg-slate-900/70 p-5 shadow-xl shadow-black/20">
+      <div class="min-w-0 rounded-2xl border border-slate-700/60 bg-slate-900/70 p-5 shadow-xl shadow-black/20">
         <div class="flex items-center justify-between border-b border-slate-800 pb-3">
           <span class="text-sm font-semibold text-white">Example UsageRecord shape</span>
           <span class="font-mono text-xs text-slate-500">JSON</span>
@@ -240,7 +244,7 @@ function SdkSection() {
   return html`<section class="bg-slate-950">
     <div class="mx-auto max-w-6xl px-6 py-16 sm:px-8 lg:px-12">
       <div class="grid gap-10 lg:grid-cols-[0.9fr_1.1fr]">
-        <div>
+        <div class="min-w-0">
           <h2 class="text-3xl font-bold tracking-tight text-white">The product is the SDK; the marketplace is the proof</h2>
           <p class="mt-4 leading-7 text-slate-400">
             <code class="rounded bg-slate-800 px-1.5 py-0.5 text-sm text-emerald-300">@agentbadge/x402-hedera</code>
@@ -248,7 +252,7 @@ function SdkSection() {
             typed configuration and errors. It is not presented as npm-published yet — judges evaluate the source directly.
           </p>
         </div>
-        <div class="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
+        <div class="min-w-0 rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
           <h3 class="font-semibold text-white">Five-minute reproduction</h3>
           <pre class="mt-4 overflow-x-auto rounded-lg bg-slate-950 p-4 text-sm leading-7 text-slate-300"><code>git clone https://github.com/spreadzp/agentbadge.git
 cd agentbadge/examples/hedera-agent-buyer
