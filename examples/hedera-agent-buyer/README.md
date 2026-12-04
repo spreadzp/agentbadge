@@ -6,6 +6,10 @@ is already live. You play the role of the autonomous buyer agent.
 
 ## What this demonstrates
 
+If you do not want to install anything yet, open the live browser verification
+hub first: <https://agentbadge.xyz/hackathon/agentic-markets>. It can decode the
+same 402 challenge and free metering quote without keys.
+
 - **x402 payment protocol** on Hedera: the service answers `402 Payment
   Required` with machine-readable exact HBAR price; your client signs a
   Hedera transfer locally and retries; settlement is verified by the
@@ -27,7 +31,8 @@ is already live. You play the role of the autonomous buyer agent.
 ## Step 1 — clone and install (~1 min)
 
 ```bash
-git clone <this-repo> && cd <this-repo>/examples/hedera-agent-buyer
+git clone https://github.com/spreadzp/agentbadge.git
+cd agentbadge/examples/hedera-agent-buyer
 bun install
 ```
 

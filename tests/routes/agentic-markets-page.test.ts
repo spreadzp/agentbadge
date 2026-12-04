@@ -16,6 +16,7 @@ describe("agentic-markets hackathon page", () => {
 
   it("renders the judge verification path", async () => {
     const html = await (await makeApp().request("/hackathon/agentic-markets")).text();
+    expect(html).toContain("Agents can pay in HBAR — and the receipt confesses what happened.");
     expect(html).toContain("What a judge should verify");
     expect(html).toContain("Zero-key discovery");
     expect(html).toContain("Usage honesty");
@@ -31,6 +32,12 @@ describe("agentic-markets hackathon page", () => {
     expect(html).toContain("packages/x402-hedera");
     expect(html).toContain("examples/hedera-agent-buyer");
     expect(html).toContain("https://github.com/spreadzp/agentbadge/pull/10");
+    expect(html).toContain("https://github.com/spreadzp/agentbadge/pull/11");
+    expect(html).toContain("https://github.com/spreadzp/agentbadge/pull/12");
+    expect(html).toContain("hackathon-agentic-markets-v2");
+    expect(html).toContain("AI-DISCLOSURE.md");
+    expect(html).toContain("AGENTIC-MARKETS-SUBMISSION.md");
+    expect(html).toContain("continuity / ship-a-feature");
     expect(html).toContain("hashscan.io/testnet/transaction/0.0.7162784-1796325485-856761768");
   });
 

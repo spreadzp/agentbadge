@@ -6,9 +6,13 @@ import { ArchitectureSection } from "./agentic-markets-architecture";
 import { InteractiveProbeSection } from "./agentic-markets-probe";
 
 const PR_URL = "https://github.com/spreadzp/agentbadge/pull/10";
-const TAG_URL = "https://github.com/spreadzp/agentbadge/tree/hackathon-agentic-markets-v1";
-const BUYER_URL = "https://github.com/spreadzp/agentbadge/tree/hackathon-agentic-markets-v1/examples/hedera-agent-buyer";
-const SDK_URL = "https://github.com/spreadzp/agentbadge/tree/hackathon-agentic-markets-v1/packages/x402-hedera";
+const PR_PROOF_URL = "https://github.com/spreadzp/agentbadge/pull/11";
+const PR_CONSOLE_URL = "https://github.com/spreadzp/agentbadge/pull/12";
+const TAG_URL = "https://github.com/spreadzp/agentbadge/tree/hackathon-agentic-markets-v2";
+const BUYER_URL = "https://github.com/spreadzp/agentbadge/tree/hackathon-agentic-markets-v2/examples/hedera-agent-buyer";
+const SDK_URL = "https://github.com/spreadzp/agentbadge/tree/hackathon-agentic-markets-v2/packages/x402-hedera";
+const AI_DISCLOSURE_URL = "https://github.com/spreadzp/agentbadge/blob/hackathon-agentic-markets-v2/AI-DISCLOSURE.md";
+const SUBMISSION_PACKAGE_URL = "https://github.com/spreadzp/agentbadge/blob/hackathon-agentic-markets-v2/docs/AGENTIC-MARKETS-SUBMISSION.md";
 const HASHSCAN_MARKET = "https://hashscan.io/testnet/transaction/0.0.7162784-1796325485-856761768";
 const HASHSCAN_SCAN = "https://hashscan.io/testnet/transaction/0.0.7162784-1796377525-027738784";
 const LIVE_USAGE_URL = "https://agentbadge.xyz/api/v1/hedera-commerce/usage/0.0.7162784%401796377525.027738784";
@@ -40,14 +44,16 @@ function Hero() {
           <span class="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-emerald-300">Hedera testnet</span>
           <span class="rounded-full border border-indigo-500/40 bg-indigo-500/10 px-3 py-1 text-indigo-300">x402 v2</span>
           <span class="rounded-full border border-slate-600 bg-slate-900/80 px-3 py-1 text-slate-300">ETHGlobal Agentic Markets</span>
+          <span class="rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-amber-300">continuity / ship-a-feature</span>
         </div>
         <h1 class="mt-8 max-w-3xl text-balance text-4xl font-bold tracking-tight text-white sm:text-5xl lg:text-6xl">
-          Agents can discover a service, pay for it in HBAR, and audit what they bought.
+          Agents can pay in HBAR — and the receipt confesses what happened.
         </h1>
         <p class="mt-6 max-w-2xl text-lg leading-8 text-slate-300">
-          AgentBadge's reference deployment sells three machine-payable APIs through
-          <code class="rounded bg-slate-800 px-1.5 py-0.5 text-sm text-emerald-300">@agentbadge/x402-hedera</code>.
-          Payment is the authorization: no signup, no API key, no custodial wallet.
+          Paid, completed and consumed are separate facts. AgentBadge's reference deployment sells three
+          machine-payable APIs through
+          <code class="rounded bg-slate-800 px-1.5 py-0.5 text-sm text-emerald-300">@agentbadge/x402-hedera</code>:
+          no signup, no API key, no custodial wallet.
         </p>
         <div class="mt-8 flex flex-wrap gap-4">
           <a href="#verify" class="rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-400">Verify the submission</a>
@@ -68,7 +74,7 @@ function Hero() {
         </ol>
         <div class="mt-6 rounded-xl border border-emerald-800/40 bg-emerald-950/20 p-4">
           <p class="text-xs font-semibold uppercase tracking-wide text-emerald-300">Judge shortcut</p>
-          <p class="mt-2 text-sm leading-6 text-slate-300">Run the zero-key probe first, then make your own real testnet purchase in about five minutes.</p>
+          <p class="mt-2 text-sm leading-6 text-slate-300">Run the zero-key probe below first, then make your own real testnet purchase in about five minutes.</p>
         </div>
       </div>
     </div>
@@ -219,12 +225,16 @@ function ProofSection() {
     <div class="mt-8 rounded-xl border border-slate-800 bg-slate-950/70 p-5">
       <h3 class="font-semibold text-white">Submission artifacts</h3>
       <div class="mt-4 flex flex-wrap gap-4 text-sm">
-        <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${PR_URL}">Pull request #10</a>
-        <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${TAG_URL}">Immutable tag</a>
+        <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${PR_URL}">PR #10 · x402 rail</a>
+        <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${PR_PROOF_URL}">PR #11 · live proof</a>
+        <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${PR_CONSOLE_URL}">PR #12 · browser console</a>
+        <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${TAG_URL}">Final immutable tag</a>
         <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${SDK_URL}">SDK source</a>
         <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${BUYER_URL}">Judge quickstart</a>
+        <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${AI_DISCLOSURE_URL}">AI disclosure</a>
+        <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${SUBMISSION_PACKAGE_URL}">Submission package</a>
       </div>
-      <p class="mt-4 text-sm leading-6 text-slate-400">The deployed main commit is the immutable submission reference; the v1 HTTP contract remains stable while unrelated product work continues.</p>
+      <p class="mt-4 text-sm leading-6 text-slate-400">The deployed main commit becomes the immutable submission reference after final freeze; the <code class="rounded bg-slate-800 px-1 text-xs text-emerald-200">/api/v1</code> contract remains stable while unrelated product work continues.</p>
     </div>
   `);
 }
