@@ -8,6 +8,7 @@ import { InteractiveProbeSection } from "./agentic-markets-probe";
 const PR_URL = "https://github.com/spreadzp/agentbadge/pull/10";
 const PR_PROOF_URL = "https://github.com/spreadzp/agentbadge/pull/11";
 const PR_CONSOLE_URL = "https://github.com/spreadzp/agentbadge/pull/12";
+const PR_SUBMISSION_URL = "https://github.com/spreadzp/agentbadge/pull/13";
 const TAG_URL = "https://github.com/spreadzp/agentbadge/tree/hackathon-agentic-markets-v2";
 const BUYER_URL = "https://github.com/spreadzp/agentbadge/tree/hackathon-agentic-markets-v2/examples/hedera-agent-buyer";
 const SDK_URL = "https://github.com/spreadzp/agentbadge/tree/hackathon-agentic-markets-v2/packages/x402-hedera";
@@ -228,6 +229,7 @@ function ProofSection() {
         <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${PR_URL}">PR #10 · x402 rail</a>
         <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${PR_PROOF_URL}">PR #11 · live proof</a>
         <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${PR_CONSOLE_URL}">PR #12 · browser console</a>
+        <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${PR_SUBMISSION_URL}">PR #13 · submission package</a>
         <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${TAG_URL}">Final immutable tag</a>
         <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${SDK_URL}">SDK source</a>
         <a class="text-indigo-300 underline decoration-indigo-500/50 underline-offset-4 hover:text-indigo-200" target="_blank" rel="noopener" href="${BUYER_URL}">Judge quickstart</a>

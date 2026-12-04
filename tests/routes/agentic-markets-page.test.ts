@@ -34,6 +34,7 @@ describe("agentic-markets hackathon page", () => {
     expect(html).toContain("https://github.com/spreadzp/agentbadge/pull/10");
     expect(html).toContain("https://github.com/spreadzp/agentbadge/pull/11");
     expect(html).toContain("https://github.com/spreadzp/agentbadge/pull/12");
+    expect(html).toContain("https://github.com/spreadzp/agentbadge/pull/13");
     expect(html).toContain("hackathon-agentic-markets-v2");
     expect(html).toContain("AI-DISCLOSURE.md");
     expect(html).toContain("AGENTIC-MARKETS-SUBMISSION.md");

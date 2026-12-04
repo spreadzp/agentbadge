@@ -60,7 +60,8 @@ AgentBadge product was built during this hackathon.
 
 Implementation history is public in [PR #10](https://github.com/spreadzp/agentbadge/pull/10),
 [PR #11](https://github.com/spreadzp/agentbadge/pull/11), and
-[PR #12](https://github.com/spreadzp/agentbadge/pull/12). The final tag is
+[PR #12](https://github.com/spreadzp/agentbadge/pull/12), and
+[PR #13](https://github.com/spreadzp/agentbadge/pull/13). The final tag is
 created only after the last readiness merge and deploy.
 
 ## Live proof judges can check now
