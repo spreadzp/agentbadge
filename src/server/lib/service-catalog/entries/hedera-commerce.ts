@@ -56,7 +56,7 @@ export function hederaCommerceSkus(
     {
       ...common,
       sku_id: HEDERA_SKU_IDS.scanReport,
-      name: "Hedera-paid agent readiness scan report",
+      name: "Legacy Hedera hackathon scan report",
       description:
         "Metered agent-readiness scan report for a public target, paid in HBAR over x402. Price is 0.001 HBAR base + 0.00005 HBAR per estimated rule (0.012 HBAR cap); use /api/v1/hedera-commerce/scan-report/quote for the exact estimate.",
       pricing: "dynamic",
@@ -69,7 +69,7 @@ export function hederaCommerceSkus(
     {
       ...common,
       sku_id: HEDERA_SKU_IDS.eaasEvaluate,
-      name: "Hedera-paid EaaS evaluation",
+      name: "Legacy Hedera hackathon EaaS evaluation",
       description:
         "Run one Evaluation-as-a-Service policy against a deliverable and receive pass/reason/evidence, paid in HBAR over x402.",
       price_native: { amount: "0.005", currency: "HBAR" },
@@ -84,7 +84,7 @@ export function hederaCommerceSkus(
     {
       ...common,
       sku_id: HEDERA_SKU_IDS.marketFeed,
-      name: "Hedera-paid market catalog feed",
+      name: "Legacy Hedera hackathon market catalog feed",
       description:
         "Timestamped deterministic snapshot of the machine-readable service catalog with hashes, paid in HBAR over x402.",
       price_native: { amount: "0.002", currency: "HBAR" },

@@ -19,7 +19,10 @@ function publicApiSection(src: DiscoverySources): string {
   if (src.appRoutes.length === 0) return "";
   const lines = src.appRoutes.map((r) => {
     const [method, path] = r.split(" ", 2);
-    return `- [${method} ${path}](${src.baseUrl}${path})`;
+    const hederaNote = path?.startsWith("/api/v1/hedera-commerce/")
+      ? " — legacy Hedera hackathon x402 route"
+      : "";
+    return `- [${method} ${path}](${src.baseUrl}${path})${hederaNote}`;
   });
   // SLICE-259-34: the list holds fetchable routes only — parameterized
   // templates (/:id, /*) and operator surfaces live in the OpenAPI spec.
