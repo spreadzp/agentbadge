@@ -31,6 +31,7 @@ import {
   withHopLock,
 } from "./state";
 import { parseHandoffEvidence, parseHandoffRoles } from "./claims";
+import { parseQualityGateTerms } from "./quality-gate-terms";
 import {
   type HopJobSpec,
   type HopSpec,
@@ -73,6 +74,9 @@ export async function createShipment(
     // budget 0 skips the onchain settle check entirely.
     assertPositiveAmountUsdc(h.amountUsdc);
   }
+  const qualityGate = spec.qualityGate === undefined
+    ? undefined
+    : parseQualityGateTerms(spec.qualityGate);
 
   // H-2/H-4: refuse a second offer — and serialize the whole
   // check→create→append under the shipment lock so two concurrent
@@ -147,7 +151,12 @@ export async function createShipment(
         payload: {
           taskRef: shipmentId,
           budgetUsdc: sumUsdc(hops),
-          terms: { shipmentId, hopCount: hops.length, hops: hopPlan },
+          terms: {
+            shipmentId,
+            hopCount: hops.length,
+            hops: hopPlan,
+            ...(qualityGate === undefined ? {} : { qualityGate }),
+          },
         },
       });
     } catch (err) {

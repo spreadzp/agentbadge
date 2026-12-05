@@ -16,6 +16,7 @@ import {
   HandoffPayloadSchema,
 } from "@agentbadge/econ-events";
 import { ADDRESS_RE, DECIMAL_USDC_RE, seqFor, SHIPMENT_SOURCE } from "./state";
+import { readOfferQualityGate, type QualityGateTerms } from "./quality-gate-terms";
 import { statusRank, type HopStatus } from "./types";
 import { applyAdvisoryFlags, type AdvisoryShipmentHop } from "./advisory";
 
@@ -30,6 +31,7 @@ export interface OfferHopPlan {
 export interface OfferTerms {
   shipmentId?: string;
   hops?: OfferHopPlan[];
+  qualityGate?: unknown;
 }
 
 /** Derive hop states from the shipment's own event stream (SoT read).
@@ -48,7 +50,13 @@ export async function shipmentState(
    *  the explorer pins a watermark W and replays the state at W
    *  immune to concurrent appends (D-266-31). */
   opts?: { light?: boolean; limit?: number; beforeLedgerSeq?: bigint },
-): Promise<{ hops: AdvisoryShipmentHop[]; events: EconomicEvent[]; client?: string }> {
+): Promise<{
+  hops: AdvisoryShipmentHop[];
+  events: EconomicEvent[];
+  client?: string;
+  qualityGate?: QualityGateTerms;
+  qualityGateError?: string;
+}> {
   const listOpts =
     opts?.limit !== undefined || opts?.beforeLedgerSeq !== undefined
       ? { limit: opts.limit, beforeLedgerSeq: opts.beforeLedgerSeq }
@@ -65,6 +73,8 @@ export async function shipmentState(
   // H-1 pass 1: bind the plan to the canonical offer only — seq 1,
   // first wins; a later work_offer cannot rewrite receivers/jobIds.
   let client: string | undefined;
+  let qualityGate: QualityGateTerms | undefined;
+  let qualityGateError: string | undefined;
   // 215-5 (audit M-2): the plan bound is MEMBERSHIP — the set of
   // declared hop indexes — not their count; a sparse plan like
   // [{hopIndex:5}] no longer admits canonical events for hop 0.
@@ -83,6 +93,9 @@ export async function shipmentState(
       terms.shipmentId === shipmentId
     ) {
       client = offer.actor;
+      const gateRead = readOfferQualityGate(terms);
+      qualityGate = gateRead.qualityGate;
+      qualityGateError = gateRead.qualityGateError;
       // 215-5 (audit H-1): guards — non-array hops and non-object
       // elements degrade to an empty plan, never a TypeError/500.
       if (terms !== undefined && Array.isArray(terms.hops)) {
@@ -174,5 +187,11 @@ export async function shipmentState(
     }
   }
   if (!light) applyAdvisoryFlags(hops);
-  return { hops: [...hops.values()].sort((a, b) => a.hopIndex - b.hopIndex), events, client };
+  return {
+    hops: [...hops.values()].sort((a, b) => a.hopIndex - b.hopIndex),
+    events,
+    client,
+    qualityGate,
+    qualityGateError,
+  };
 }

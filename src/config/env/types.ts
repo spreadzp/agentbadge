@@ -224,6 +224,8 @@ export type { ProcessRuntimeEnvConfig } from "./process-runtime-types";
 import type { ProcessRuntimeEnvConfig } from "./process-runtime-types";
 export type { PolicyEngineEnvConfig } from "./policy-engine-types";
 import type { PolicyEngineEnvConfig } from "./policy-engine-types";
+export type { QualityGateEnvConfig } from "./quality-gate-types";
+import type { QualityGateEnvConfig } from "./quality-gate-types";
 export interface AppConfig {
   chainMode: ChainMode;
   hederaOperatorId: string;
@@ -268,4 +270,6 @@ export interface AppConfig {
   processRuntime?: ProcessRuntimeEnvConfig;
   /** EPIC-246 — present only when POLICY_ENGINE_ENABLED=true. */
   policyEngine?: PolicyEngineEnvConfig;
+  /** EPIC-244 — present only when QUALITY_GATE_ENABLED=true; absent = off. */
+  qualityGate?: QualityGateEnvConfig;
 }

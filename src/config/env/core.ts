@@ -21,6 +21,7 @@ import { loadMarketplace } from "./marketplace";
 import { loadPayments } from "./payments";
 import { loadProcessRuntime } from "./process-runtime";
 import { loadPolicyEngine } from "./policy-engine";
+import { loadQualityGate } from "./quality-gate";
 import { loadMcpAbuse } from "./mcp-abuse";
 import { loadScanPacks } from "./scan-packs";
 import { loadRequestInbox } from "./request-inbox";
@@ -217,6 +218,7 @@ export function loadConfig(): AppConfig {
   const trust = loadTrust(errors);
   const processRuntime = loadProcessRuntime(errors);
   const policyEngine = loadPolicyEngine();
+  const qualityGate = loadQualityGate();
 
   const hederaNetwork = process.env.HEDERA_NETWORK ?? "testnet";
   const port = Number(process.env.PORT ?? 4021);
@@ -274,5 +276,6 @@ export function loadConfig(): AppConfig {
     ai,
     processRuntime,
     policyEngine,
+    qualityGate,
   };
 }

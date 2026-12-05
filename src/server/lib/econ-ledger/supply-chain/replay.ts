@@ -108,6 +108,7 @@ async function buildReplay(
     logger.warn("shipment replay refused", { shipmentId, reason });
     return null;
   };
+  if (state.qualityGateError !== undefined) return refuse(state.qualityGateError);
   if (state.events.length > REPLAY_MAX_EVENTS) {
     return refuse(`stream ${state.events.length} events > cap ${REPLAY_MAX_EVENTS}`);
   }

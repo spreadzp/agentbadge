@@ -8,6 +8,7 @@
  */
 
 import type { EconLedgerStore } from "@agentbadge/database";
+import type { QualityGateTerms } from "./quality-gate-terms";
 
 /** One hop of a shipment: receiver gets custody + pay for the leg. */
 export interface HopSpec {
@@ -31,6 +32,7 @@ export interface ShipmentSpec {
   /** The party creating + funding the shipment (0x-address). */
   client: `0x${string}`;
   hops: HopSpec[];
+  qualityGate?: QualityGateTerms;
 }
 
 /** Shared deps for shipment lifecycle functions. */
