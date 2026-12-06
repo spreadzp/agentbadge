@@ -26,10 +26,7 @@ import {
   settleHop,
   verifyHop,
 } from "../../econ-ledger/supply-chain/shipment";
-import {
-  ShipmentOrderError,
-  ShipmentLedgerAppendError,
-} from "../../econ-ledger/supply-chain/state";
+import { ShipmentEvidenceUnavailableError, ShipmentLedgerAppendError, ShipmentOrderError } from "../../econ-ledger/supply-chain/state";
 import type { HopSpec, ShipmentDeps } from "../../econ-ledger/supply-chain/types";
 import type { ExecutionCommand } from "../commands";
 import {
@@ -68,6 +65,7 @@ export const SC_EXECUTOR_UNCONFIGURED = "SC_EXECUTOR_UNCONFIGURED";
 export const SC_ORDER_GUARD = "SC_ORDER_GUARD";
 export const SC_DOMAIN_ERROR = "SC_DOMAIN_ERROR";
 export const SC_LEDGER_APPEND_FAILED = "SC_LEDGER_APPEND_FAILED";
+export const SC_CHAIN_EVIDENCE_UNAVAILABLE = "SC_CHAIN_EVIDENCE_UNAVAILABLE";
 export const SC_HOP_COUNT = "SC_HOP_COUNT";
 export {
   evmAddressOf,
@@ -268,6 +266,11 @@ async function run(
     // FAILED is reserved for effect-state-unknown (R2 H-4).
     if (e instanceof ShipmentLedgerAppendError) {
       return failOutcome(SC_LEDGER_APPEND_FAILED, msg, {
+        needsReconcile: true,
+      });
+    }
+    if (e instanceof ShipmentEvidenceUnavailableError) {
+      return failOutcome(SC_CHAIN_EVIDENCE_UNAVAILABLE, msg, {
         needsReconcile: true,
       });
     }

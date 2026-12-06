@@ -44,6 +44,7 @@ import {
   ShipmentOrderError,
   usdcMicros,
 } from "./state";
+import { readRefCompletionEvidence, recoverCompletedRefSettle } from "./ref-completion";
 import type {
   HopJobExecutor,
   HopJobRef,
@@ -170,14 +171,19 @@ export class Erc8183HopExecutor implements HopJobExecutor {
       );
     }
     // Idempotent settle: an already-Completed job returns without a
-    // new tx — lets the ledger leg converge after a failed append retry.
+    // new tx only when canonical completion/payment events prove the
+    // exact expected settle. `settledAmount` is claim accounting — the
+    // ref contract deliberately leaves it 0 on a normal complete().
     if (job.status === REF_STATUS.Completed) {
-      if (job.settledAmount !== usdcMicros(amountUsdc)) {
-        throw new ShipmentOrderError(
-          `job ${jobId} already settled at a different amount`,
-        );
-      }
-      return {};
+      return recoverCompletedRefSettle({
+        jobId,
+        amountUsdc,
+        job,
+        net: this.net,
+        usdcToken: this.usdcToken,
+        evaluator: this.evaluatorAddr,
+        evidenceReader: readRefCompletionEvidence,
+      });
     }
     if (job.status !== REF_STATUS.Funded && job.status !== REF_STATUS.Submitted) {
       throw new ShipmentOrderError(

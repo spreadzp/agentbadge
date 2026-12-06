@@ -41,6 +41,16 @@ export class ShipmentLedgerAppendError extends Error {
   }
 }
 
+/** Chain evidence read unavailable/uncheckable (234-49): distinct from
+ *  a domain guard refusal — recovery must not silently resend or claim
+ *  DONE when completion evidence cannot be inspected. */
+export class ShipmentEvidenceUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ShipmentEvidenceUnavailableError";
+  }
+}
+
 // ─── Per-hop settle lock (audit C-1) ─────────────────────────────
 // Serializes guard→settle→append per (shipmentId, hopIndex) so two
 // concurrent requests can't both pass the "not yet paid" check and
