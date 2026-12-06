@@ -159,6 +159,40 @@ describe("assembleEvidence pipeline", () => {
     expect(a.candidateDigest).toBe(b.candidateDigest);
   });
 
+
+  it("CAS fingerprint §12/A14: exact registry id+version set covers candidate bound devices only", async () => {
+    const provider = setupProvider();
+    provider.addRow({
+      ingestId: "mi_foreign", ingestSeq: 11n, status: "ACCEPTED", canonicalDeviceRef: "foreign-device",
+      rowProperty: "temperature", artifactDigest: null,
+      observedAt: "2026-12-02T10:31:00.000Z", receivedAt: "2026-12-02T10:31:01.000Z",
+      signatureVerdict: "VALID", bindingVerdict: "VALID", temporalVerdict: "VALID",
+      assessedTrustLevel: "SIGNED_DEVICE",
+    });
+    provider.setRegistry({
+      bindings: [
+        {
+          bindingId: "b_1", canonicalDeviceRef: DEVICE_REF, scopeKind: "shipment", scopeRef: "shipment-1",
+          validFrom: "2026-12-02T10:00:00.000Z", validTo: null, registryVersion: 1n,
+        },
+        {
+          bindingId: "b_foreign", canonicalDeviceRef: "foreign-device", scopeKind: "shipment", scopeRef: "other-shipment",
+          validFrom: "2026-12-02T10:00:00.000Z", validTo: null, registryVersion: 2n,
+        },
+      ],
+      revocations: [],
+    });
+    const args = { ...baseArgs(provider), registryVersion: 2n };
+    const r = await assembleEvidence(args);
+    if (r.kind !== "assembled") throw new Error("expected assembled");
+    expect(r.registryFingerprint.registryVersion).toBe("2");
+    expect(r.registryFingerprint.deviceRefs).toEqual([DEVICE_REF]);
+    expect(r.registryFingerprint.records).toEqual([
+      { recordKind: "binding", recordId: "b_1", registryVersion: "1" },
+    ]);
+    expect(r.registryFingerprint.digest).toMatch(/^0x[0-9a-f]{64}$/);
+  });
+
   it("artifact_missing row lands in unresolvedEvidence — never in measurements", async () => {
     const provider = setupProvider();
     provider.addRow({

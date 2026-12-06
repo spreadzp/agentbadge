@@ -90,7 +90,14 @@ export async function assembleAndPersist(args: AssembleAndPersistArgs): Promise<
     const persistedPartition = (prior.partition ?? {}) as {
       counts?: Record<string, number>;
       quarantinedReasonCounts?: Record<string, number>;
+      registryFingerprint?: Extract<PersistOutcome, { kind: "assembled" }>["registryFingerprint"];
     };
+    if (!persistedPartition.registryFingerprint) {
+      return {
+        kind: "terminal_error",
+        reason: "persisted assembly missing registry fingerprint — storage contract corruption",
+      };
+    }
     return {
       kind: "assembled",
       manifest: prior.manifest as SnapshotManifest,
@@ -102,6 +109,7 @@ export async function assembleAndPersist(args: AssembleAndPersistArgs): Promise<
       coreSchemaValid: true,
       partitionCounts: persistedPartition.counts ?? {},
       quarantinedReasonCounts: persistedPartition.quarantinedReasonCounts ?? {},
+      registryFingerprint: persistedPartition.registryFingerprint,
       evaluationAt,
       reusedPersistedInput: true,
     };
@@ -132,6 +140,7 @@ export async function assembleAndPersist(args: AssembleAndPersistArgs): Promise<
       partition: {
         counts: outcome.partitionCounts,
         quarantinedReasonCounts: outcome.quarantinedReasonCounts,
+        registryFingerprint: outcome.registryFingerprint,
       },
       gateInput: outcome.gateInput,
     });

@@ -120,6 +120,12 @@ describe("assembleAndPersist — full integration path", () => {
     expect(persisted).not.toBeNull();
     expect(persisted?.evaluationAt).toBe(EVAL_NOW);
     expect(persisted?.gateInputDigest).toBe(outcome.gateInputDigest);
+    const partition = persisted?.partition as {
+      registryFingerprint?: { records?: { recordId: string; registryVersion: string }[] };
+    };
+    expect(partition.registryFingerprint?.records?.map((r) => [r.recordId, r.registryVersion])).toEqual([
+      [`binding-${RUN}`, "1"],
+    ]);
   });
 
   it("same-evaluation retry: reuses persisted input byte-for-byte, no reassembly", async () => {

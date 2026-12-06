@@ -17,6 +17,7 @@ import {
   type CanonicalEventSnapshot,
   type IngestRowSnapshot,
   type MeasurementEvidenceProvider,
+  type RegistryRecordVersionSnapshot,
   type RegistrySnapshot,
 } from "./provider.js";
 
@@ -98,6 +99,21 @@ export class DatabaseEvidenceProvider implements MeasurementEvidenceProvider {
     } catch (err) {
       throw new EvidenceProviderError(
         `registry read failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  async readRegistryRecordVersions(args: { deviceRefs: readonly string[]; asOfVersion: bigint }): Promise<RegistryRecordVersionSnapshot[]> {
+    try {
+      const records = await this.deps.deviceBindings.registryRecordVersionsForDevices(args.deviceRefs, args.asOfVersion);
+      return records.map((record) => ({
+        recordKind: record.recordKind,
+        recordId: record.recordId,
+        registryVersion: record.registryVersion,
+      }));
+    } catch (err) {
+      throw new EvidenceProviderError(
+        `registry fingerprint read failed: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
   }

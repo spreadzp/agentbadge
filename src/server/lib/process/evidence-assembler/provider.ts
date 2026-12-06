@@ -53,6 +53,14 @@ export interface RegistrySnapshot {
   revocations: RegistrySnapshotRevocation[];
 }
 
+/** A14 exact fingerprint input: id+version of registry records visible at
+ *  the captured registry version for one bound-device set. */
+export interface RegistryRecordVersionSnapshot {
+  recordKind: "binding";
+  recordId: string;
+  registryVersion: bigint;
+}
+
 export interface CanonicalEventSnapshot {
   eventId: string;
   eventSeq: number;
@@ -71,6 +79,7 @@ export interface MeasurementEvidenceProvider {
   readIngestRows(args: { watermarkSeq: bigint }): Promise<IngestRowSnapshot[]>;
   readArtifact(digest: string): Promise<ArtifactBytesResult>;
   readRegistryAsOf(version: bigint): Promise<RegistrySnapshot>;
+  readRegistryRecordVersions(args: { deviceRefs: readonly string[]; asOfVersion: bigint }): Promise<RegistryRecordVersionSnapshot[]>;
   readShipmentEvents(args: { shipmentId: string; headSeq: number }): Promise<CanonicalEventSnapshot[]>;
 }
 
@@ -130,6 +139,16 @@ export class InMemoryEvidenceProvider implements MeasurementEvidenceProvider {
       bindings: this.registry.bindings.filter((b) => b.registryVersion <= version).map((b) => ({ ...b })),
       revocations: this.registry.revocations.filter((r) => r.registryVersion <= version).map((r) => ({ ...r })),
     });
+  }
+
+  async readRegistryRecordVersions(args: { deviceRefs: readonly string[]; asOfVersion: bigint }): Promise<RegistryRecordVersionSnapshot[]> {
+    this.checkFailure();
+    const wanted = new Set(args.deviceRefs);
+    return Promise.resolve(
+      this.registry.bindings
+        .filter((b) => wanted.has(b.canonicalDeviceRef) && b.registryVersion <= args.asOfVersion)
+        .map((b) => ({ recordKind: "binding" as const, recordId: b.bindingId, registryVersion: b.registryVersion })),
+    );
   }
 
   async readShipmentEvents(args: { shipmentId: string; headSeq: number }): Promise<CanonicalEventSnapshot[]> {

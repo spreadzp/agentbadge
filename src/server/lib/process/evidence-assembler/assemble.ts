@@ -19,6 +19,7 @@ import {
   subjectAssetRefMatchesBindingScope,
   UNITS_TABLE_V1,
 } from "./artifact-resolution";
+import { captureRegistryFingerprint, type RegistryFingerprint } from "./cas-fingerprint";
 import { buildCandidatePartition } from "./membership";
 import { buildPartitionAudit } from "./partition-audit";
 import { revocationDowngrades } from "./overlay";
@@ -69,6 +70,7 @@ export type AssemblyOutcome =
       coreSchemaValid: boolean;
       partitionCounts: Record<string, number>;
       quarantinedReasonCounts: Record<string, number>;
+      registryFingerprint: RegistryFingerprint;
     }
   | { kind: "retryable_abort"; reason: string }
   | { kind: "terminal_error"; reason: string };
@@ -130,6 +132,20 @@ export async function assembleEvidence(args: AssembleArgs): Promise<AssemblyOutc
     shipmentScope: args.shipmentScope,
     watermarkSeq: args.ingestWatermarkSeq,
   });
+
+  // §12/A14: exact registry fingerprint for the bound-device set of this hop.
+  let registryFingerprint;
+  try {
+    registryFingerprint = await captureRegistryFingerprint({
+      provider: args.provider,
+      bindings: registry.bindings,
+      shipmentScope: args.shipmentScope,
+      registryVersion: args.registryVersion,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { kind: "retryable_abort", reason: `registry fingerprint read failure: ${message}` };
+  }
 
   // Artifact resolution + revocation overlay per included row. Artifact IO
   // happens after manifest fixation, outside any lock (§1).
@@ -278,5 +294,6 @@ export async function assembleEvidence(args: AssembleArgs): Promise<AssemblyOutc
     coreSchemaValid: true,
     partitionCounts,
     quarantinedReasonCounts,
+    registryFingerprint,
   };
 }
