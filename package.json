@@ -74,7 +74,7 @@
     "@agentbadge/passport": "^0.3.1",
     "@agentbadge/payment-forensics": "^0.1.1",
     "@agentbadge/payments": "0.1.4",
-    "@agentbadge/quality-gate": "file:../../packages/quality-gate",
+    "@agentbadge/quality-gate": "file:./packages/quality-gate",
     "@agentbadge/webmcp": "^0.5.1",
     "@agentbadge/x402-hedera": "file:./packages/x402-hedera",
     "@agentbadge/x402-payto-proof": "^0.2.2",
