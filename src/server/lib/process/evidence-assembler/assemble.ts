@@ -16,9 +16,11 @@ import {
   buildUnresolvedEvidence,
   canonicalReceiptSelection,
   resolveRowArtifact,
+  subjectAssetRefMatchesBindingScope,
   UNITS_TABLE_V1,
 } from "./artifact-resolution";
 import { buildCandidatePartition } from "./membership";
+import { buildPartitionAudit } from "./partition-audit";
 import { revocationDowngrades } from "./overlay";
 import { captureManifest, classifyTemporalInconsistency, type SnapshotManifest } from "./snapshot-manifest";
 import { EvidenceProviderError, type MeasurementEvidenceProvider } from "./provider";
@@ -66,20 +68,10 @@ export type AssemblyOutcome =
       candidateDigest: string;
       coreSchemaValid: boolean;
       partitionCounts: Record<string, number>;
+      quarantinedReasonCounts: Record<string, number>;
     }
   | { kind: "retryable_abort"; reason: string }
   | { kind: "terminal_error"; reason: string };
-
-const canonicalDigestObject = (value: unknown): unknown => {
-  if (typeof value === "bigint") return value.toString();
-  if (Array.isArray(value)) return value.map(canonicalDigestObject);
-  if (typeof value === "object" && value !== null) {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, canonicalDigestObject(v)]),
-    );
-  }
-  return value;
-};
 
 export async function assembleEvidence(args: AssembleArgs): Promise<AssemblyOutcome> {
   const manifest = captureManifest({
@@ -148,6 +140,7 @@ export async function assembleEvidence(args: AssembleArgs): Promise<AssemblyOutc
   };
   const resolved: { row: typeof partition.included[number]["row"]; measurement: import("./artifact-resolution").ResolvedMeasurement; trustFailed: boolean }[] = [];
   const unresolvedInputs: import("./artifact-resolution").UnresolvedInput[] = [];
+  const bindingAssetMismatches = new Set<string>();
   for (const part of partition.included) {
     const row = part.row;
     let artifact;
@@ -169,6 +162,21 @@ export async function assembleEvidence(args: AssembleArgs): Promise<AssemblyOutc
         canonicalDeviceRef: row.canonicalDeviceRef,
         rowProperty: row.rowProperty,
       });
+      continue;
+    }
+    // A11 consistency check: once membership is established from registry/ingest
+    // facts, a verified artifact whose subjectAssetRef conflicts with the
+    // binding's asset scope is integrity-suspect. The row is reclassified out
+    // of the authoritative set as quarantined — it contributes no measurement,
+    // no unresolved item, and no fingerprint power.
+    if (
+      part.binding?.scopeKind === "asset" &&
+      !subjectAssetRefMatchesBindingScope({
+        artifactBytes: resolution.measurement.artifactBytes,
+        scopeRef: part.binding.scopeRef,
+      })
+    ) {
+      bindingAssetMismatches.add(row.ingestId);
       continue;
     }
     const trustFailed = row.canonicalDeviceRef !== null && revocationDowngrades({
@@ -254,16 +262,12 @@ export async function assembleEvidence(args: AssembleArgs): Promise<AssemblyOutc
   }
 
   const gateInputDigest = keccak256Hex(jcsCanonical(parsed.data));
-  const partitionCounts: Record<string, number> = {
-    included: partition.included.length,
-    quarantined: partition.quarantined.length,
-    property_not_required: partition.propertyNotRequired.length,
-    outside_window: partition.outsideWindow.length,
-  };
-  const candidateDigest = keccak256Hex(jcsCanonical(canonicalDigestObject({
-    included: partition.included.map((p) => p.row.ingestId).sort(),
-    quarantinedCounts: partition.quarantined.map((p) => p.reason).sort(),
-  })));
+  const { partitionCounts, quarantinedReasonCounts, candidateDigest } = buildPartitionAudit({
+    partition,
+    bindingAssetMismatches,
+    includedMeasurementCount: resolved.length,
+    unresolvedCount: unresolvedInputs.length,
+  });
 
   return {
     kind: "assembled",
@@ -273,5 +277,6 @@ export async function assembleEvidence(args: AssembleArgs): Promise<AssemblyOutc
     candidateDigest,
     coreSchemaValid: true,
     partitionCounts,
+    quarantinedReasonCounts,
   };
 }

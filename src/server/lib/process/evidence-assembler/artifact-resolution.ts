@@ -7,6 +7,7 @@
  * failures become unresolvedEvidence; trust-plane failures stay on the
  * measurement path with source_trust=failed. One row never lands in both.
  */
+import { jcsCanonical } from "../measurement/canonical";
 import type { ArtifactBytesResult } from "./provider";
 
 /** Closed v1 property→units table (§7): `other` intentionally absent —
@@ -110,6 +111,28 @@ export function resolveRowArtifact(args: {
       assessedTrustLevel: row.assessedTrustLevel,
     },
   };
+}
+
+
+/** A11 consistency check helper: the artifact's subjectAssetRef is compared
+ *  against the registry binding's asset scope in canonical form. This never
+ *  derives membership from artifact self-description — callers use it only
+ *  to quarantine an already-membership-eligible row when two verified facts
+ *  conflict. Invalid/missing subject data cannot match a scope. */
+export function subjectAssetRefMatchesBindingScope(args: {
+  artifactBytes: string;
+  scopeRef: string;
+}): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(args.artifactBytes);
+  } catch {
+    return false;
+  }
+  if (typeof parsed !== "object" || parsed === null) return false;
+  const subject = (parsed as Record<string, unknown>)["subjectAssetRef"];
+  if (typeof subject !== "object" || subject === null) return false;
+  return jcsCanonical(subject) === args.scopeRef;
 }
 
 /**

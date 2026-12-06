@@ -103,6 +103,53 @@ describe("assembleEvidence pipeline", () => {
     expect(r.coreSchemaValid).toBe(true);
   });
 
+
+  it("A11: asset-scope binding conflicts with artifact subjectAssetRef → quarantined binding_asset_mismatch, zero power", async () => {
+    const provider = setupProvider();
+    const foreignAssetScopeRef = jcsCanonical({
+      type: "ASSET",
+      externalReferences: [{ namespace: "n", referenceType: "serial", value: "foreign" }],
+    });
+    provider.setRegistry({
+      bindings: [{
+        bindingId: "b_asset", canonicalDeviceRef: DEVICE_REF, scopeKind: "asset", scopeRef: foreignAssetScopeRef,
+        validFrom: "2026-12-02T10:00:00.000Z", validTo: null, registryVersion: 1n,
+      }],
+      revocations: [],
+    });
+    const args = {
+      ...baseArgs(provider),
+      shipmentScope: { kind: "asset" as const, ref: foreignAssetScopeRef },
+    };
+    const r = await assembleEvidence(args);
+    if (r.kind !== "assembled") throw new Error("expected assembled");
+    expect(r.gateInput.measurements).toHaveLength(0);
+    expect(r.gateInput.unresolvedEvidence).toHaveLength(0);
+    expect(r.partitionCounts.included).toBe(0);
+    expect(r.partitionCounts.quarantined).toBe(1);
+    expect(r.quarantinedReasonCounts?.binding_asset_mismatch).toBe(1);
+  });
+
+  it("A11 positive control: matching asset scope keeps the measurement in the authoritative universe", async () => {
+    const provider = setupProvider();
+    const assetScopeRef = jcsCanonical(OBS.subjectAssetRef);
+    provider.setRegistry({
+      bindings: [{
+        bindingId: "b_asset", canonicalDeviceRef: DEVICE_REF, scopeKind: "asset", scopeRef: assetScopeRef,
+        validFrom: "2026-12-02T10:00:00.000Z", validTo: null, registryVersion: 1n,
+      }],
+      revocations: [],
+    });
+    const args = {
+      ...baseArgs(provider),
+      shipmentScope: { kind: "asset" as const, ref: assetScopeRef },
+    };
+    const r = await assembleEvidence(args);
+    if (r.kind !== "assembled") throw new Error("expected assembled");
+    expect(r.gateInput.measurements).toHaveLength(1);
+    expect(r.quarantinedReasonCounts?.binding_asset_mismatch ?? 0).toBe(0);
+  });
+
   it("digest stability: identical snapshot inputs → bit-for-bit identical GateInput digest", async () => {
     const a = await assembleEvidence(baseArgs(setupProvider()));
     const b = await assembleEvidence(baseArgs(setupProvider()));

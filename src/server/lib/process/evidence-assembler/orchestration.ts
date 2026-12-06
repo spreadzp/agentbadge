@@ -87,6 +87,10 @@ export async function assembleAndPersist(args: AssembleAndPersistArgs): Promise<
   // ─── retry reuse: same-evaluation retry returns persisted bytes ───
   if (args.retry === true && prior !== null && prior.evaluationAt === evaluationAt) {
     const persistedInput = prior.gateInput;
+    const persistedPartition = (prior.partition ?? {}) as {
+      counts?: Record<string, number>;
+      quarantinedReasonCounts?: Record<string, number>;
+    };
     return {
       kind: "assembled",
       manifest: prior.manifest as SnapshotManifest,
@@ -96,7 +100,8 @@ export async function assembleAndPersist(args: AssembleAndPersistArgs): Promise<
       gateInputDigest: prior.gateInputDigest,
       candidateDigest: prior.candidateDigest,
       coreSchemaValid: true,
-      partitionCounts: (prior.partition ?? {}) as Record<string, number>,
+      partitionCounts: persistedPartition.counts ?? {},
+      quarantinedReasonCounts: persistedPartition.quarantinedReasonCounts ?? {},
       evaluationAt,
       reusedPersistedInput: true,
     };
@@ -124,7 +129,10 @@ export async function assembleAndPersist(args: AssembleAndPersistArgs): Promise<
       gateInputDigest: outcome.gateInputDigest,
       candidateDigest: outcome.candidateDigest,
       manifest: outcome.manifest,
-      partition: outcome.partitionCounts,
+      partition: {
+        counts: outcome.partitionCounts,
+        quarantinedReasonCounts: outcome.quarantinedReasonCounts,
+      },
       gateInput: outcome.gateInput,
     });
   } catch (err) {

@@ -6,6 +6,7 @@ import {
   buildUnresolvedEvidence,
   canonicalReceiptSelection,
   resolveRowArtifact,
+  subjectAssetRefMatchesBindingScope,
   UNITS_TABLE_V1,
 } from "../../src/server/lib/process/evidence-assembler/artifact-resolution";
 import { jcsCanonical } from "../../src/server/lib/process/measurement/canonical";
@@ -93,6 +94,14 @@ describe("resolveRowArtifact — closed cause→representation matrix (A9)", () 
       requiredUnit: "Cel",
     });
     expect(r).toMatchObject({ kind: "unresolved", reason: "methodology_mismatch" });
+  });
+
+
+  it("subject/binding consistency helper: canonical subjectAssetRef equality is exact, mismatch is visible", () => {
+    const scopeRef = jcsCanonical(OBS.subjectAssetRef);
+    expect(subjectAssetRefMatchesBindingScope({ artifactBytes: jcsCanonical(OBS), scopeRef })).toBe(true);
+    const foreign = { ...OBS.subjectAssetRef, externalReferences: [{ namespace: "n", referenceType: "serial", value: "other" }] };
+    expect(subjectAssetRefMatchesBindingScope({ artifactBytes: jcsCanonical({ ...OBS, subjectAssetRef: foreign }), scopeRef })).toBe(false);
   });
 
   it("exactly-once: one row never produces both measurement and unresolved", () => {
