@@ -84,6 +84,7 @@ function countingMeasurementIngestStore(inner: MeasurementIngestStore) {
     getLatestAcceptedSequence: (key) => inner.getLatestAcceptedSequence(key),
     listBySequenceKey: (key) => inner.listBySequenceKey(key),
     visibleWatermarkSeq: () => inner.visibleWatermarkSeq(),
+        listRowsUpToWatermark: async () => [],
   };
   return { store, inserts };
 }

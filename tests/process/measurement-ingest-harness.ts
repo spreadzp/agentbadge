@@ -91,6 +91,7 @@ export function failingFirstInsert(
     getLatestAcceptedSequence: (key) => store.getLatestAcceptedSequence(key),
     listBySequenceKey: (key) => store.listBySequenceKey(key),
     visibleWatermarkSeq: () => store.visibleWatermarkSeq(),
+    listRowsUpToWatermark: async () => [],
   };
 }
 

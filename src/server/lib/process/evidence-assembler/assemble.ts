@@ -9,7 +9,7 @@
  * abort; corruption/schema failure → terminal. Neither becomes a gate
  * decision and neither writes shipment events.
  */
-import { GateInputSchema } from "@agentbadge/quality-gate";
+import { GateInputSchema, type GateInput } from "@agentbadge/quality-gate";
 
 import { jcsCanonical, keccak256Hex } from "../measurement/canonical";
 import {
@@ -61,7 +61,7 @@ export type AssemblyOutcome =
   | {
       kind: "assembled";
       manifest: SnapshotManifest;
-      gateInput: unknown;
+      gateInput: GateInput;
       gateInputDigest: string;
       candidateDigest: string;
       coreSchemaValid: boolean;
@@ -102,10 +102,13 @@ export async function assembleEvidence(args: AssembleArgs): Promise<AssemblyOutc
       args.provider.readShipmentEvents({ shipmentId: args.shipmentId, headSeq: args.eventLogHeadSeq }),
     ]);
   } catch (err) {
-    if (err instanceof EvidenceProviderError) {
-      return { kind: "retryable_abort", reason: `provider failure: ${err.message}` };
-    }
-    throw err;
+    // §11: anything escaping the provider stage is a provider failure —
+    // retryable abort, never a gate decision. The seam exists so that no
+    // other error type can originate here; a raw throw simply means the
+    // provider implementation failed to wrap it, which changes nothing
+    // about the classification.
+    const message = err instanceof Error ? err.message : String(err);
+    return { kind: "retryable_abort", reason: `provider failure: ${message}` };
   }
 
   // A12: visible timestamps must not exceed evaluationAt. receivedAt is the
@@ -247,7 +250,7 @@ export async function assembleEvidence(args: AssembleArgs): Promise<AssemblyOutc
   // terminal assembly bug, never a gate decision.
   const parsed = GateInputSchema.safeParse(gateInput);
   if (!parsed.success) {
-    return { kind: "terminal_error", reason: `core schema validation failed: ${parsed.error.issues.map((i) => i.message).join("; ").slice(0, 400)}` };
+    return { kind: "terminal_error", reason: `core schema validation failed: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ").slice(0, 400)}` };
   }
 
   const gateInputDigest = keccak256Hex(jcsCanonical(parsed.data));

@@ -42,6 +42,7 @@ registerMeasurementParitySuites("audit, hostile-input and race validation", (sto
           stores.measurementIngests.getLatestAcceptedSequence(key),
         listBySequenceKey: (key) => stores.measurementIngests.listBySequenceKey(key),
         visibleWatermarkSeq: () => stores.measurementIngests.visibleWatermarkSeq(),
+        listRowsUpToWatermark: async () => [],
       };
       const deps = depsFor(stores, fixture, tenant, { measurementIngests: capture });
       const forged = await signMeasurement(
@@ -130,6 +131,7 @@ registerMeasurementParitySuites("audit, hostile-input and race validation", (sto
           stores.measurementIngests.getLatestAcceptedSequence(key),
         listBySequenceKey: (key) => stores.measurementIngests.listBySequenceKey(key),
         visibleWatermarkSeq: () => stores.measurementIngests.visibleWatermarkSeq(),
+        listRowsUpToWatermark: async () => [],
       };
       const result = await ingestMeasurement(
         { bad: true },
@@ -163,6 +165,7 @@ registerMeasurementParitySuites("audit, hostile-input and race validation", (sto
           stores.measurementIngests.getLatestAcceptedSequence(key),
         listBySequenceKey: (key) => stores.measurementIngests.listBySequenceKey(key),
         visibleWatermarkSeq: () => stores.measurementIngests.visibleWatermarkSeq(),
+        listRowsUpToWatermark: async () => [],
       };
       const result = await ingestMeasurement(
         first.signed,
