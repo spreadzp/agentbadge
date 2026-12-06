@@ -18,10 +18,13 @@ const OBS = {
   sequenceNumber: 1,
   signature: "0xsig",
 };
-const DIGEST = keccak256Hex(jcsCanonical(OBS));
 const EVAL_AT = "2026-12-02T15:00:00.000Z";
 
-function setupProvider() {
+function setupProvider(options: { observedAt?: string; receivedAt?: string } = {}) {
+  const observedAt = options.observedAt ?? "2026-12-02T10:30:00.000Z";
+  const receivedAt = options.receivedAt ?? "2026-12-02T10:30:01.000Z";
+  const observation = { ...OBS, observedAt };
+  const digest = keccak256Hex(jcsCanonical(observation));
   const provider = new InMemoryEvidenceProvider();
   provider.addRow({
     ingestId: "mi_1",
@@ -29,15 +32,18 @@ function setupProvider() {
     status: "ACCEPTED",
     canonicalDeviceRef: DEVICE_REF,
     rowProperty: "temperature",
-    artifactDigest: DIGEST,
-    observedAt: "2026-12-02T10:30:00.000Z",
-    receivedAt: "2026-12-02T10:30:01.000Z",
+    artifactDigest: digest,
+    observedAt,
+    receivedAt,
     signatureVerdict: "VALID",
     bindingVerdict: "VALID",
     temporalVerdict: "VALID",
     assessedTrustLevel: "SIGNED_DEVICE",
   });
-  provider.addArtifact(DIGEST, jcsCanonical(OBS), DIGEST);
+  provider.addArtifact(digest, jcsCanonical(observation), digest);
+  provider.setEvents([
+    { eventId: "ev_h0", eventSeq: 4, eventType: "handoff", hopIndex: 0, serverAppendAt: "2026-12-02T10:00:00.000Z" },
+  ]);
   provider.setRegistry({
     bindings: [{
       bindingId: "b_1",
@@ -58,14 +64,13 @@ function baseArgs(provider: InMemoryEvidenceProvider) {
     provider,
     shipmentId: "shipment-1",
     hopIndex: 0,
-    eventLogHeadSeq: 5,
+    eventLogHeadSeq: 10,
     ingestWatermarkSeq: 100n,
     registryVersion: 1n,
     policyDigest: "0xpolicy",
     assemblerVersion: "assembler/1",
     configVersion: "config/1",
     evaluationAt: EVAL_AT,
-    window: { fromMs: Date.parse("2026-12-02T10:00:00.000Z"), toMs: Date.parse("2026-12-02T15:00:00.000Z") },
     shipmentScope: { kind: "shipment" as const, ref: "shipment-1" },
     subject: { subjectType: "shipment", subjectId: "shipment-1" },
     policy: {
@@ -148,6 +153,70 @@ describe("assembleEvidence pipeline", () => {
     if (r.kind !== "assembled") throw new Error("expected assembled");
     expect(r.gateInput.measurements).toHaveLength(1);
     expect(r.quarantinedReasonCounts?.binding_asset_mismatch ?? 0).toBe(0);
+  });
+
+
+  it("custody derivation: canonical handoff events define the window — caller-supplied window cannot narrow it", async () => {
+    const provider = setupProvider();
+    const args = {
+      ...baseArgs(provider),
+      window: { fromMs: Date.parse("2026-12-02T11:00:00.000Z"), toMs: Date.parse("2026-12-02T12:00:00.000Z") },
+    };
+    const r = await assembleEvidence(args);
+    if (r.kind !== "assembled") throw new Error("expected assembled");
+    expect(r.gateInput.measurements).toHaveLength(1);
+    expect(r.custodyWindow).toMatchObject({
+      from: "2026-12-02T10:00:00.000Z",
+      to: EVAL_AT,
+    });
+  });
+
+  it("custody derivation: completed hop closes at the next handoff, not at evaluationAt", async () => {
+    const provider = setupProvider({
+      observedAt: "2026-12-02T12:30:00.000Z",
+      receivedAt: "2026-12-02T12:30:01.000Z",
+    });
+    provider.setEvents([
+      { eventId: "ev_h0", eventSeq: 4, eventType: "handoff", hopIndex: 0, serverAppendAt: "2026-12-02T10:00:00.000Z" },
+      { eventId: "ev_h1", eventSeq: 8, eventType: "handoff", hopIndex: 1, serverAppendAt: "2026-12-02T12:00:00.000Z" },
+    ]);
+    const r = await assembleEvidence(baseArgs(provider));
+    if (r.kind !== "assembled") throw new Error("expected assembled");
+    expect(r.gateInput.measurements).toHaveLength(0);
+    expect(r.partitionCounts.outside_window).toBe(1);
+    expect(r.custodyWindow?.to).toBe("2026-12-02T12:00:00.000Z");
+  });
+
+  it("custody derivation: missing canonical handoff dependency is a retryable abort, never a partial evaluation", async () => {
+    const provider = setupProvider();
+    provider.setEvents([]);
+    const r = await assembleEvidence(baseArgs(provider));
+    expect(r.kind).toBe("retryable_abort");
+  });
+
+  it("custody derivation: non-monotonic handoff serverAppendAt is terminal integrity error", async () => {
+    const provider = setupProvider();
+    provider.setEvents([
+      { eventId: "ev_h0", eventSeq: 4, eventType: "handoff", hopIndex: 0, serverAppendAt: "2026-12-02T12:00:00.000Z" },
+      { eventId: "ev_h1", eventSeq: 8, eventType: "handoff", hopIndex: 1, serverAppendAt: "2026-12-02T10:00:00.000Z" },
+    ]);
+    const r = await assembleEvidence(baseArgs(provider));
+    expect(r.kind).toBe("terminal_error");
+  });
+
+  it("custody derivation: pay events are not custody boundaries", async () => {
+    const provider = setupProvider({
+      observedAt: "2026-12-02T12:30:00.000Z",
+      receivedAt: "2026-12-02T12:30:01.000Z",
+    });
+    provider.setEvents([
+      { eventId: "ev_h0", eventSeq: 4, eventType: "handoff", hopIndex: 0, serverAppendAt: "2026-12-02T10:00:00.000Z" },
+      { eventId: "ev_pay0", eventSeq: 5, eventType: "pay", hopIndex: 0, serverAppendAt: "2026-12-02T12:00:00.000Z" },
+    ]);
+    const r = await assembleEvidence(baseArgs(provider));
+    if (r.kind !== "assembled") throw new Error("expected assembled");
+    expect(r.gateInput.measurements).toHaveLength(1);
+    expect(r.custodyWindow?.to).toBe(EVAL_AT);
   });
 
   it("digest stability: identical snapshot inputs → bit-for-bit identical GateInput digest", async () => {
@@ -276,8 +345,9 @@ describe("assembleEvidence pipeline", () => {
   it("dispute: canonical verdict slot fail → dispute fact disp:<eventId>; inconclusive opens nothing (A16)", async () => {
     const provider = setupProvider();
     provider.setEvents([
-      { eventId: "ev_1", eventSeq: 3, eventType: "verify", serverAppendAt: "2026-12-02T11:00:00.000Z", verdictSlot: { hopIndex: 0, verdict: "fail" } },
-      { eventId: "ev_2", eventSeq: 4, eventType: "verify", serverAppendAt: "2026-12-02T11:05:00.000Z", verdictSlot: { hopIndex: 0, verdict: "inconclusive" } },
+      { eventId: "ev_h0", eventSeq: 4, eventType: "handoff", hopIndex: 0, serverAppendAt: "2026-12-02T10:00:00.000Z" },
+      { eventId: "ev_1", eventSeq: 6, eventType: "verify", serverAppendAt: "2026-12-02T11:00:00.000Z", verdictSlot: { hopIndex: 0, verdict: "fail" } },
+      { eventId: "ev_2", eventSeq: 7, eventType: "verify", serverAppendAt: "2026-12-02T11:05:00.000Z", verdictSlot: { hopIndex: 0, verdict: "inconclusive" } },
     ]);
     const r = await assembleEvidence(baseArgs(provider));
     if (r.kind !== "assembled") throw new Error("expected assembled");

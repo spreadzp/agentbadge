@@ -68,7 +68,15 @@ async function setupPath() {
     measurementIngests,
     artifacts,
     deviceBindings,
-    readEvents: async () => [],
+    readEvents: async () => [
+      {
+        eventId: `handoff-${RUN}`,
+        eventSeq: 4,
+        eventType: "handoff",
+        hopIndex: 0,
+        serverAppendAt: "2026-12-02T14:00:00.000Z",
+      },
+    ],
   });
   return { provider, evidenceAssemblies, measurementIngests };
 }
@@ -79,12 +87,11 @@ function assembleArgs(provider: unknown, evidenceAssemblies: unknown, now: strin
     evidenceAssemblies,
     shipmentId: `shipment-${RUN}`,
     hopIndex: 0,
-    eventLogHeadSeq: 0,
+    eventLogHeadSeq: 4,
     policyDigest: `0x${"ab".repeat(32)}`,
     assemblerVersion: "244-3.test",
     configVersion: "cfg.test",
     now,
-    window: { fromMs: Date.parse("2026-12-02T00:00:00Z"), toMs: Date.parse("2026-12-03T00:00:00Z") },
     shipmentScope: { kind: "shipment" as const, ref: `shipment-${RUN}` },
     subject: { subjectType: "shipment", subjectId: `shipment-${RUN}` },
     policy: {

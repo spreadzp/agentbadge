@@ -65,6 +65,9 @@ export interface CanonicalEventSnapshot {
   eventId: string;
   eventSeq: number;
   eventType: string;
+  /** Hop index for hop-scoped canonical events (handoff/pay/verify), when
+   *  applicable. The domain reader normalizes payload hopIndex into this seam. */
+  hopIndex?: number;
   serverAppendAt: string;
   /** Canonical per-hop verdict slot when present (A16): verify outcome or
    *  pre-payment disputeHop fail writes the SAME slot. */

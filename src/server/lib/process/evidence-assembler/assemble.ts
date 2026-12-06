@@ -15,16 +15,16 @@ import { jcsCanonical, keccak256Hex } from "../measurement/canonical";
 import {
   buildUnresolvedEvidence,
   canonicalReceiptSelection,
-  resolveRowArtifact,
-  subjectAssetRefMatchesBindingScope,
   UNITS_TABLE_V1,
 } from "./artifact-resolution";
 import { captureRegistryFingerprint, type RegistryFingerprint } from "./cas-fingerprint";
+import { deriveHopCustodyWindow } from "./custody-derivation";
+import type { CustodyWindow } from "./custody-windows";
 import { buildCandidatePartition } from "./membership";
 import { buildPartitionAudit } from "./partition-audit";
-import { revocationDowngrades } from "./overlay";
 import { captureManifest, classifyTemporalInconsistency, type SnapshotManifest } from "./snapshot-manifest";
-import { EvidenceProviderError, type MeasurementEvidenceProvider } from "./provider";
+import type { MeasurementEvidenceProvider } from "./provider";
+import { resolveCandidateArtifacts } from "./resolve-candidate-artifacts";
 
 const VERIFICATION_KINDS = ["integrity", "signature", "schema", "methodology", "source_trust"] as const;
 
@@ -39,7 +39,6 @@ export interface AssembleArgs {
   assemblerVersion: string;
   configVersion: string;
   evaluationAt: string;
-  window: { fromMs: number; toMs: number };
   shipmentScope: { kind: "shipment" | "asset"; ref: string };
   subject: { subjectType: string; subjectId: string };
   policy: {
@@ -71,6 +70,7 @@ export type AssemblyOutcome =
       partitionCounts: Record<string, number>;
       quarantinedReasonCounts: Record<string, number>;
       registryFingerprint: RegistryFingerprint;
+      custodyWindow?: CustodyWindow;
     }
   | { kind: "retryable_abort"; reason: string }
   | { kind: "terminal_error"; reason: string };
@@ -123,12 +123,31 @@ export async function assembleEvidence(args: AssembleArgs): Promise<AssemblyOutc
     return { kind: "retryable_abort", reason: `visible timestamp exceeds evaluationAt by ${worstSkew}ms — retry with fresh evaluationAt` };
   }
 
+  let custodyWindow: CustodyWindow;
+  try {
+    const custody = deriveHopCustodyWindow({
+      events,
+      hopIndex: args.hopIndex,
+      evaluationAt: args.evaluationAt,
+    });
+    if (custody.kind === "missing_handoff") {
+      return {
+        kind: "retryable_abort",
+        reason: `canonical handoff for hop ${args.hopIndex} is not visible at captured event head`,
+      };
+    }
+    custodyWindow = custody.window;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { kind: "terminal_error", reason: `custody window derivation failed: ${message}` };
+  }
+
   const requiredProperties = new Set(args.policy.constraints.map((c) => c.property));
   const partition = buildCandidatePartition({
     rows,
     registry,
     requiredProperties,
-    window: args.window,
+    window: custodyWindow,
     shipmentScope: args.shipmentScope,
     watermarkSeq: args.ingestWatermarkSeq,
   });
@@ -154,54 +173,14 @@ export async function assembleEvidence(args: AssembleArgs): Promise<AssemblyOutc
     const constraint = args.policy.constraints.find((c) => c.property === property);
     return constraint?.unit ?? UNITS_TABLE_V1[property] ?? null;
   };
-  const resolved: { row: typeof partition.included[number]["row"]; measurement: import("./artifact-resolution").ResolvedMeasurement; trustFailed: boolean }[] = [];
-  const unresolvedInputs: import("./artifact-resolution").UnresolvedInput[] = [];
-  const bindingAssetMismatches = new Set<string>();
-  for (const part of partition.included) {
-    const row = part.row;
-    let artifact;
-    try {
-      artifact = await args.provider.readArtifact(row.artifactDigest ?? "");
-    } catch (err) {
-      if (err instanceof EvidenceProviderError) {
-        return { kind: "retryable_abort", reason: `artifact read failure: ${err.message}` };
-      }
-      throw err;
-    }
-    const resolution = resolveRowArtifact({ row, artifact, requiredUnit: unitFor(row.rowProperty) });
-    if (resolution.kind === "unresolved") {
-      unresolvedInputs.push({
-        ingestId: row.ingestId,
-        ingestSeq: row.ingestSeq,
-        reason: resolution.reason,
-        artifactDigest: row.artifactDigest,
-        canonicalDeviceRef: row.canonicalDeviceRef,
-        rowProperty: row.rowProperty,
-      });
-      continue;
-    }
-    // A11 consistency check: once membership is established from registry/ingest
-    // facts, a verified artifact whose subjectAssetRef conflicts with the
-    // binding's asset scope is integrity-suspect. The row is reclassified out
-    // of the authoritative set as quarantined — it contributes no measurement,
-    // no unresolved item, and no fingerprint power.
-    if (
-      part.binding?.scopeKind === "asset" &&
-      !subjectAssetRefMatchesBindingScope({
-        artifactBytes: resolution.measurement.artifactBytes,
-        scopeRef: part.binding.scopeRef,
-      })
-    ) {
-      bindingAssetMismatches.add(row.ingestId);
-      continue;
-    }
-    const trustFailed = row.canonicalDeviceRef !== null && revocationDowngrades({
-      revocations: registry.revocations,
-      canonicalDeviceRef: row.canonicalDeviceRef,
-      receivedAt: row.receivedAt,
-    });
-    resolved.push({ row, measurement: resolution.measurement, trustFailed });
-  }
+  const artifactResolution = await resolveCandidateArtifacts({
+    provider: args.provider,
+    included: partition.included,
+    revocations: registry.revocations,
+    unitFor,
+  });
+  if (artifactResolution.kind === "retryable_abort") return artifactResolution;
+  const { resolved, unresolvedInputs, bindingAssetMismatches } = artifactResolution;
 
   // Canonical receipt (A7): per digest lowest-seq fully eligible wins.
   const winners = canonicalReceiptSelection(
@@ -295,5 +274,6 @@ export async function assembleEvidence(args: AssembleArgs): Promise<AssemblyOutc
     partitionCounts,
     quarantinedReasonCounts,
     registryFingerprint,
+    custodyWindow,
   };
 }
