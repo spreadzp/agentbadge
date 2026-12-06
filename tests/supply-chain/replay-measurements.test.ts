@@ -57,6 +57,10 @@ async function acceptedTemperatureMeasurement(db: Database, shipmentId: string) 
       measurementIngests: db.measurementIngests,
       assets: db.assets,
       registry: [fixture.registryRecord],
+      // The fixture intentionally asserts the exact historical observedAt below;
+      // pin the ingest receive clock so that artifact remains temporally valid
+      // instead of aging out of the 60s test-device backward-skew window.
+      now: () => new Date("2026-12-02T14:30:30.000Z"),
     },
   );
   if (!result.ok) throw new Error(`measurement ingest rejected: ${result.rejection.code}`);
