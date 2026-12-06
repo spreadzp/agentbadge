@@ -23,6 +23,31 @@ import type { ExecutionOutcome } from "./ports";
 
 const DEFAULT_EXECUTOR_TIMEOUT_MS = 25_000;
 
+const chainEffectIntentsOf = (result: unknown): unknown[] =>
+  typeof result === "object" &&
+  result !== null &&
+  Array.isArray((result as { chainEffects?: unknown }).chainEffects)
+    ? [...(result as { chainEffects: unknown[] }).chainEffects]
+    : [];
+
+const mergeChainEffectIntent = (result: unknown, intent: unknown): unknown => {
+  const base =
+    typeof result === "object" && result !== null
+      ? { ...(result as Record<string, unknown>) }
+      : {};
+  const existing = chainEffectIntentsOf(result);
+  const keyOf = (v: unknown): string => {
+    if (typeof v !== "object" || v === null) return "";
+    const r = v as Record<string, unknown>;
+    return `${String(r.operationKey ?? "")}|${String(r.action ?? "")}|${String(r.signedTxHash ?? "")}`;
+  };
+  const key = keyOf(intent);
+  if (key !== "||" && existing.some((v) => keyOf(v) === key)) return base;
+  // The journal row is a recovery surface, not an unbounded audit log.
+  if (existing.length >= 24) throw new Error("chain effect journal annotation cap exceeded");
+  return { ...base, chainEffects: [...existing, intent] };
+};
+
 /** Shared post-insert leg: lock → fenced claim → checks → executor. */
 export async function executeClaimed(
   command: ExecutionCommand,
@@ -64,6 +89,7 @@ export async function executeClaimed(
     // replays from, or the shared deps record, for every later leg.
     command = deepFreeze(c.command);
     const { claimed, ls, lostLease, writeFailed, fail } = c;
+    let effectResult: unknown = claimed.result ?? null;
     let instance: Awaited<ReturnType<DispatchDeps["instances"]["get"]>> = null;
     try {
       instance = await deps.instances.get(command.processInstanceId);
@@ -167,6 +193,7 @@ export async function executeClaimed(
           lease,
         );
         if (!marked) return lostLease();
+        effectResult = marked.result ?? null;
       } catch {
         // Marker write threw — do NOT execute: an unmarked money call
         // is exactly what the cap cannot bound. The row stays RUNNING
@@ -206,6 +233,20 @@ export async function executeClaimed(
           // honoring it is the executor's contract, inert in the
           // current impls (the hop jobId is the real anchor).
           idempotencyKey: `${command.processInstanceId}:${command.stepId}`,
+          chainEffectIntents: chainEffectIntentsOf(effectResult),
+          recordChainEffectIntent: async (intent) => {
+            if (!money) return false;
+            try {
+              const merged = await journal.mergeRunningResult(
+                command.commandId,
+                lease,
+                (result) => mergeChainEffectIntent(result, intent),
+              );
+              return merged !== null;
+            } catch {
+              return false;
+            }
+          },
         }),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {

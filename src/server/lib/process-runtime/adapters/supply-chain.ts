@@ -213,18 +213,18 @@ async function run(
           return planUnresolved(p.data.hopIndex, "receiver/amount");
         }
         if (ctx.signal?.aborted) return aborted();
+        // R6 H-4/R7 M-2: step op identity (impls dedup on jobId).
+        const settleOpts = {
+          ...(p.data.rail ? { rail: p.data.rail } : {}),
+          ...(ctx.idempotencyKey ? { idempotencyKey: ctx.idempotencyKey } : {}),
+          ...(ctx.chainEffectIntents ? { intents: ctx.chainEffectIntents } : {}),
+          ...(ctx.recordChainEffectIntent ? { record: ctx.recordChainEffectIntent } : {}),
+        };
         await settleHop(
-          bound.id,
-          p.data.hopIndex,
-          hop.planAmountUsdc,
-          actor,
+          bound.id, p.data.hopIndex, hop.planAmountUsdc, actor,
           hop.receiver as `0x${string}`,
           deps as ShipmentDeps & { executor: NonNullable<ShipmentDeps["executor"]> },
-          {
-            ...(p.data.rail ? { rail: p.data.rail } : {}),
-            // R6 H-4/R7 M-2: step op identity (impls dedup on jobId).
-            ...(ctx.idempotencyKey ? { idempotencyKey: ctx.idempotencyKey } : {}),
-          },
+          settleOpts,
         );
         return { status: "DONE", result: { settled: p.data.hopIndex } };
       }

@@ -57,6 +57,15 @@ export interface ExecutorContext {
    * this key is the executor-facing half of the contract.
    */
   idempotencyKey?: string;
+  /**
+   * Opaque pre-effect recovery annotations already durable on this journal
+   * row (234-51). The kernel transports them; domain executors own their
+   * schema. `recordChainEffectIntent` is lease-fenced and must land before
+   * broadcasting an external effect — false means ownership/durability was
+   * not proven and the effect must not be attempted.
+   */
+  chainEffectIntents?: unknown[];
+  recordChainEffectIntent?: (intent: unknown) => Promise<boolean>;
 }
 
 /**

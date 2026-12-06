@@ -22,6 +22,19 @@ import type { PreparedTx } from "./lifecycle";
 
 export type VenueRole = "client" | "provider" | "evaluator";
 
+/** Facts known after local signing but before broadcast (234-51). */
+export interface SignedBroadcastIntent {
+  hash: Hex;
+  sender: `0x${string}`;
+  to: `0x${string}`;
+  data: Hex;
+  nonce?: number;
+}
+
+export type BeforeBroadcastHook = (
+  intent: SignedBroadcastIntent,
+) => void | Promise<void>;
+
 /** role → dedicated private key env var (ops authority is the fallback). */
 const ROLE_KEY_ENV: Record<VenueRole, string[]> = {
   client: ["ARC_VENUE_CLIENT_KEY"],
@@ -74,7 +87,7 @@ export function serverRoleAddress(role: VenueRole): `0x${string}` | null {
 export function serverSigner(
   role: VenueRole,
   rpcUrl: string,
-): { address: `0x${string}`; send: (tx: PreparedTx) => Promise<Hex> } | null {
+): { address: `0x${string}`; send: (tx: PreparedTx, beforeBroadcast?: BeforeBroadcastHook) => Promise<Hex> } | null {
   const address = serverRoleAddress(role);
   if (!address) return null;
   const key = roleKey(role);
@@ -83,7 +96,7 @@ export function serverSigner(
   const publicClient = createPublicClient({ transport: http(rpcUrl) });
   return {
     address: account.address,
-    send: (tx) => signAndSendRaw(account, wallet, publicClient, tx),
+    send: (tx, beforeBroadcast) => signAndSendRaw(account, wallet, publicClient, tx, beforeBroadcast),
   };
 }
 
@@ -99,6 +112,7 @@ async function signAndSendRaw(
   wallet: ReturnType<typeof createWalletClient>,
   publicClient: ReturnType<typeof createPublicClient>,
   tx: PreparedTx,
+  beforeBroadcast?: BeforeBroadcastHook,
 ): Promise<Hex> {
   const { account: _omit, ...serializable } =
     await wallet.prepareTransactionRequest({
@@ -111,6 +125,15 @@ async function signAndSendRaw(
     serializable as Parameters<typeof account.signTransaction>[0],
   );
   const hash = keccak256(signed);
+  if (beforeBroadcast) {
+    await beforeBroadcast({
+      hash,
+      sender: account.address,
+      to: tx.to,
+      data: tx.data,
+      ...(typeof serializable.nonce === "number" ? { nonce: serializable.nonce } : {}),
+    });
+  }
   try {
     await publicClient.sendRawTransaction({
       serializedTransaction: signed,
@@ -130,12 +153,13 @@ export async function sendAsAccount(
   account: LocalAccount,
   txs: PreparedTx[],
   rpcUrl: string,
+  opts?: { beforeBroadcast?: BeforeBroadcastHook },
 ): Promise<Hex[] | null> {
   const wallet = createWalletClient({ account, transport: http(rpcUrl) });
   const publicClient = createPublicClient({ transport: http(rpcUrl) });
   const hashes: Hex[] = [];
   for (const tx of txs) {
-    const hash = await signAndSendRaw(account, wallet, publicClient, tx);
+    const hash = await signAndSendRaw(account, wallet, publicClient, tx, opts?.beforeBroadcast);
     const receipt = await publicClient.waitForTransactionReceipt({ hash });
     if (receipt.status !== "success") return null;
     hashes.push(hash);
@@ -151,13 +175,14 @@ export async function sendAsRole(
   role: VenueRole,
   txs: PreparedTx[],
   rpcUrl: string,
+  opts?: { beforeBroadcast?: BeforeBroadcastHook },
 ): Promise<Hex[] | null> {
   const signer = serverSigner(role, rpcUrl);
   if (!signer) return null;
   const publicClient = createPublicClient({ transport: http(rpcUrl) });
   const hashes: Hex[] = [];
   for (const tx of txs) {
-    const hash = await signer.send(tx);
+    const hash = await signer.send(tx, opts?.beforeBroadcast);
     const receipt = await publicClient.waitForTransactionReceipt({ hash });
     // A mined-but-reverted tx still has a hash — treating it as success
     // would confirm outbox legs that never executed onchain.

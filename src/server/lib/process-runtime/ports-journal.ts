@@ -134,6 +134,16 @@ export interface JournalPort {
     commandId: string,
     fence: { owner: string; untilMs: number },
   ): Promise<JournalEntryView | null>;
+  /**
+   * Lease-fenced opaque result merge while RUNNING (234-51): the kernel
+   * uses it for pre-broadcast chain-effect recovery annotations. null →
+   * ownership lost; the external effect must not be attempted.
+   */
+  mergeRunningResult(
+    commandId: string,
+    fence: { owner: string; untilMs: number },
+    merge: (result: unknown | null) => unknown,
+  ): Promise<JournalEntryView | null>;
   /** Retry variant of lease recovery — RUNNING → PENDING. */
   recoverExpiredReschedule(
     commandId: string,

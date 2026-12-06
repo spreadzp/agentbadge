@@ -58,8 +58,15 @@ export interface HopJobExecutor {
   settle(
     jobId: string,
     amountUsdc: string,
-    opts?: { idempotencyKey?: string },
+    opts?: { idempotencyKey?: string } & ChainEffectRecoveryContext,
   ): Promise<{ txHash?: string }>;
+}
+
+/** Pre-broadcast chain-effect recovery seam (234-51). Entries are opaque
+ *  here; the chain executor validates its own schema before trusting them. */
+export interface ChainEffectRecoveryContext {
+  intents?: unknown[];
+  record?: (intent: unknown) => Promise<boolean>;
 }
 
 /** What a hop job must carry — evaluator = next hop's receiver. */

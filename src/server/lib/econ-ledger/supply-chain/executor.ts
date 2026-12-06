@@ -25,7 +25,7 @@
  */
 
 import { privateKeyToAccount } from "viem/accounts";
-import type { VenueNetwork } from "../../venue/chain";
+import { publicClient, type VenueNetwork } from "../../venue/chain";
 import { sendAsAccount, sendAsRole } from "../../venue/lifecycle-sign";
 import { deliverableHash } from "../../venue/lifecycle";
 import {
@@ -45,11 +45,8 @@ import {
   usdcMicros,
 } from "./state";
 import { readRefCompletionEvidence, recoverCompletedRefSettle } from "./ref-completion";
-import type {
-  HopJobExecutor,
-  HopJobRef,
-  HopJobSpec,
-} from "./types";
+import { assertNoUnresolvedIntent, chainEffectRecovery, recordIntentBeforeBroadcast } from "./chain-effect";
+import type { ChainEffectRecoveryContext, HopJobExecutor, HopJobRef, HopJobSpec } from "./types";
 
 const DEFAULT_HOP_TTL_SEC = 48 * 3600;
 
@@ -155,9 +152,9 @@ export class Erc8183HopExecutor implements HopJobExecutor {
   async settle(
     jobId: string,
     amountUsdc: string,
-    opts?: { idempotencyKey?: string },
+    opts?: { idempotencyKey?: string } & ChainEffectRecoveryContext,
   ): Promise<{ txHash?: string }> {
-    void opts;
+    const recovery = chainEffectRecovery(opts, jobId, this.net.chain.chainId);
     if (!DECIMAL_USDC_RE.test(amountUsdc)) {
       throw new ShipmentOrderError(`invalid amountUsdc: ${amountUsdc}`);
     }
@@ -204,10 +201,12 @@ export class Erc8183HopExecutor implements HopJobExecutor {
           `job ${jobId} needs provider-signed submit — no key for ${job.provider}`,
         );
       }
+      await assertNoUnresolvedIntent({ client: publicClient(this.net), ...recovery, action: "submit" });
       const submitted = await sendAsAccount(
         privateKeyToAccount(providerKey),
         [refSubmitTx(this.net, BigInt(jobId), deliverableHash(`hop:${jobId}:delivered`))],
         this.rpcUrl,
+        { beforeBroadcast: recordIntentBeforeBroadcast({ ...recovery, action: "submit" }) },
       );
       if (!submitted?.length) {
         throw new Error(`provider submit of job ${jobId} failed onchain`);
@@ -218,13 +217,16 @@ export class Erc8183HopExecutor implements HopJobExecutor {
       BigInt(jobId),
       deliverableHash(`hop:${jobId}:settled`),
     );
+    await assertNoUnresolvedIntent({ client: publicClient(this.net), ...recovery, action: "complete" });
+    const beforeBroadcast = recordIntentBeforeBroadcast({ ...recovery, action: "complete" });
     const hashes = this.evaluatorKey
       ? await sendAsAccount(
         privateKeyToAccount(this.evaluatorKey),
         [completeTx],
         this.rpcUrl,
+        { beforeBroadcast },
       )
-      : await sendAsRole("evaluator", [completeTx], this.rpcUrl);
+      : await sendAsRole("evaluator", [completeTx], this.rpcUrl, { beforeBroadcast });
     if (!hashes?.length) {
       throw new Error(`settle(complete) of job ${jobId} failed onchain`);
     }

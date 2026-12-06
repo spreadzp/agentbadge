@@ -17,7 +17,7 @@ import {
   usdcMicros,
   withHopLock,
 } from "./state";
-import { statusRank, type HopJobExecutor, type ShipmentDeps } from "./types";
+import { statusRank, type ChainEffectRecoveryContext, type HopJobExecutor, type ShipmentDeps } from "./types";
 
 /** Pay leg for hop i. Guards: hop i needs its own handoff (no
  *  evidence, no money); receiver must equal the plan receiver (C-3);
@@ -37,7 +37,7 @@ export async function settleHop(
      *  seam: today's impls dedup on jobId/onchain status and ignore
      *  the key (advisory until an impl persists op records). */
     idempotencyKey?: string;
-  },
+  } & ChainEffectRecoveryContext,
 ): Promise<void> {
   assertShipmentId(shipmentId);
   assertHopIndex(hopIndex);
@@ -118,8 +118,12 @@ export async function settleHop(
     const { txHash } = await deps.executor.settle(
       hop.jobId,
       amountUsdc,
-      opts?.idempotencyKey !== undefined
-        ? { idempotencyKey: opts.idempotencyKey }
+      opts
+        ? {
+          ...(opts.idempotencyKey !== undefined ? { idempotencyKey: opts.idempotencyKey } : {}),
+          ...(opts.intents ? { intents: opts.intents } : {}),
+          ...(opts.record ? { record: opts.record } : {}),
+        }
         : undefined,
     );
     // M-6: the chain write already happened — retry the ledger write;
