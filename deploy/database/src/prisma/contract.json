@@ -168,6 +168,10 @@
       "model": "DemandSignal",
       "namespace": "public"
     },
+    "deviceBinding": {
+      "model": "DeviceBinding",
+      "namespace": "public"
+    },
     "dispute": {
       "model": "Dispute",
       "namespace": "public"
@@ -206,6 +210,10 @@
     },
     "event": {
       "model": "Event",
+      "namespace": "public"
+    },
+    "evidenceAssembly": {
+      "model": "EvidenceAssembly",
       "namespace": "public"
     },
     "executionJournalEntry": {
@@ -5626,6 +5634,147 @@
               "table": "demandSignal"
             }
           },
+          "DeviceBinding": {
+            "fields": {
+              "bindingId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "canonicalDeviceRef": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              },
+              "prevRecordHash": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "reason": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "recordedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              },
+              "registeredBy": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "registryVersion": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int8@1",
+                  "kind": "scalar"
+                }
+              },
+              "scopeKind": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "scopeRef": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "supersedesBindingId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "validFrom": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              },
+              "validTo": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "bindingId": {
+                  "column": "bindingId"
+                },
+                "canonicalDeviceRef": {
+                  "column": "canonicalDeviceRef"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "prevRecordHash": {
+                  "column": "prevRecordHash"
+                },
+                "reason": {
+                  "column": "reason"
+                },
+                "recordedAt": {
+                  "column": "recordedAt"
+                },
+                "registeredBy": {
+                  "column": "registeredBy"
+                },
+                "registryVersion": {
+                  "column": "registryVersion"
+                },
+                "scopeKind": {
+                  "column": "scopeKind"
+                },
+                "scopeRef": {
+                  "column": "scopeRef"
+                },
+                "supersedesBindingId": {
+                  "column": "supersedesBindingId"
+                },
+                "validFrom": {
+                  "column": "validFrom"
+                },
+                "validTo": {
+                  "column": "validTo"
+                }
+              },
+              "namespaceId": "public",
+              "table": "deviceBinding"
+            }
+          },
           "Dispute": {
             "fields": {
               "createdAt": {
@@ -6834,6 +6983,127 @@
               },
               "namespaceId": "public",
               "table": "event"
+            }
+          },
+          "EvidenceAssembly": {
+            "fields": {
+              "assemblyId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "candidateDigest": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              },
+              "evaluationAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "kind": "scalar"
+                }
+              },
+              "gateInput": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "gateInputDigest": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "hopIndex": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "manifest": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "manifestDigest": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "partition": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "shipmentId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "assemblyId": {
+                  "column": "assemblyId"
+                },
+                "candidateDigest": {
+                  "column": "candidateDigest"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "evaluationAt": {
+                  "column": "evaluationAt"
+                },
+                "gateInput": {
+                  "column": "gateInput"
+                },
+                "gateInputDigest": {
+                  "column": "gateInputDigest"
+                },
+                "hopIndex": {
+                  "column": "hopIndex"
+                },
+                "manifest": {
+                  "column": "manifest"
+                },
+                "manifestDigest": {
+                  "column": "manifestDigest"
+                },
+                "partition": {
+                  "column": "partition"
+                },
+                "shipmentId": {
+                  "column": "shipmentId"
+                }
+              },
+              "namespaceId": "public",
+              "table": "evidenceAssembly"
             }
           },
           "ExecutionJournalEntry": {
@@ -10891,6 +11161,13 @@
                   "kind": "scalar"
                 }
               },
+              "bindingVerdict": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "canonicalDeviceRef": {
                 "nullable": true,
                 "type": {
@@ -10916,6 +11193,13 @@
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "ingestSeq": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int8@1",
                   "kind": "scalar"
                 }
               },
@@ -10968,7 +11252,21 @@
                   "kind": "scalar"
                 }
               },
+              "signatureVerdict": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "temporalVerdict": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
@@ -10992,6 +11290,9 @@
                 "assessedTrustLevel": {
                   "column": "assessedTrustLevel"
                 },
+                "bindingVerdict": {
+                  "column": "bindingVerdict"
+                },
                 "canonicalDeviceRef": {
                   "column": "canonicalDeviceRef"
                 },
@@ -11003,6 +11304,9 @@
                 },
                 "ingestId": {
                   "column": "ingestId"
+                },
+                "ingestSeq": {
+                  "column": "ingestSeq"
                 },
                 "observedAt": {
                   "column": "observedAt"
@@ -11025,8 +11329,14 @@
                 "sequenceNumber": {
                   "column": "sequenceNumber"
                 },
+                "signatureVerdict": {
+                  "column": "signatureVerdict"
+                },
                 "status": {
                   "column": "status"
+                },
+                "temporalVerdict": {
+                  "column": "temporalVerdict"
                 },
                 "tenant": {
                   "column": "tenant"
@@ -22188,6 +22498,109 @@
                 }
               ]
             },
+            "deviceBinding": {
+              "columns": {
+                "bindingId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "canonicalDeviceRef": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                },
+                "prevRecordHash": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "reason": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "recordedAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                },
+                "registeredBy": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "registryVersion": {
+                  "codecId": "pg/int8@1",
+                  "nativeType": "int8",
+                  "nullable": false
+                },
+                "scopeKind": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "scopeRef": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "supersedesBindingId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "validFrom": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                },
+                "validTo": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "nativeType": "timestamptz",
+                  "nullable": true
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "canonicalDeviceRef",
+                    "registryVersion"
+                  ],
+                  "name": "db_device_version_184ab87c",
+                  "prefix": "db_device_version",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "registryVersion"
+                  ],
+                  "name": "db_registry_version_a2abf53a",
+                  "prefix": "db_registry_version",
+                  "unique": true
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "bindingId"
+                ]
+              },
+              "uniques": []
+            },
             "dispute": {
               "columns": {
                 "createdAt": {
@@ -23133,6 +23546,88 @@
               "primaryKey": {
                 "columns": [
                   "id"
+                ]
+              },
+              "uniques": []
+            },
+            "evidenceAssembly": {
+              "columns": {
+                "assemblyId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "candidateDigest": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                },
+                "evaluationAt": {
+                  "codecId": "pg/timestamptz-string@1",
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                },
+                "gateInput": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": false
+                },
+                "gateInputDigest": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "hopIndex": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": false
+                },
+                "manifest": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": false
+                },
+                "manifestDigest": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "partition": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": false
+                },
+                "shipmentId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "shipmentId",
+                    "hopIndex",
+                    "evaluationAt"
+                  ],
+                  "name": "ea_hop_evaluation_ee1ae48d",
+                  "prefix": "ea_hop_evaluation",
+                  "unique": true
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "assemblyId"
                 ]
               },
               "uniques": []
@@ -26316,6 +26811,15 @@
                   "nativeType": "text",
                   "nullable": true
                 },
+                "bindingVerdict": {
+                  "codecId": "pg/text@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": "NOT_EVALUATED"
+                  },
+                  "nativeType": "text",
+                  "nullable": false
+                },
                 "canonicalDeviceRef": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
@@ -26338,6 +26842,15 @@
                 "ingestId": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
+                  "nullable": false
+                },
+                "ingestSeq": {
+                  "codecId": "pg/int8@1",
+                  "default": {
+                    "expression": "autoincrement()",
+                    "kind": "function"
+                  },
+                  "nativeType": "int8",
                   "nullable": false
                 },
                 "observedAt": {
@@ -26379,8 +26892,26 @@
                   "nativeType": "int8",
                   "nullable": true
                 },
+                "signatureVerdict": {
+                  "codecId": "pg/text@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": "NOT_EVALUATED"
+                  },
+                  "nativeType": "text",
+                  "nullable": false
+                },
                 "status": {
                   "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "temporalVerdict": {
+                  "codecId": "pg/text@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": "NOT_EVALUATED"
+                  },
                   "nativeType": "text",
                   "nullable": false
                 },
@@ -26424,6 +26955,14 @@
                   "name": "mi_artifact_digest_ec78a173",
                   "prefix": "mi_artifact_digest",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "ingestSeq"
+                  ],
+                  "name": "mi_ingest_seq_3462847f",
+                  "prefix": "mi_ingest_seq",
+                  "unique": true
                 },
                 {
                   "columns": [
@@ -31951,7 +32490,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "881975cb94269a5e278fee464166bbbf708f435c792e01a2f6e321b0e2987993"
+    "storageHash": "2d1077252e9d9018c857543ddfc10acae90074322c7107427401ed06c772e4c1"
   },
   "execution": {
     "executionHash": "a52a613bb47c87e8346c61e3c47dfb3ecfbd5af5739b97d7ca1e13ca760807d4",

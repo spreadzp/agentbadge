@@ -1,0 +1,80 @@
+[
+  {
+    "id": "table.evidenceAssembly",
+    "label": "Create table \"evidenceAssembly\"",
+    "summary": "Creates table \"evidenceAssembly\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "evidenceAssembly"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"evidenceAssembly\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"evidenceAssembly\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"evidenceAssembly\"",
+        "sql": "CREATE TABLE \"public\".\"evidenceAssembly\" (\n  \"assemblyId\" text NOT NULL,\n  \"candidateDigest\" text NOT NULL,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"evaluationAt\" timestamptz NOT NULL,\n  \"gateInput\" json NOT NULL,\n  \"gateInputDigest\" text NOT NULL,\n  \"hopIndex\" int4 NOT NULL,\n  \"manifest\" json NOT NULL,\n  \"manifestDigest\" text NOT NULL,\n  \"partition\" json NOT NULL,\n  \"shipmentId\" text NOT NULL,\n  PRIMARY KEY (\"assemblyId\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"evidenceAssembly\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"evidenceAssembly\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.evidenceAssembly.ea_hop_evaluation_ee1ae48d",
+    "label": "Create index \"ea_hop_evaluation_ee1ae48d\" on \"evidenceAssembly\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ea_hop_evaluation_ee1ae48d",
+        "table": "evidenceAssembly"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ea_hop_evaluation_ee1ae48d\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ea_hop_evaluation_ee1ae48d\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ea_hop_evaluation_ee1ae48d\"",
+        "sql": "CREATE UNIQUE INDEX \"ea_hop_evaluation_ee1ae48d\" ON \"public\".\"evidenceAssembly\" (\"shipmentId\", \"hopIndex\", \"evaluationAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ea_hop_evaluation_ee1ae48d\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ea_hop_evaluation_ee1ae48d\""
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,119 @@
+[
+  {
+    "id": "table.deviceBinding",
+    "label": "Create table \"deviceBinding\"",
+    "summary": "Creates table \"deviceBinding\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "deviceBinding"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"deviceBinding\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"deviceBinding\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"deviceBinding\"",
+        "sql": "CREATE TABLE \"public\".\"deviceBinding\" (\n  \"bindingId\" text NOT NULL,\n  \"canonicalDeviceRef\" text NOT NULL,\n  \"createdAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"prevRecordHash\" text,\n  \"reason\" text,\n  \"recordedAt\" timestamptz DEFAULT (now()) NOT NULL,\n  \"registeredBy\" text NOT NULL,\n  \"registryVersion\" int8 NOT NULL,\n  \"scopeKind\" text NOT NULL,\n  \"scopeRef\" text NOT NULL,\n  \"supersedesBindingId\" text,\n  \"validFrom\" timestamptz NOT NULL,\n  \"validTo\" timestamptz,\n  PRIMARY KEY (\"bindingId\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"deviceBinding\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"deviceBinding\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.deviceBinding.db_device_version_184ab87c",
+    "label": "Create index \"db_device_version_184ab87c\" on \"deviceBinding\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "db_device_version_184ab87c",
+        "table": "deviceBinding"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"db_device_version_184ab87c\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"db_device_version_184ab87c\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"db_device_version_184ab87c\"",
+        "sql": "CREATE INDEX \"db_device_version_184ab87c\" ON \"public\".\"deviceBinding\" (\"canonicalDeviceRef\", \"registryVersion\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"db_device_version_184ab87c\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"db_device_version_184ab87c\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.deviceBinding.db_registry_version_a2abf53a",
+    "label": "Create index \"db_registry_version_a2abf53a\" on \"deviceBinding\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "db_registry_version_a2abf53a",
+        "table": "deviceBinding"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"db_registry_version_a2abf53a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"db_registry_version_a2abf53a\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"db_registry_version_a2abf53a\"",
+        "sql": "CREATE UNIQUE INDEX \"db_registry_version_a2abf53a\" ON \"public\".\"deviceBinding\" (\"registryVersion\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"db_registry_version_a2abf53a\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"db_registry_version_a2abf53a\""
+        ]
+      }
+    ]
+  }
+]

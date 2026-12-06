@@ -1,0 +1,286 @@
+[
+  {
+    "id": "column.public.measurementIngest.bindingVerdict",
+    "label": "Add column \"bindingVerdict\" to \"measurementIngest\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "bindingVerdict",
+        "table": "measurementIngest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"bindingVerdict\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "measurementIngest",
+          "bindingVerdict"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"bindingVerdict\"",
+        "sql": "ALTER TABLE \"public\".\"measurementIngest\" ADD COLUMN \"bindingVerdict\" text DEFAULT 'NOT_EVALUATED' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"bindingVerdict\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "measurementIngest",
+          "bindingVerdict"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.measurementIngest.signatureVerdict",
+    "label": "Add column \"signatureVerdict\" to \"measurementIngest\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "signatureVerdict",
+        "table": "measurementIngest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"signatureVerdict\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "measurementIngest",
+          "signatureVerdict"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"signatureVerdict\"",
+        "sql": "ALTER TABLE \"public\".\"measurementIngest\" ADD COLUMN \"signatureVerdict\" text DEFAULT 'NOT_EVALUATED' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"signatureVerdict\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "measurementIngest",
+          "signatureVerdict"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.measurementIngest.temporalVerdict",
+    "label": "Add column \"temporalVerdict\" to \"measurementIngest\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "temporalVerdict",
+        "table": "measurementIngest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"temporalVerdict\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "measurementIngest",
+          "temporalVerdict"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"temporalVerdict\"",
+        "sql": "ALTER TABLE \"public\".\"measurementIngest\" ADD COLUMN \"temporalVerdict\" text DEFAULT 'NOT_EVALUATED' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"temporalVerdict\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "measurementIngest",
+          "temporalVerdict"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.measurementIngest.ingestSeq",
+    "label": "Add column \"ingestSeq\" to \"measurementIngest\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "ingestSeq",
+        "table": "measurementIngest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"ingestSeq\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "measurementIngest",
+          "ingestSeq"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"ingestSeq\"",
+        "sql": "ALTER TABLE \"public\".\"measurementIngest\" ADD COLUMN \"ingestSeq\" int8"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"ingestSeq\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "measurementIngest",
+          "ingestSeq"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.backfill-measurementIngest-ingestSeq",
+    "label": "Data transform: backfill-measurementIngest-ingestSeq",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check backfill-measurementIngest-ingestSeq has work to do",
+        "sql": "SELECT EXISTS (SELECT \"ingestId\" FROM \"public\".\"measurementIngest\" WHERE \"ingestSeq\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run backfill-measurementIngest-ingestSeq",
+        "sql": "UPDATE \"public\".\"measurementIngest\" AS mi SET \"ingestSeq\" = ordered.\"ingestSeq\" FROM (SELECT \"ingestId\", row_number() OVER (ORDER BY \"createdAt\", \"ingestId\") AS \"ingestSeq\" FROM \"public\".\"measurementIngest\") AS ordered WHERE mi.\"ingestId\" = ordered.\"ingestId\" AND mi.\"ingestSeq\" IS NULL",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify backfill-measurementIngest-ingestSeq resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"ingestId\" FROM \"public\".\"measurementIngest\" WHERE \"ingestSeq\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.measurementIngest.ingestSeq",
+    "label": "Set NOT NULL on \"measurementIngest\".\"ingestSeq\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "ingestSeq",
+        "table": "measurementIngest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"ingestSeq\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "measurementIngest",
+          "ingestSeq"
+        ]
+      },
+      {
+        "description": "ensure no NULL values in \"ingestSeq\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"measurementIngest\" WHERE \"ingestSeq\" IS NULL) AS \"result\"",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"ingestSeq\"",
+        "sql": "ALTER TABLE \"public\".\"measurementIngest\" ALTER COLUMN \"ingestSeq\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"ingestSeq\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "measurementIngest",
+          "ingestSeq",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.measurementIngest.mi_ingest_seq_3462847f",
+    "label": "Create index \"mi_ingest_seq_3462847f\" on \"measurementIngest\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "mi_ingest_seq_3462847f",
+        "table": "measurementIngest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"mi_ingest_seq_3462847f\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mi_ingest_seq_3462847f\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"mi_ingest_seq_3462847f\"",
+        "sql": "CREATE UNIQUE INDEX \"mi_ingest_seq_3462847f\" ON \"public\".\"measurementIngest\" (\"ingestSeq\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"mi_ingest_seq_3462847f\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mi_ingest_seq_3462847f\""
+        ]
+      }
+    ]
+  }
+]

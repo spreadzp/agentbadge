@@ -3129,6 +3129,47 @@ model Artifact {
 // indexes; rejected rows are audit-only and never block resubmission.
 // Nullable identity fields allow schema-invalid rejection audits; the store
 // requires them for ACCEPTED rows as a structural invariant.
+// SLICE-244-3b: append-only device→shipment/asset binding registry.
+// No update/delete path exists — corrections are compensating records
+// (supersedesBindingId). registryVersion is the monotone commit-order log
+// position for as-of snapshot reads (A14 CAS fingerprint input).
+model DeviceBinding {
+  bindingId           String            @id
+  canonicalDeviceRef  String
+  scopeKind           String // shipment|asset — closed set enforced by store
+  scopeRef            String
+  validFrom           TimestamptzString
+  validTo             TimestamptzString?
+  registryVersion     BigInt
+  registeredBy        String
+  recordedAt          TimestamptzString @default(now())
+  reason              String?
+  supersedesBindingId String?
+  prevRecordHash      String?
+  createdAt           TimestamptzString @default(now())
+
+  @@index([registryVersion], unique: true, name: "db_registry_version")
+  @@index([canonicalDeviceRef, registryVersion], name: "db_device_version")
+}
+
+// SLICE-244-3 §9: append-only committed evaluation output. Exactly-once per
+// (shipmentId, hopIndex, evaluationAt); monotonic evaluationAt per hop.
+model EvidenceAssembly {
+  assemblyId       String            @id
+  shipmentId       String
+  hopIndex         Int
+  evaluationAt     TimestamptzString
+  manifestDigest   String
+  gateInputDigest  String
+  candidateDigest  String
+  manifest         Json
+  partition        Json
+  gateInput        Json
+  createdAt        TimestamptzString @default(now())
+
+  @@index([shipmentId, hopIndex, evaluationAt], unique: true, name: "ea_hop_evaluation")
+}
+
 model MeasurementIngest {
   ingestId           String            @id
   artifactDigest     String? // → Artifact.digest (index-only reference)
@@ -3136,10 +3177,14 @@ model MeasurementIngest {
   canonicalDeviceRef String?
   property           String?
   sequenceNumber     BigInt?
+  ingestSeq          BigInt            @default(autoincrement())
   observedAt         TimestamptzString?
   receivedAt         TimestamptzString @default(now())
   declaredTrustLevel String?
   assessedTrustLevel String?
+  signatureVerdict   String            @default("NOT_EVALUATED")
+  bindingVerdict     String            @default("NOT_EVALUATED")
+  temporalVerdict    String            @default("NOT_EVALUATED")
   status             String // ACCEPTED|REJECTED — closed set enforced by store
   rejectCode         String?
   rejectReason       String?
@@ -3147,6 +3192,7 @@ model MeasurementIngest {
   createdAt          TimestamptzString @default(now())
 
   @@index([artifactDigest], name: "mi_artifact_digest")
+  @@index([ingestSeq], unique: true, name: "mi_ingest_seq")
   @@index([tenant, canonicalDeviceRef, property, receivedAt], name: "mi_sequence_received")
   @@index([status, receivedAt], name: "mi_status_received")
   @@index([artifactDigest], unique: true, where: "(\"status\" = 'ACCEPTED')", name: "mi_accepted_artifact_digest")

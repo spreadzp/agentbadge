@@ -1,0 +1,46 @@
+[
+  {
+    "id": "compat.measurementIngest-ingestSeq-bigserial",
+    "label": "Retrofit BIGSERIAL semantics on measurementIngest.ingestSeq",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "ingestSeq has no sequence-backed default yet",
+        "sql": "SELECT NOT EXISTS (\n  SELECT 1\n  FROM pg_attribute a\n  JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum\n  WHERE a.attrelid = '\"measurementIngest\"'::regclass\n    AND a.attname = 'ingestSeq'\n    AND pg_get_expr(d.adbin, d.adrelid) LIKE 'nextval(%'\n) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Create the serial sequence",
+        "sql": "CREATE SEQUENCE IF NOT EXISTS \"measurementIngest_ingestSeq_seq\"",
+        "params": []
+      },
+      {
+        "description": "Anchor the sequence above the current maximum",
+        "sql": "SELECT setval(\n  '\"measurementIngest_ingestSeq_seq\"',\n  GREATEST(COALESCE((SELECT max(\"ingestSeq\") FROM \"measurementIngest\"), 0), 0) + 1,\n  false\n)",
+        "params": []
+      },
+      {
+        "description": "Attach the serial-style default",
+        "sql": "ALTER TABLE \"measurementIngest\"\n  ALTER COLUMN \"ingestSeq\" SET DEFAULT nextval('\"measurementIngest_ingestSeq_seq\"'::regclass)",
+        "params": []
+      },
+      {
+        "description": "Bind sequence ownership to the column (BIGSERIAL semantics)",
+        "sql": "ALTER SEQUENCE \"measurementIngest_ingestSeq_seq\"\n  OWNED BY \"measurementIngest\".\"ingestSeq\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "ingestSeq carries a nextval default",
+        "sql": "SELECT EXISTS (\n  SELECT 1\n  FROM pg_attribute a\n  JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum\n  WHERE a.attrelid = '\"measurementIngest\"'::regclass\n    AND a.attname = 'ingestSeq'\n    AND pg_get_expr(d.adbin, d.adrelid) LIKE 'nextval(%'\n) AS ok",
+        "params": []
+      }
+    ]
+  }
+]

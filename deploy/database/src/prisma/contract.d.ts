@@ -34,7 +34,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'881975cb94269a5e278fee464166bbbf708f435c792e01a2f6e321b0e2987993'>;
+  StorageHashBase<'2d1077252e9d9018c857543ddfc10acae90074322c7107427401ed06c772e4c1'>;
 export type ExecutionHash =
   ExecutionHashBase<'a52a613bb47c87e8346c61e3c47dfb3ecfbd5af5739b97d7ca1e13ca760807d4'>;
 export type ProfileHash =
@@ -783,6 +783,21 @@ export type FieldOutputTypes = {
       readonly createdAtMs: CodecTypes['pg/int8@1']['output'];
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
+    readonly DeviceBinding: {
+      readonly bindingId: CodecTypes['pg/text@1']['output'];
+      readonly canonicalDeviceRef: CodecTypes['pg/text@1']['output'];
+      readonly scopeKind: CodecTypes['pg/text@1']['output'];
+      readonly scopeRef: CodecTypes['pg/text@1']['output'];
+      readonly validFrom: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly validTo: CodecTypes['pg/timestamptz-string@1']['output'] | null;
+      readonly registryVersion: CodecTypes['pg/int8@1']['output'];
+      readonly registeredBy: CodecTypes['pg/text@1']['output'];
+      readonly recordedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly reason: CodecTypes['pg/text@1']['output'] | null;
+      readonly supersedesBindingId: CodecTypes['pg/text@1']['output'] | null;
+      readonly prevRecordHash: CodecTypes['pg/text@1']['output'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
     readonly Dispute: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly subjectType: CodecTypes['pg/text@1']['output'];
@@ -912,6 +927,19 @@ export type FieldOutputTypes = {
       readonly at: CodecTypes['pg/int8@1']['output'] | null;
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    };
+    readonly EvidenceAssembly: {
+      readonly assemblyId: CodecTypes['pg/text@1']['output'];
+      readonly shipmentId: CodecTypes['pg/text@1']['output'];
+      readonly hopIndex: CodecTypes['pg/int4@1']['output'];
+      readonly evaluationAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly manifestDigest: CodecTypes['pg/text@1']['output'];
+      readonly gateInputDigest: CodecTypes['pg/text@1']['output'];
+      readonly candidateDigest: CodecTypes['pg/text@1']['output'];
+      readonly manifest: CodecTypes['pg/json@1']['output'];
+      readonly partition: CodecTypes['pg/json@1']['output'];
+      readonly gateInput: CodecTypes['pg/json@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
     };
     readonly ExecutionJournalEntry: {
       readonly id: CodecTypes['pg/text@1']['output'];
@@ -1359,10 +1387,14 @@ export type FieldOutputTypes = {
       readonly canonicalDeviceRef: CodecTypes['pg/text@1']['output'] | null;
       readonly property: CodecTypes['pg/text@1']['output'] | null;
       readonly sequenceNumber: CodecTypes['pg/int8@1']['output'] | null;
+      readonly ingestSeq: CodecTypes['pg/int8@1']['output'];
       readonly observedAt: CodecTypes['pg/timestamptz-string@1']['output'] | null;
       readonly receivedAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly declaredTrustLevel: CodecTypes['pg/text@1']['output'] | null;
       readonly assessedTrustLevel: CodecTypes['pg/text@1']['output'] | null;
+      readonly signatureVerdict: CodecTypes['pg/text@1']['output'];
+      readonly bindingVerdict: CodecTypes['pg/text@1']['output'];
+      readonly temporalVerdict: CodecTypes['pg/text@1']['output'];
       readonly status: CodecTypes['pg/text@1']['output'];
       readonly rejectCode: CodecTypes['pg/text@1']['output'] | null;
       readonly rejectReason: CodecTypes['pg/text@1']['output'] | null;
@@ -2671,6 +2703,21 @@ export type FieldInputTypes = {
       readonly createdAtMs: CodecTypes['pg/int8@1']['input'];
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
+    readonly DeviceBinding: {
+      readonly bindingId: CodecTypes['pg/text@1']['input'];
+      readonly canonicalDeviceRef: CodecTypes['pg/text@1']['input'];
+      readonly scopeKind: CodecTypes['pg/text@1']['input'];
+      readonly scopeRef: CodecTypes['pg/text@1']['input'];
+      readonly validFrom: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly validTo: CodecTypes['pg/timestamptz-string@1']['input'] | null;
+      readonly registryVersion: CodecTypes['pg/int8@1']['input'];
+      readonly registeredBy: CodecTypes['pg/text@1']['input'];
+      readonly recordedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly reason: CodecTypes['pg/text@1']['input'] | null;
+      readonly supersedesBindingId: CodecTypes['pg/text@1']['input'] | null;
+      readonly prevRecordHash: CodecTypes['pg/text@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
     readonly Dispute: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly subjectType: CodecTypes['pg/text@1']['input'];
@@ -2800,6 +2847,19 @@ export type FieldInputTypes = {
       readonly at: CodecTypes['pg/int8@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+    };
+    readonly EvidenceAssembly: {
+      readonly assemblyId: CodecTypes['pg/text@1']['input'];
+      readonly shipmentId: CodecTypes['pg/text@1']['input'];
+      readonly hopIndex: CodecTypes['pg/int4@1']['input'];
+      readonly evaluationAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly manifestDigest: CodecTypes['pg/text@1']['input'];
+      readonly gateInputDigest: CodecTypes['pg/text@1']['input'];
+      readonly candidateDigest: CodecTypes['pg/text@1']['input'];
+      readonly manifest: CodecTypes['pg/json@1']['input'];
+      readonly partition: CodecTypes['pg/json@1']['input'];
+      readonly gateInput: CodecTypes['pg/json@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
     };
     readonly ExecutionJournalEntry: {
       readonly id: CodecTypes['pg/text@1']['input'];
@@ -3247,10 +3307,14 @@ export type FieldInputTypes = {
       readonly canonicalDeviceRef: CodecTypes['pg/text@1']['input'] | null;
       readonly property: CodecTypes['pg/text@1']['input'] | null;
       readonly sequenceNumber: CodecTypes['pg/int8@1']['input'] | null;
+      readonly ingestSeq: CodecTypes['pg/int8@1']['input'];
       readonly observedAt: CodecTypes['pg/timestamptz-string@1']['input'] | null;
       readonly receivedAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly declaredTrustLevel: CodecTypes['pg/text@1']['input'] | null;
       readonly assessedTrustLevel: CodecTypes['pg/text@1']['input'] | null;
+      readonly signatureVerdict: CodecTypes['pg/text@1']['input'];
+      readonly bindingVerdict: CodecTypes['pg/text@1']['input'];
+      readonly temporalVerdict: CodecTypes['pg/text@1']['input'];
       readonly status: CodecTypes['pg/text@1']['input'];
       readonly rejectCode: CodecTypes['pg/text@1']['input'] | null;
       readonly rejectReason: CodecTypes['pg/text@1']['input'] | null;
@@ -4559,6 +4623,21 @@ export type StorageColumnTypes = {
       readonly source: CodecTypes['pg/text@1']['output'];
       readonly sourceRef: CodecTypes['pg/text@1']['output'] | null;
     };
+    readonly deviceBinding: {
+      readonly bindingId: CodecTypes['pg/text@1']['output'];
+      readonly canonicalDeviceRef: CodecTypes['pg/text@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly prevRecordHash: CodecTypes['pg/text@1']['output'] | null;
+      readonly reason: CodecTypes['pg/text@1']['output'] | null;
+      readonly recordedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly registeredBy: CodecTypes['pg/text@1']['output'];
+      readonly registryVersion: CodecTypes['pg/int8@1']['output'];
+      readonly scopeKind: CodecTypes['pg/text@1']['output'];
+      readonly scopeRef: CodecTypes['pg/text@1']['output'];
+      readonly supersedesBindingId: CodecTypes['pg/text@1']['output'] | null;
+      readonly validFrom: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly validTo: CodecTypes['pg/timestamptz-string@1']['output'] | null;
+    };
     readonly dispute: {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly createdAtMs: CodecTypes['pg/int8@1']['output'];
@@ -4688,6 +4767,19 @@ export type StorageColumnTypes = {
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly venueId: CodecTypes['pg/text@1']['output'] | null;
       readonly wallet: CodecTypes['pg/text@1']['output'] | null;
+    };
+    readonly evidenceAssembly: {
+      readonly assemblyId: CodecTypes['pg/text@1']['output'];
+      readonly candidateDigest: CodecTypes['pg/text@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly evaluationAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly gateInput: CodecTypes['pg/json@1']['output'];
+      readonly gateInputDigest: CodecTypes['pg/text@1']['output'];
+      readonly hopIndex: CodecTypes['pg/int4@1']['output'];
+      readonly manifest: CodecTypes['pg/json@1']['output'];
+      readonly manifestDigest: CodecTypes['pg/text@1']['output'];
+      readonly partition: CodecTypes['pg/json@1']['output'];
+      readonly shipmentId: CodecTypes['pg/text@1']['output'];
     };
     readonly executionJournalEntry: {
       readonly attempt: CodecTypes['pg/int4@1']['output'];
@@ -5131,10 +5223,12 @@ export type StorageColumnTypes = {
     readonly measurementIngest: {
       readonly artifactDigest: CodecTypes['pg/text@1']['output'] | null;
       readonly assessedTrustLevel: CodecTypes['pg/text@1']['output'] | null;
+      readonly bindingVerdict: CodecTypes['pg/text@1']['output'];
       readonly canonicalDeviceRef: CodecTypes['pg/text@1']['output'] | null;
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly declaredTrustLevel: CodecTypes['pg/text@1']['output'] | null;
       readonly ingestId: CodecTypes['pg/text@1']['output'];
+      readonly ingestSeq: CodecTypes['pg/int8@1']['output'];
       readonly observedAt: CodecTypes['pg/timestamptz-string@1']['output'] | null;
       readonly payload: CodecTypes['pg/json@1']['output'] | null;
       readonly property: CodecTypes['pg/text@1']['output'] | null;
@@ -5142,7 +5236,9 @@ export type StorageColumnTypes = {
       readonly rejectCode: CodecTypes['pg/text@1']['output'] | null;
       readonly rejectReason: CodecTypes['pg/text@1']['output'] | null;
       readonly sequenceNumber: CodecTypes['pg/int8@1']['output'] | null;
+      readonly signatureVerdict: CodecTypes['pg/text@1']['output'];
       readonly status: CodecTypes['pg/text@1']['output'];
+      readonly temporalVerdict: CodecTypes['pg/text@1']['output'];
       readonly tenant: CodecTypes['pg/text@1']['output'];
     };
     readonly milestone: {
@@ -6447,6 +6543,21 @@ export type StorageColumnInputTypes = {
       readonly source: CodecTypes['pg/text@1']['input'];
       readonly sourceRef: CodecTypes['pg/text@1']['input'] | null;
     };
+    readonly deviceBinding: {
+      readonly bindingId: CodecTypes['pg/text@1']['input'];
+      readonly canonicalDeviceRef: CodecTypes['pg/text@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly prevRecordHash: CodecTypes['pg/text@1']['input'] | null;
+      readonly reason: CodecTypes['pg/text@1']['input'] | null;
+      readonly recordedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly registeredBy: CodecTypes['pg/text@1']['input'];
+      readonly registryVersion: CodecTypes['pg/int8@1']['input'];
+      readonly scopeKind: CodecTypes['pg/text@1']['input'];
+      readonly scopeRef: CodecTypes['pg/text@1']['input'];
+      readonly supersedesBindingId: CodecTypes['pg/text@1']['input'] | null;
+      readonly validFrom: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly validTo: CodecTypes['pg/timestamptz-string@1']['input'] | null;
+    };
     readonly dispute: {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly createdAtMs: CodecTypes['pg/int8@1']['input'];
@@ -6576,6 +6687,19 @@ export type StorageColumnInputTypes = {
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly venueId: CodecTypes['pg/text@1']['input'] | null;
       readonly wallet: CodecTypes['pg/text@1']['input'] | null;
+    };
+    readonly evidenceAssembly: {
+      readonly assemblyId: CodecTypes['pg/text@1']['input'];
+      readonly candidateDigest: CodecTypes['pg/text@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly evaluationAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly gateInput: CodecTypes['pg/json@1']['input'];
+      readonly gateInputDigest: CodecTypes['pg/text@1']['input'];
+      readonly hopIndex: CodecTypes['pg/int4@1']['input'];
+      readonly manifest: CodecTypes['pg/json@1']['input'];
+      readonly manifestDigest: CodecTypes['pg/text@1']['input'];
+      readonly partition: CodecTypes['pg/json@1']['input'];
+      readonly shipmentId: CodecTypes['pg/text@1']['input'];
     };
     readonly executionJournalEntry: {
       readonly attempt: CodecTypes['pg/int4@1']['input'];
@@ -7019,10 +7143,12 @@ export type StorageColumnInputTypes = {
     readonly measurementIngest: {
       readonly artifactDigest: CodecTypes['pg/text@1']['input'] | null;
       readonly assessedTrustLevel: CodecTypes['pg/text@1']['input'] | null;
+      readonly bindingVerdict: CodecTypes['pg/text@1']['input'];
       readonly canonicalDeviceRef: CodecTypes['pg/text@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly declaredTrustLevel: CodecTypes['pg/text@1']['input'] | null;
       readonly ingestId: CodecTypes['pg/text@1']['input'];
+      readonly ingestSeq: CodecTypes['pg/int8@1']['input'];
       readonly observedAt: CodecTypes['pg/timestamptz-string@1']['input'] | null;
       readonly payload: CodecTypes['pg/json@1']['input'] | null;
       readonly property: CodecTypes['pg/text@1']['input'] | null;
@@ -7030,7 +7156,9 @@ export type StorageColumnInputTypes = {
       readonly rejectCode: CodecTypes['pg/text@1']['input'] | null;
       readonly rejectReason: CodecTypes['pg/text@1']['input'] | null;
       readonly sequenceNumber: CodecTypes['pg/int8@1']['input'] | null;
+      readonly signatureVerdict: CodecTypes['pg/text@1']['input'];
       readonly status: CodecTypes['pg/text@1']['input'];
+      readonly temporalVerdict: CodecTypes['pg/text@1']['input'];
       readonly tenant: CodecTypes['pg/text@1']['input'];
     };
     readonly milestone: {
@@ -9786,6 +9914,36 @@ export namespace Models {
     updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     readonly [RelationKeys]?: never;
   };
+  export type public_DeviceBinding = {
+    bindingId: CodecTypes['pg/text@1']['output'];
+    canonicalDeviceRef: CodecTypes['pg/text@1']['output'];
+    scopeKind: CodecTypes['pg/text@1']['output'];
+    scopeRef: CodecTypes['pg/text@1']['output'];
+    validFrom: CodecTypes['pg/timestamptz-string@1']['output'];
+    validTo: CodecTypes['pg/timestamptz-string@1']['output'] | null;
+    registryVersion: CodecTypes['pg/int8@1']['output'];
+    registeredBy: CodecTypes['pg/text@1']['output'];
+    recordedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    reason: CodecTypes['pg/text@1']['output'] | null;
+    supersedesBindingId: CodecTypes['pg/text@1']['output'] | null;
+    prevRecordHash: CodecTypes['pg/text@1']['output'] | null;
+    createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_EvidenceAssembly = {
+    assemblyId: CodecTypes['pg/text@1']['output'];
+    shipmentId: CodecTypes['pg/text@1']['output'];
+    hopIndex: CodecTypes['pg/int4@1']['output'];
+    evaluationAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    manifestDigest: CodecTypes['pg/text@1']['output'];
+    gateInputDigest: CodecTypes['pg/text@1']['output'];
+    candidateDigest: CodecTypes['pg/text@1']['output'];
+    manifest: CodecTypes['pg/json@1']['output'];
+    partition: CodecTypes['pg/json@1']['output'];
+    gateInput: CodecTypes['pg/json@1']['output'];
+    createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
   export type public_MeasurementIngest = {
     ingestId: CodecTypes['pg/text@1']['output'];
     artifactDigest: CodecTypes['pg/text@1']['output'] | null;
@@ -9793,10 +9951,14 @@ export namespace Models {
     canonicalDeviceRef: CodecTypes['pg/text@1']['output'] | null;
     property: CodecTypes['pg/text@1']['output'] | null;
     sequenceNumber: CodecTypes['pg/int8@1']['output'] | null;
+    ingestSeq: CodecTypes['pg/int8@1']['output'];
     observedAt: CodecTypes['pg/timestamptz-string@1']['output'] | null;
     receivedAt: CodecTypes['pg/timestamptz-string@1']['output'];
     declaredTrustLevel: CodecTypes['pg/text@1']['output'] | null;
     assessedTrustLevel: CodecTypes['pg/text@1']['output'] | null;
+    signatureVerdict: CodecTypes['pg/text@1']['output'];
+    bindingVerdict: CodecTypes['pg/text@1']['output'];
+    temporalVerdict: CodecTypes['pg/text@1']['output'];
     status: CodecTypes['pg/text@1']['output'];
     rejectCode: CodecTypes['pg/text@1']['output'] | null;
     rejectReason: CodecTypes['pg/text@1']['output'] | null;
@@ -9968,6 +10130,8 @@ export declare const models: {
     AssetExternalReference: Models.public_AssetExternalReference;
     AssetRelationship: Models.public_AssetRelationship;
     Artifact: Models.public_Artifact;
+    DeviceBinding: Models.public_DeviceBinding;
+    EvidenceAssembly: Models.public_EvidenceAssembly;
     MeasurementIngest: Models.public_MeasurementIngest;
     Delegation: Models.public_Delegation;
   };
@@ -13384,6 +13548,94 @@ type ContractBase = Omit<
               ];
               foreignKeys: readonly [];
             };
+            readonly deviceBinding: {
+              columns: {
+                readonly bindingId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly canonicalDeviceRef: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly scopeKind: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly scopeRef: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly validFrom: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                };
+                readonly validTo: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: true;
+                };
+                readonly registryVersion: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                };
+                readonly registeredBy: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly recordedAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+                readonly reason: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly supersedesBindingId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly prevRecordHash: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['bindingId'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'db_registry_version_a2abf53a';
+                  readonly prefix: 'db_registry_version';
+                  readonly columns: readonly ['registryVersion'];
+                  readonly unique: true;
+                },
+                {
+                  readonly name: 'db_device_version_184ab87c';
+                  readonly prefix: 'db_device_version';
+                  readonly columns: readonly ['canonicalDeviceRef', 'registryVersion'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
             readonly dispute: {
               columns: {
                 readonly id: {
@@ -14183,6 +14435,77 @@ type ContractBase = Omit<
                   readonly prefix: 'event_venueId_at_idx';
                   readonly columns: readonly ['venueId', 'at'];
                   readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
+            readonly evidenceAssembly: {
+              columns: {
+                readonly assemblyId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly shipmentId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly hopIndex: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly evaluationAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                };
+                readonly manifestDigest: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly gateInputDigest: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly candidateDigest: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly manifest: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly partition: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly gateInput: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['assemblyId'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'ea_hop_evaluation_ee1ae48d';
+                  readonly prefix: 'ea_hop_evaluation';
+                  readonly columns: readonly ['shipmentId', 'hopIndex', 'evaluationAt'];
+                  readonly unique: true;
                 },
               ];
               foreignKeys: readonly [];
@@ -16828,6 +17151,15 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/int8@1';
                   readonly nullable: true;
                 };
+                readonly ingestSeq: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                };
                 readonly observedAt: {
                   readonly nativeType: 'timestamptz';
                   readonly codecId: 'pg/timestamptz-string@1';
@@ -16848,6 +17180,33 @@ type ContractBase = Omit<
                   readonly nativeType: 'text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
+                };
+                readonly signatureVerdict: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'NOT_EVALUATED'>;
+                  };
+                };
+                readonly bindingVerdict: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'NOT_EVALUATED'>;
+                  };
+                };
+                readonly temporalVerdict: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'NOT_EVALUATED'>;
+                  };
                 };
                 readonly status: {
                   readonly nativeType: 'text';
@@ -16884,6 +17243,12 @@ type ContractBase = Omit<
                   readonly prefix: 'mi_artifact_digest';
                   readonly columns: readonly ['artifactDigest'];
                   readonly unique: false;
+                },
+                {
+                  readonly name: 'mi_ingest_seq_3462847f';
+                  readonly prefix: 'mi_ingest_seq';
+                  readonly columns: readonly ['ingestSeq'];
+                  readonly unique: true;
                 },
                 {
                   readonly name: 'mi_sequence_received_070423ad';
@@ -22054,6 +22419,14 @@ type ContractBase = Omit<
       readonly model: 'AssetRelationship';
     };
     readonly artifact: { readonly namespace: 'public' & NamespaceId; readonly model: 'Artifact' };
+    readonly deviceBinding: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'DeviceBinding';
+    };
+    readonly evidenceAssembly: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'EvidenceAssembly';
+    };
     readonly measurementIngest: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'MeasurementIngest';
@@ -25038,6 +25411,94 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly DeviceBinding: {
+            readonly fields: {
+              readonly bindingId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly canonicalDeviceRef: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly scopeKind: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly scopeRef: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly validFrom: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+              readonly validTo: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+              readonly registryVersion: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly registeredBy: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly recordedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+              readonly reason: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly supersedesBindingId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly prevRecordHash: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'deviceBinding';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly bindingId: { readonly column: 'bindingId' };
+                readonly canonicalDeviceRef: { readonly column: 'canonicalDeviceRef' };
+                readonly scopeKind: { readonly column: 'scopeKind' };
+                readonly scopeRef: { readonly column: 'scopeRef' };
+                readonly validFrom: { readonly column: 'validFrom' };
+                readonly validTo: { readonly column: 'validTo' };
+                readonly registryVersion: { readonly column: 'registryVersion' };
+                readonly registeredBy: { readonly column: 'registeredBy' };
+                readonly recordedAt: { readonly column: 'recordedAt' };
+                readonly reason: { readonly column: 'reason' };
+                readonly supersedesBindingId: { readonly column: 'supersedesBindingId' };
+                readonly prevRecordHash: { readonly column: 'prevRecordHash' };
+                readonly createdAt: { readonly column: 'createdAt' };
+              };
+            };
+          };
           readonly Dispute: {
             readonly fields: {
               readonly id: {
@@ -25755,6 +26216,78 @@ type ContractBase = Omit<
                 readonly at: { readonly column: 'at' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
+          readonly EvidenceAssembly: {
+            readonly fields: {
+              readonly assemblyId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly shipmentId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly hopIndex: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly evaluationAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+              readonly manifestDigest: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly gateInputDigest: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly candidateDigest: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly manifest: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly partition: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly gateInput: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-string@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'evidenceAssembly';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly assemblyId: { readonly column: 'assemblyId' };
+                readonly shipmentId: { readonly column: 'shipmentId' };
+                readonly hopIndex: { readonly column: 'hopIndex' };
+                readonly evaluationAt: { readonly column: 'evaluationAt' };
+                readonly manifestDigest: { readonly column: 'manifestDigest' };
+                readonly gateInputDigest: { readonly column: 'gateInputDigest' };
+                readonly candidateDigest: { readonly column: 'candidateDigest' };
+                readonly manifest: { readonly column: 'manifest' };
+                readonly partition: { readonly column: 'partition' };
+                readonly gateInput: { readonly column: 'gateInput' };
+                readonly createdAt: { readonly column: 'createdAt' };
               };
             };
           };
@@ -28282,6 +28815,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
               };
+              readonly ingestSeq: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
               readonly observedAt: {
                 readonly nullable: true;
                 readonly type: {
@@ -28302,6 +28839,18 @@ type ContractBase = Omit<
               };
               readonly assessedTrustLevel: {
                 readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly signatureVerdict: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly bindingVerdict: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly temporalVerdict: {
+                readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly status: {
@@ -28339,10 +28888,14 @@ type ContractBase = Omit<
                 readonly canonicalDeviceRef: { readonly column: 'canonicalDeviceRef' };
                 readonly property: { readonly column: 'property' };
                 readonly sequenceNumber: { readonly column: 'sequenceNumber' };
+                readonly ingestSeq: { readonly column: 'ingestSeq' };
                 readonly observedAt: { readonly column: 'observedAt' };
                 readonly receivedAt: { readonly column: 'receivedAt' };
                 readonly declaredTrustLevel: { readonly column: 'declaredTrustLevel' };
                 readonly assessedTrustLevel: { readonly column: 'assessedTrustLevel' };
+                readonly signatureVerdict: { readonly column: 'signatureVerdict' };
+                readonly bindingVerdict: { readonly column: 'bindingVerdict' };
+                readonly temporalVerdict: { readonly column: 'temporalVerdict' };
                 readonly status: { readonly column: 'status' };
                 readonly rejectCode: { readonly column: 'rejectCode' };
                 readonly rejectReason: { readonly column: 'rejectReason' };
