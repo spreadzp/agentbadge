@@ -13,7 +13,8 @@ export type Surface =
   | "keeperhub"
   | "eaas"
   | "bstock"
-  | "venue";
+  | "venue"
+  | "hedera";
 
 export type Pricing =
   | "per_call"
@@ -57,6 +58,10 @@ export interface ServiceSku {
    *  required[] of input_schema. */
   input_example?: Record<string, unknown>;
   output_example?: Record<string, unknown>;
+  /** Machine-readable capability labels for market-feed/discovery consumers. */
+  capabilities?: string[];
+  /** Advertised readiness state; disabled deployments remain visible but explicit. */
+  readiness_status?: "advertised" | "disabled";
   auth: SkuAuth;
   free_tier?: { limit: string; note: string };
   /** False when the backing surface is disabled in this deployment. */

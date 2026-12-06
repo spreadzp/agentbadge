@@ -1,0 +1,61 @@
+{
+  "name": "@agentbadge/x402-hedera",
+  "version": "0.1.0",
+  "description": "Typed Hedera x402 integration for Hono services and payer agents \u2014 thin adapter over @x402/* for Blocky402-compatible facilitators",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./agent-account": {
+      "types": "./dist/agent-account.d.ts",
+      "import": "./dist/agent-account.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "author": "AgentBadge",
+  "license": "MIT",
+  "keywords": [
+    "x402",
+    "hedera",
+    "hbar",
+    "payments",
+    "agents",
+    "hono"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run build && npm test",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hiero-ledger/sdk": "2.90.1",
+    "@x402/core": "2.32.0",
+    "@x402/fetch": "2.32.0",
+    "@x402/hedera": "2.32.0",
+    "@x402/hono": "2.32.0"
+  },
+  "peerDependencies": {
+    "hono": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "hono": "4.12.32",
+    "typescript": "^5.9.0",
+    "vitest": "^3.0.0"
+  }
+}

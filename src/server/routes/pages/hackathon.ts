@@ -7,6 +7,7 @@ import { KeeperHubHackathonPage } from "../../../views/landing/keeperhub-hackath
 import { AIBuildersHackathonPage } from "../../../views/landing/ai-builders-hackathon-page";
 import { FxDeltaHackathonPage } from "../../../views/landing/hackathon/fxdelta";
 import { AgentAllowanceHackathonPage } from "../../../views/landing/hackathon/agentallowance";
+import { AgenticMarketsHackathonPage } from "../../../views/landing/hackathon/agentic-markets";
 import { PageMeta as PageMetaRegistry } from "../../lib/page-meta";
 import { pageCoreSchemas, softwareApplicationLd, webPageLd, breadcrumbFor } from "../../lib/json-ld";
 import { getConfig } from "../../../config/env";
@@ -25,7 +26,7 @@ export const hackathonRoutes = new Hono();
 const NAME_PATTERN = /^[a-z0-9-]+$/;
 
 // Known hackathon names (extended in subsequent slices)
-const KNOWN_HACKATHONS = new Set(["webmcp", "datahub", "attestcoin", "ctc", "keeperhub", "ai-builders", "fxdelta", "agent-allowance"]);
+const KNOWN_HACKATHONS = new Set(["webmcp", "datahub", "attestcoin", "ctc", "keeperhub", "ai-builders", "fxdelta", "agent-allowance", "agentic-markets"]);
 
 hackathonRoutes.get("/hackathon/:name", async (c) => {
   const name = c.req.param("name");
@@ -62,6 +63,8 @@ hackathonRoutes.get("/hackathon/:name", async (c) => {
     content = FxDeltaHackathonPage().toString();
   } else if (name === "agent-allowance") {
     content = AgentAllowanceHackathonPage().toString();
+  } else if (name === "agentic-markets") {
+    content = AgenticMarketsHackathonPage().toString();
   } else {
     content = '<main><section class="hero"><h1>Hackathon</h1><p>Page not found.</p></section></main>';
   }

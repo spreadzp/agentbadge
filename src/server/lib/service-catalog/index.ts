@@ -16,6 +16,7 @@ import { keeperhubSkus } from "./entries/keeperhub";
 import { eaasSkus } from "./entries/eaas";
 import { bstockSkus } from "./entries/bstock";
 import { venueSkus } from "./entries/venue";
+import { hederaCommerceSkus } from "./entries/hedera-commerce";
 import { freeEntries } from "./entries/free";
 
 export type { ServiceSku, Surface, Pricing, SkuAuth, FreeEndpoint } from "./types";
@@ -33,6 +34,7 @@ export function allSkus(src: CatalogSources = defaultSources()): ServiceSku[] {
     ...eaasSkus(src.eaas),
     ...bstockSkus(src.bstock),
     ...venueSkus(src.venue),
+    ...hederaCommerceSkus(src.hederaCommerce ?? { enabled: false }),
   ];
 }
 

@@ -26,6 +26,7 @@ import { loadMcpAbuse } from "./mcp-abuse";
 import { loadScanPacks } from "./scan-packs";
 import { loadRequestInbox } from "./request-inbox";
 import { loadIntel } from "./intel";
+import { loadHederaCommerce } from "./hedera-commerce";
 import { loadTrust, resetTrustConfigCache } from "./trust";
 import { loadSluzen } from "./sluzen";
 import type {
@@ -277,5 +278,6 @@ export function loadConfig(): AppConfig {
     processRuntime,
     policyEngine,
     qualityGate,
+    hederaCommerce: loadHederaCommerce(),
   };
 }

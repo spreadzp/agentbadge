@@ -226,6 +226,8 @@ export type { PolicyEngineEnvConfig } from "./policy-engine-types";
 import type { PolicyEngineEnvConfig } from "./policy-engine-types";
 export type { QualityGateEnvConfig } from "./quality-gate-types";
 import type { QualityGateEnvConfig } from "./quality-gate-types";
+export type { HederaCommerceEnvConfig } from "./hedera-commerce-types";
+import type { HederaCommerceEnvConfig } from "./hedera-commerce-types";
 export interface AppConfig {
   chainMode: ChainMode;
   hederaOperatorId: string;
@@ -272,4 +274,6 @@ export interface AppConfig {
   policyEngine?: PolicyEngineEnvConfig;
   /** EPIC-244 — present only when QUALITY_GATE_ENABLED=true; absent = off. */
   qualityGate?: QualityGateEnvConfig;
+  /** EPIC-283 — Hedera x402 commerce namespace; feature-local config error never blocks unrelated routes. */
+  hederaCommerce: HederaCommerceEnvConfig;
 }

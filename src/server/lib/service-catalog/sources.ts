@@ -41,6 +41,7 @@ export interface CatalogSources {
   };
   bstock: { enabled: boolean; pass_price_usd: string; pass_days: number };
   venue: { enabled: boolean; monthly_usd: string };
+  hederaCommerce?: { enabled: boolean };
 }
 
 /** "$x.xx" or "x.xx" → "x.xx". */
@@ -108,6 +109,9 @@ export function defaultSources(): CatalogSources {
     venue: {
       enabled: true,
       monthly_usd: atomicToUsd(venueMonthlyPriceAtomic()),
+    },
+    hederaCommerce: {
+      enabled: cfg.hederaCommerce?.enabled ?? false,
     },
   };
 }

@@ -1,0 +1,14 @@
+{
+  "name": "hedera-agent-buyer-example",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Judge quickstart: buy a real x402-paid service on Hedera testnet in ~5 minutes",
+  "type": "module",
+  "scripts": {
+    "inspect": "bun src/inspect.ts",
+    "buy": "bun src/buy.ts"
+  },
+  "dependencies": {
+    "@agentbadge/x402-hedera": "file:../../packages/x402-hedera"
+  }
+}

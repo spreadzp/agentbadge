@@ -27,6 +27,7 @@ const surfaceEnum = z.enum([
   "eaas",
   "bstock",
   "venue",
+  "hedera",
 ]);
 
 const skuSchema = z.object({

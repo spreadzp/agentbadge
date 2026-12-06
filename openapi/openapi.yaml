@@ -2600,6 +2600,7 @@ paths:
                             - eaas
                             - bstock
                             - venue
+                            - hedera
                         name:
                           type: string
                         description:

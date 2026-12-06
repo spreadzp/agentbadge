@@ -2,6 +2,8 @@
 FROM oven/bun:1.3-slim AS css-builder
 WORKDIR /build
 COPY package.json bun.lock ./
+# EPIC-283: vendored SDK package — file: dependency must resolve in-build
+COPY packages ./packages
 RUN bun install tailwindcss@3 @tailwindcss/typography
 COPY tailwind.config.cjs ./
 RUN mkdir -p src/views src/server/routes
@@ -16,6 +18,8 @@ FROM oven/bun:1.3-slim
 WORKDIR /app
 
 COPY package.json bun.lock ./
+# EPIC-283: vendored SDK package — file: dependency must resolve in-build
+COPY packages ./packages
 # Prisma migration assets for fly.toml release_command (db migrate).
 # Tracked in-repo: refreshed by scripts/deploy.sh from packages/database —
 # commit the diff when the schema/migration graph changes (fixes CI builds,
