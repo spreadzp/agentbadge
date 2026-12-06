@@ -19,6 +19,7 @@ import {
 } from "./artifact-resolution";
 import { captureRegistryFingerprint, type RegistryFingerprint } from "./cas-fingerprint";
 import { deriveHopCustodyWindow } from "./custody-derivation";
+import { buildDisputeFacts, type DisputeResolutionFact } from "./dispute-facts";
 import type { CustodyWindow } from "./custody-windows";
 import { buildCandidatePartition } from "./membership";
 import { buildPartitionAudit } from "./partition-audit";
@@ -71,6 +72,7 @@ export type AssemblyOutcome =
       quarantinedReasonCounts: Record<string, number>;
       registryFingerprint: RegistryFingerprint;
       custodyWindow?: CustodyWindow;
+      disputeResolutionFacts: DisputeResolutionFact[];
     }
   | { kind: "retryable_abort"; reason: string }
   | { kind: "terminal_error"; reason: string };
@@ -223,15 +225,13 @@ export async function assembleEvidence(args: AssembleArgs): Promise<AssemblyOutc
     }
   }
 
-  const disputeFacts = events
-    .filter((e) => e.verdictSlot?.verdict === "fail" && e.verdictSlot.hopIndex === args.hopIndex)
-    .map((e) => ({
-      disputeId: `disp:${e.eventId}`,
-      subjectId: args.subject.subjectId,
-      status: "active" as const,
-      disputeType: "canonical_verdict_fail",
-      actor: "canonical-verdict",
-    }));
+  const disputeBuild = buildDisputeFacts({
+    events,
+    hopIndex: args.hopIndex,
+    subjectId: args.subject.subjectId,
+  });
+  if (disputeBuild.kind !== "built") return disputeBuild;
+  const { disputeFacts, resolutionFacts: disputeResolutionFacts } = disputeBuild;
 
   const gateInput = {
     gateInputSchemaVersion: "1" as const,
@@ -275,5 +275,6 @@ export async function assembleEvidence(args: AssembleArgs): Promise<AssemblyOutc
     quarantinedReasonCounts,
     registryFingerprint,
     custodyWindow,
+    disputeResolutionFacts,
   };
 }

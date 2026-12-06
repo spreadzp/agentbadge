@@ -72,6 +72,15 @@ export interface CanonicalEventSnapshot {
   /** Canonical per-hop verdict slot when present (A16): verify outcome or
    *  pre-payment disputeHop fail writes the SAME slot. */
   verdictSlot?: { hopIndex: number; verdict: string } | null;
+  /** Manual-ops resolution record seam (A17). outcome is raw at the seam and
+   *  validated against the closed enum by the assembler; writer implementation
+   *  belongs to 244-7. */
+  resolutionSlot?: {
+    resolutionId: string;
+    disputeId: string;
+    hopIndex: number;
+    outcome: string;
+  } | null;
 }
 
 export type ArtifactBytesResult =

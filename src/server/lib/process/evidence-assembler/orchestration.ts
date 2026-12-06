@@ -91,11 +91,12 @@ export async function assembleAndPersist(args: AssembleAndPersistArgs): Promise<
       counts?: Record<string, number>;
       quarantinedReasonCounts?: Record<string, number>;
       registryFingerprint?: Extract<PersistOutcome, { kind: "assembled" }>["registryFingerprint"];
+      disputeResolutionFacts?: Extract<PersistOutcome, { kind: "assembled" }>["disputeResolutionFacts"];
     };
-    if (!persistedPartition.registryFingerprint) {
+    if (!persistedPartition.registryFingerprint || !persistedPartition.disputeResolutionFacts) {
       return {
         kind: "terminal_error",
-        reason: "persisted assembly missing registry fingerprint — storage contract corruption",
+        reason: "persisted assembly missing registry fingerprint or dispute resolution facts — storage contract corruption",
       };
     }
     return {
@@ -110,6 +111,7 @@ export async function assembleAndPersist(args: AssembleAndPersistArgs): Promise<
       partitionCounts: persistedPartition.counts ?? {},
       quarantinedReasonCounts: persistedPartition.quarantinedReasonCounts ?? {},
       registryFingerprint: persistedPartition.registryFingerprint,
+      disputeResolutionFacts: persistedPartition.disputeResolutionFacts,
       evaluationAt,
       reusedPersistedInput: true,
     };
@@ -141,6 +143,7 @@ export async function assembleAndPersist(args: AssembleAndPersistArgs): Promise<
         counts: outcome.partitionCounts,
         quarantinedReasonCounts: outcome.quarantinedReasonCounts,
         registryFingerprint: outcome.registryFingerprint,
+        disputeResolutionFacts: outcome.disputeResolutionFacts,
       },
       gateInput: outcome.gateInput,
     });

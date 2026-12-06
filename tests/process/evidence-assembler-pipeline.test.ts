@@ -1,96 +1,15 @@
-/** SLICE-244-3 §9/§6/§10 golden: pipeline orchestration — GateInput assembly,
- *  core schema validation, digest stability, revocation overlay, dispute facts. */
+/** SLICE-244-3 §9/§6 golden: core pipeline assembly, artifact outcomes,
+ *  digest stability, CAS fingerprint, temporal aborts, revocation overlay. */
 import { describe, expect, it } from "vitest";
 
 import { assembleEvidence } from "../../src/server/lib/process/evidence-assembler/assemble";
-import { InMemoryEvidenceProvider } from "../../src/server/lib/process/evidence-assembler/provider";
-import { jcsCanonical, keccak256Hex } from "../../src/server/lib/process/measurement/canonical";
-
-const DEVICE_REF = jcsCanonical({ type: "DEVICE", externalReferences: [{ namespace: "n", referenceType: "eip155:1", value: "0xaaa" }] });
-const OBS = {
-  schema: "measurement-observation/1",
-  subjectAssetRef: { type: "ASSET", externalReferences: [{ namespace: "n", referenceType: "serial", value: "a" }] },
-  deviceRef: { type: "DEVICE", externalReferences: [{ namespace: "n", referenceType: "eip155:1", value: "0xaaa" }] },
-  property: "temperature",
-  value: "-2.500",
-  unit: "Cel",
-  observedAt: "2026-12-02T10:30:00.000Z",
-  sequenceNumber: 1,
-  signature: "0xsig",
-};
-const EVAL_AT = "2026-12-02T15:00:00.000Z";
-
-function setupProvider(options: { observedAt?: string; receivedAt?: string } = {}) {
-  const observedAt = options.observedAt ?? "2026-12-02T10:30:00.000Z";
-  const receivedAt = options.receivedAt ?? "2026-12-02T10:30:01.000Z";
-  const observation = { ...OBS, observedAt };
-  const digest = keccak256Hex(jcsCanonical(observation));
-  const provider = new InMemoryEvidenceProvider();
-  provider.addRow({
-    ingestId: "mi_1",
-    ingestSeq: 10n,
-    status: "ACCEPTED",
-    canonicalDeviceRef: DEVICE_REF,
-    rowProperty: "temperature",
-    artifactDigest: digest,
-    observedAt,
-    receivedAt,
-    signatureVerdict: "VALID",
-    bindingVerdict: "VALID",
-    temporalVerdict: "VALID",
-    assessedTrustLevel: "SIGNED_DEVICE",
-  });
-  provider.addArtifact(digest, jcsCanonical(observation), digest);
-  provider.setEvents([
-    { eventId: "ev_h0", eventSeq: 4, eventType: "handoff", hopIndex: 0, serverAppendAt: "2026-12-02T10:00:00.000Z" },
-  ]);
-  provider.setRegistry({
-    bindings: [{
-      bindingId: "b_1",
-      canonicalDeviceRef: DEVICE_REF,
-      scopeKind: "shipment",
-      scopeRef: "shipment-1",
-      validFrom: "2026-12-02T10:00:00.000Z",
-      validTo: null,
-      registryVersion: 1n,
-    }],
-    revocations: [],
-  });
-  return provider;
-}
-
-function baseArgs(provider: InMemoryEvidenceProvider) {
-  return {
-    provider,
-    shipmentId: "shipment-1",
-    hopIndex: 0,
-    eventLogHeadSeq: 10,
-    ingestWatermarkSeq: 100n,
-    registryVersion: 1n,
-    policyDigest: "0xpolicy",
-    assemblerVersion: "assembler/1",
-    configVersion: "config/1",
-    evaluationAt: EVAL_AT,
-    shipmentScope: { kind: "shipment" as const, ref: "shipment-1" },
-    subject: { subjectType: "shipment", subjectId: "shipment-1" },
-    policy: {
-      policyVersion: "pol/1",
-      rulesVersion: "rules/1",
-      constraints: [{
-        constraintId: "c_temp",
-        dimension: "temperature",
-        property: "temperature",
-        unit: "Cel",
-        min: "-5",
-        max: "0",
-        requiredVerifications: ["integrity" as const, "source_trust" as const],
-        onViolation: "reject" as const,
-      }],
-      requiredDimensions: ["temperature"],
-    },
-    nodeSkewBoundMs: 5_000,
-  };
-}
+import { jcsCanonical } from "../../src/server/lib/process/measurement/canonical";
+import {
+  baseArgs,
+  DEVICE_REF,
+  OBS,
+  setupProvider,
+} from "./evidence-assembler-pipeline-test-utils";
 
 describe("assembleEvidence pipeline", () => {
   it("happy path: row resolves into a core-schema-valid measurement; method is constant unreported", async () => {
@@ -156,68 +75,6 @@ describe("assembleEvidence pipeline", () => {
   });
 
 
-  it("custody derivation: canonical handoff events define the window — caller-supplied window cannot narrow it", async () => {
-    const provider = setupProvider();
-    const args = {
-      ...baseArgs(provider),
-      window: { fromMs: Date.parse("2026-12-02T11:00:00.000Z"), toMs: Date.parse("2026-12-02T12:00:00.000Z") },
-    };
-    const r = await assembleEvidence(args);
-    if (r.kind !== "assembled") throw new Error("expected assembled");
-    expect(r.gateInput.measurements).toHaveLength(1);
-    expect(r.custodyWindow).toMatchObject({
-      from: "2026-12-02T10:00:00.000Z",
-      to: EVAL_AT,
-    });
-  });
-
-  it("custody derivation: completed hop closes at the next handoff, not at evaluationAt", async () => {
-    const provider = setupProvider({
-      observedAt: "2026-12-02T12:30:00.000Z",
-      receivedAt: "2026-12-02T12:30:01.000Z",
-    });
-    provider.setEvents([
-      { eventId: "ev_h0", eventSeq: 4, eventType: "handoff", hopIndex: 0, serverAppendAt: "2026-12-02T10:00:00.000Z" },
-      { eventId: "ev_h1", eventSeq: 8, eventType: "handoff", hopIndex: 1, serverAppendAt: "2026-12-02T12:00:00.000Z" },
-    ]);
-    const r = await assembleEvidence(baseArgs(provider));
-    if (r.kind !== "assembled") throw new Error("expected assembled");
-    expect(r.gateInput.measurements).toHaveLength(0);
-    expect(r.partitionCounts.outside_window).toBe(1);
-    expect(r.custodyWindow?.to).toBe("2026-12-02T12:00:00.000Z");
-  });
-
-  it("custody derivation: missing canonical handoff dependency is a retryable abort, never a partial evaluation", async () => {
-    const provider = setupProvider();
-    provider.setEvents([]);
-    const r = await assembleEvidence(baseArgs(provider));
-    expect(r.kind).toBe("retryable_abort");
-  });
-
-  it("custody derivation: non-monotonic handoff serverAppendAt is terminal integrity error", async () => {
-    const provider = setupProvider();
-    provider.setEvents([
-      { eventId: "ev_h0", eventSeq: 4, eventType: "handoff", hopIndex: 0, serverAppendAt: "2026-12-02T12:00:00.000Z" },
-      { eventId: "ev_h1", eventSeq: 8, eventType: "handoff", hopIndex: 1, serverAppendAt: "2026-12-02T10:00:00.000Z" },
-    ]);
-    const r = await assembleEvidence(baseArgs(provider));
-    expect(r.kind).toBe("terminal_error");
-  });
-
-  it("custody derivation: pay events are not custody boundaries", async () => {
-    const provider = setupProvider({
-      observedAt: "2026-12-02T12:30:00.000Z",
-      receivedAt: "2026-12-02T12:30:01.000Z",
-    });
-    provider.setEvents([
-      { eventId: "ev_h0", eventSeq: 4, eventType: "handoff", hopIndex: 0, serverAppendAt: "2026-12-02T10:00:00.000Z" },
-      { eventId: "ev_pay0", eventSeq: 5, eventType: "pay", hopIndex: 0, serverAppendAt: "2026-12-02T12:00:00.000Z" },
-    ]);
-    const r = await assembleEvidence(baseArgs(provider));
-    if (r.kind !== "assembled") throw new Error("expected assembled");
-    expect(r.gateInput.measurements).toHaveLength(1);
-    expect(r.custodyWindow?.to).toBe(EVAL_AT);
-  });
 
   it("digest stability: identical snapshot inputs → bit-for-bit identical GateInput digest", async () => {
     const a = await assembleEvidence(baseArgs(setupProvider()));
@@ -342,18 +199,6 @@ describe("assembleEvidence pipeline", () => {
     expect(trustFact?.outcome).toBe("verified");
   });
 
-  it("dispute: canonical verdict slot fail → dispute fact disp:<eventId>; inconclusive opens nothing (A16)", async () => {
-    const provider = setupProvider();
-    provider.setEvents([
-      { eventId: "ev_h0", eventSeq: 4, eventType: "handoff", hopIndex: 0, serverAppendAt: "2026-12-02T10:00:00.000Z" },
-      { eventId: "ev_1", eventSeq: 6, eventType: "verify", serverAppendAt: "2026-12-02T11:00:00.000Z", verdictSlot: { hopIndex: 0, verdict: "fail" } },
-      { eventId: "ev_2", eventSeq: 7, eventType: "verify", serverAppendAt: "2026-12-02T11:05:00.000Z", verdictSlot: { hopIndex: 0, verdict: "inconclusive" } },
-    ]);
-    const r = await assembleEvidence(baseArgs(provider));
-    if (r.kind !== "assembled") throw new Error("expected assembled");
-    expect(r.gateInput.disputeFacts).toHaveLength(1);
-    expect(r.gateInput.disputeFacts[0]!.disputeId).toBe("disp:ev_1");
-  });
 
   it("decommission revocation is non-retroactive — rows received before it keep trust", async () => {
     const provider = setupProvider();
