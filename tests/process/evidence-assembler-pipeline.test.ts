@@ -1,0 +1,224 @@
+/** SLICE-244-3 §9/§6/§10 golden: pipeline orchestration — GateInput assembly,
+ *  core schema validation, digest stability, revocation overlay, dispute facts. */
+import { describe, expect, it } from "vitest";
+
+import { assembleEvidence } from "../../src/server/lib/process/evidence-assembler/assemble";
+import { InMemoryEvidenceProvider } from "../../src/server/lib/process/evidence-assembler/provider";
+import { jcsCanonical, keccak256Hex } from "../../src/server/lib/process/measurement/canonical";
+
+const DEVICE_REF = jcsCanonical({ type: "DEVICE", externalReferences: [{ namespace: "n", referenceType: "eip155:1", value: "0xaaa" }] });
+const OBS = {
+  schema: "measurement-observation/1",
+  subjectAssetRef: { type: "ASSET", externalReferences: [{ namespace: "n", referenceType: "serial", value: "a" }] },
+  deviceRef: { type: "DEVICE", externalReferences: [{ namespace: "n", referenceType: "eip155:1", value: "0xaaa" }] },
+  property: "temperature",
+  value: "-2.500",
+  unit: "Cel",
+  observedAt: "2026-12-02T10:30:00.000Z",
+  sequenceNumber: 1,
+  signature: "0xsig",
+};
+const DIGEST = keccak256Hex(jcsCanonical(OBS));
+const EVAL_AT = "2026-12-02T15:00:00.000Z";
+
+function setupProvider() {
+  const provider = new InMemoryEvidenceProvider();
+  provider.addRow({
+    ingestId: "mi_1",
+    ingestSeq: 10n,
+    status: "ACCEPTED",
+    canonicalDeviceRef: DEVICE_REF,
+    rowProperty: "temperature",
+    artifactDigest: DIGEST,
+    observedAt: "2026-12-02T10:30:00.000Z",
+    receivedAt: "2026-12-02T10:30:01.000Z",
+    signatureVerdict: "VALID",
+    bindingVerdict: "VALID",
+    temporalVerdict: "VALID",
+    assessedTrustLevel: "SIGNED_DEVICE",
+  });
+  provider.addArtifact(DIGEST, jcsCanonical(OBS), DIGEST);
+  provider.setRegistry({
+    bindings: [{
+      bindingId: "b_1",
+      canonicalDeviceRef: DEVICE_REF,
+      scopeKind: "shipment",
+      scopeRef: "shipment-1",
+      validFrom: "2026-12-02T10:00:00.000Z",
+      validTo: null,
+      registryVersion: 1n,
+    }],
+    revocations: [],
+  });
+  return provider;
+}
+
+function baseArgs(provider: InMemoryEvidenceProvider) {
+  return {
+    provider,
+    shipmentId: "shipment-1",
+    hopIndex: 0,
+    eventLogHeadSeq: 5,
+    ingestWatermarkSeq: 100n,
+    registryVersion: 1n,
+    policyDigest: "0xpolicy",
+    assemblerVersion: "assembler/1",
+    configVersion: "config/1",
+    evaluationAt: EVAL_AT,
+    window: { fromMs: Date.parse("2026-12-02T10:00:00.000Z"), toMs: Date.parse("2026-12-02T15:00:00.000Z") },
+    shipmentScope: { kind: "shipment" as const, ref: "shipment-1" },
+    subject: { subjectType: "shipment", subjectId: "shipment-1" },
+    policy: {
+      policyVersion: "pol/1",
+      rulesVersion: "rules/1",
+      constraints: [{
+        constraintId: "c_temp",
+        dimension: "temperature",
+        property: "temperature",
+        unit: "Cel",
+        min: "-5",
+        max: "0",
+        requiredVerifications: ["integrity" as const, "source_trust" as const],
+        onViolation: "reject" as const,
+      }],
+      requiredDimensions: ["temperature"],
+    },
+    nodeSkewBoundMs: 5_000,
+  };
+}
+
+describe("assembleEvidence pipeline", () => {
+  it("happy path: row resolves into a core-schema-valid measurement; method is constant unreported", async () => {
+    const r = await assembleEvidence(baseArgs(setupProvider()));
+    expect(r.kind).toBe("assembled");
+    if (r.kind !== "assembled") return;
+    expect(r.gateInput.measurements).toHaveLength(1);
+    const m = r.gateInput.measurements[0]!;
+    // core schema normalizes decimals to canonical form (-2.500 → -2.5)
+    expect(m.value).toBe("-2.5");
+    expect(m.unit).toBe("Cel");
+    expect(m.method).toBe("unreported");
+    expect(m.subjectId).toBe("shipment-1");
+    expect(r.gateInput.unresolvedEvidence).toEqual([]);
+    expect(r.coreSchemaValid).toBe(true);
+  });
+
+  it("digest stability: identical snapshot inputs → bit-for-bit identical GateInput digest", async () => {
+    const a = await assembleEvidence(baseArgs(setupProvider()));
+    const b = await assembleEvidence(baseArgs(setupProvider()));
+    if (a.kind !== "assembled" || b.kind !== "assembled") throw new Error("expected assembled");
+    expect(a.gateInputDigest).toBe(b.gateInputDigest);
+    expect(a.gateInputDigest).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(a.candidateDigest).toBe(b.candidateDigest);
+  });
+
+  it("artifact_missing row lands in unresolvedEvidence — never in measurements", async () => {
+    const provider = setupProvider();
+    provider.addRow({
+      ingestId: "mi_2", ingestSeq: 11n, status: "ACCEPTED", canonicalDeviceRef: DEVICE_REF,
+      rowProperty: "temperature", artifactDigest: "0xmissing",
+      observedAt: "2026-12-02T10:31:00.000Z", receivedAt: "2026-12-02T10:31:01.000Z",
+      signatureVerdict: "VALID", bindingVerdict: "VALID", temporalVerdict: "VALID",
+      assessedTrustLevel: "SIGNED_DEVICE",
+    });
+    const r = await assembleEvidence(baseArgs(provider));
+    if (r.kind !== "assembled") throw new Error("expected assembled");
+    expect(r.gateInput.measurements).toHaveLength(1);
+    expect(r.gateInput.unresolvedEvidence).toHaveLength(1);
+    expect(r.gateInput.unresolvedEvidence[0]!.reason).toBe("artifact_missing");
+    expect(r.gateInput.unresolvedEvidence[0]!.unresolvedId).toBe("unres:mi_2:artifact_missing");
+  });
+
+  it("temporal inconsistency within node-skew bound → retryable abort, not a decision", async () => {
+    const provider = setupProvider();
+    const args = { ...baseArgs(provider), evaluationAt: "2026-12-02T10:30:00.000Z" };
+    // row receivedAt 10:30:01 is 1000ms beyond evaluationAt — inside the 5s bound
+    const r = await assembleEvidence(args);
+    expect(r.kind).toBe("retryable_abort");
+  });
+
+  it("temporal inconsistency beyond the bound → terminal ops error", async () => {
+    const provider = setupProvider();
+    const args = { ...baseArgs(provider), evaluationAt: "2026-12-02T10:29:00.000Z" };
+    // receivedAt 10:30:01 is 61s beyond evaluationAt — way past the 5s bound
+    const r = await assembleEvidence(args);
+    expect(r.kind).toBe("terminal_error");
+  });
+
+  it("provider failure → retryable abort, never a gate decision", async () => {
+    const provider = setupProvider();
+    provider.failNext("db connection reset");
+    const r = await assembleEvidence(baseArgs(provider));
+    expect(r.kind).toBe("retryable_abort");
+  });
+
+  it("revocation overlay: compromise covering receivedAt downgrades to source_trust=failed — observedAt irrelevant (A4)", async () => {
+    const provider = setupProvider();
+    provider.setRegistry({
+      bindings: [{
+        bindingId: "b_1", canonicalDeviceRef: DEVICE_REF, scopeKind: "shipment", scopeRef: "shipment-1",
+        validFrom: "2026-12-02T10:00:00.000Z", validTo: null, registryVersion: 1n,
+      }],
+      revocations: [{
+        revocationId: "rev_1", canonicalDeviceRef: DEVICE_REF, kind: "compromise",
+        // window starts AFTER observedAt but BEFORE receivedAt — the row is
+        // downgraded because matching is against server receivedAt only
+        effectiveFrom: "2026-12-02T10:30:00.500Z", effectiveTo: null, registryVersion: 1n,
+      }],
+    });
+    const r = await assembleEvidence(baseArgs(provider));
+    if (r.kind !== "assembled") throw new Error("expected assembled");
+    expect(r.gateInput.measurements).toHaveLength(1);
+    const trustFact = r.gateInput.verificationFacts.find((f) => f.kind === "source_trust");
+    expect(trustFact?.outcome).toBe("failed");
+  });
+
+  it("compromise covering only observedAt but not receivedAt does NOT downgrade (A4)", async () => {
+    const provider = setupProvider();
+    provider.setRegistry({
+      bindings: [{
+        bindingId: "b_1", canonicalDeviceRef: DEVICE_REF, scopeKind: "shipment", scopeRef: "shipment-1",
+        validFrom: "2026-12-02T10:00:00.000Z", validTo: null, registryVersion: 1n,
+      }],
+      revocations: [{
+        revocationId: "rev_1", canonicalDeviceRef: DEVICE_REF, kind: "compromise",
+        effectiveFrom: "2026-12-02T10:29:00.000Z", effectiveTo: "2026-12-02T10:30:00.500Z",
+        registryVersion: 1n,
+      }],
+    });
+    const r = await assembleEvidence(baseArgs(provider));
+    if (r.kind !== "assembled") throw new Error("expected assembled");
+    const trustFact = r.gateInput.verificationFacts.find((f) => f.kind === "source_trust");
+    expect(trustFact?.outcome).toBe("verified");
+  });
+
+  it("dispute: canonical verdict slot fail → dispute fact disp:<eventId>; inconclusive opens nothing (A16)", async () => {
+    const provider = setupProvider();
+    provider.setEvents([
+      { eventId: "ev_1", eventSeq: 3, eventType: "verify", serverAppendAt: "2026-12-02T11:00:00.000Z", verdictSlot: { hopIndex: 0, verdict: "fail" } },
+      { eventId: "ev_2", eventSeq: 4, eventType: "verify", serverAppendAt: "2026-12-02T11:05:00.000Z", verdictSlot: { hopIndex: 0, verdict: "inconclusive" } },
+    ]);
+    const r = await assembleEvidence(baseArgs(provider));
+    if (r.kind !== "assembled") throw new Error("expected assembled");
+    expect(r.gateInput.disputeFacts).toHaveLength(1);
+    expect(r.gateInput.disputeFacts[0]!.disputeId).toBe("disp:ev_1");
+  });
+
+  it("decommission revocation is non-retroactive — rows received before it keep trust", async () => {
+    const provider = setupProvider();
+    provider.setRegistry({
+      bindings: [{
+        bindingId: "b_1", canonicalDeviceRef: DEVICE_REF, scopeKind: "shipment", scopeRef: "shipment-1",
+        validFrom: "2026-12-02T10:00:00.000Z", validTo: null, registryVersion: 1n,
+      }],
+      revocations: [{
+        revocationId: "rev_d", canonicalDeviceRef: DEVICE_REF, kind: "decommission",
+        effectiveFrom: "2026-12-02T12:00:00.000Z", effectiveTo: null, registryVersion: 1n,
+      }],
+    });
+    const r = await assembleEvidence(baseArgs(provider));
+    if (r.kind !== "assembled") throw new Error("expected assembled");
+    const trustFact = r.gateInput.verificationFacts.find((f) => f.kind === "source_trust");
+    expect(trustFact?.outcome).toBe("verified");
+  });
+});
