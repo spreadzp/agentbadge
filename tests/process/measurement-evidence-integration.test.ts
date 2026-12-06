@@ -68,6 +68,7 @@ describe("measurement evidence → handoff/projection/commitment rail", () => {
         assets,
         registry: [fixture.registryRecord],
         tenant,
+        now: () => new Date("2026-12-02T14:30:01.120Z"),
       },
     );
     expect(acceptedObservation.ok).toBe(true);

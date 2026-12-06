@@ -107,6 +107,33 @@ const fallbackInputFingerprint = (input: unknown): {
  *  keeps a bounded fingerprint plus attribution/identity metadata. Stream-
  *  scoped identity is set only after registry+signer binding, so throwaway
  *  wallets cannot pad a victim device's stream with forged audit rows. */
+const verdictsForRejection = (
+  code: MeasurementRejection["code"],
+  temporalVerdict: "INVALID_FORWARD_SKEW" | "INVALID_BACKWARD_SKEW" | undefined,
+): {
+  signatureVerdict: "VALID" | "INVALID" | "NOT_EVALUATED";
+  bindingVerdict: "VALID" | "INVALID" | "NOT_EVALUATED";
+  temporalVerdict: "VALID" | "INVALID_FORWARD_SKEW" | "INVALID_BACKWARD_SKEW" | "NOT_EVALUATED";
+} => {
+  if (code === "MEASUREMENT_SCHEMA_INVALID") {
+    return { signatureVerdict: "NOT_EVALUATED", bindingVerdict: "NOT_EVALUATED", temporalVerdict: "NOT_EVALUATED" };
+  }
+  if (code === "MEASUREMENT_SIGNATURE_INVALID") {
+    return { signatureVerdict: "INVALID", bindingVerdict: "NOT_EVALUATED", temporalVerdict: "NOT_EVALUATED" };
+  }
+  if (code === "DEVICE_NOT_REGISTERED" || code === "DEVICE_SIGNER_MISMATCH") {
+    return { signatureVerdict: "VALID", bindingVerdict: "INVALID", temporalVerdict: "NOT_EVALUATED" };
+  }
+  if (code === "MEASUREMENT_INVALID_TEMPORAL_CLAIM") {
+    return {
+      signatureVerdict: "VALID",
+      bindingVerdict: "VALID",
+      temporalVerdict: temporalVerdict ?? "INVALID_BACKWARD_SKEW",
+    };
+  }
+  return { signatureVerdict: "VALID", bindingVerdict: "VALID", temporalVerdict: "VALID" };
+};
+
 export async function rejectWithAudit(args: {
   deps: RejectionAuditDeps;
   input: unknown;
@@ -114,11 +141,13 @@ export async function rejectWithAudit(args: {
   observation?: MeasurementObservationInput;
   artifactDigest?: string | null;
   streamCanonicalDeviceRef?: string | null;
+  temporalVerdict?: "INVALID_FORWARD_SKEW" | "INVALID_BACKWARD_SKEW";
   ctx?: RejectionAuditContext;
 }): Promise<{ ok: false; rejection: MeasurementRejection }> {
   const { deps, input, outcome, observation, artifactDigest, ctx } = args;
   const { rejection } = outcome;
   const fallback = fallbackInputFingerprint(input);
+  const verdicts = verdictsForRejection(rejection.code, args.temporalVerdict);
   await deps.measurementIngests.insertMeasurementIngest({
     ingestId: `mi_${randomUUID()}`,
     artifactDigest: artifactDigest ?? null,
@@ -132,6 +161,9 @@ export async function rejectWithAudit(args: {
     observedAt: observation?.observedAt ?? null,
     declaredTrustLevel: observation?.trustLevel ?? null,
     assessedTrustLevel: null,
+    signatureVerdict: verdicts.signatureVerdict,
+    bindingVerdict: verdicts.bindingVerdict,
+    temporalVerdict: verdicts.temporalVerdict,
     status: "REJECTED",
     rejectCode: rejection.code,
     rejectReason: rejection.message,

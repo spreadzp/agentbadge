@@ -105,7 +105,9 @@ describe("measurement-lineage-e2e-dogfood --local", () => {
     expect(entries.map((e) => e.value)).toEqual(["-2.500", "-2.400", "-2.375", "-1.900", "-1.875"]);
     for (const [index, entry] of entries.entries()) {
       expect(entry.unit).toBe("Cel");
-      expect(entry.observedAt).toMatch(/^2026-01-01T00:0[1-5]:00\.000Z$/);
+      expect(entry.observedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+      // EPIC-244 A2: observation timestamps are honest generation times near now.
+      expect(Math.abs(Date.now() - Date.parse(entry.observedAt))).toBeLessThan(60_000);
       expect(entry.ingestId).toMatch(/^mi_/);
       expect(entry.artifactDigest).toMatch(/^0x[0-9a-f]{64}$/);
       expect(entry.artifactUri).toContain(`/api/v1/artifacts/${entry.artifactDigest}`);

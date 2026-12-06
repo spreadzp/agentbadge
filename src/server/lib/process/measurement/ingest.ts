@@ -13,8 +13,6 @@
  * persisted immutably in assessedTrustLevel. Sender-declared trustLevel is
  * audit data, never evidence of physical accuracy or an assessment input.
  */
-import { randomUUID } from "node:crypto";
-
 import type { ArtifactStore, MeasurementIngestStore } from "@agentbadge/database";
 
 import type { DeviceTrustRecord } from "../../../../config/device-trust";
@@ -29,12 +27,12 @@ import {
   rejectionOutcome,
   rejectWithAudit,
 } from "./outcome";
+import { writeAcceptedMeasurement } from "./accepted-write";
 import { lookupDevice } from "./registry";
 import { validateObservationSignature } from "./signature";
-import { assessTrust } from "./trust";
+import { temporalViolation } from "./temporal";
 import { validateSequenceChain } from "./sequence";
 import {
-  MEASUREMENT_ARTIFACT_KIND,
   MEASUREMENT_ERROR,
   MeasurementObservationInputSchema,
   type MeasurementIngestResult,
@@ -59,6 +57,8 @@ export interface MeasurementIngestDeps {
   registry: readonly DeviceTrustRecord[];
   tenant?: string;
   now?: () => Date;
+  /** Forward skew tolerance — A2 default 5min; backward is per-class, never defaulted. */
+  maxForwardSkewMs?: number;
 }
 
 export interface MeasurementIngestContext {
@@ -82,6 +82,7 @@ export async function ingestMeasurement(
     observation?: MeasurementObservationInput;
     artifactDigest?: string | null;
     streamCanonicalDeviceRef?: string | null;
+    temporalVerdict?: "INVALID_FORWARD_SKEW" | "INVALID_BACKWARD_SKEW";
   }): Promise<RejectOutcome> => {
     try {
       await rejectWithAudit({
@@ -91,6 +92,7 @@ export async function ingestMeasurement(
         observation: args.observation,
         artifactDigest: args.artifactDigest,
         streamCanonicalDeviceRef: args.streamCanonicalDeviceRef,
+        temporalVerdict: args.temporalVerdict,
         ctx,
       });
     } catch {
@@ -178,6 +180,26 @@ export async function ingestMeasurement(
   );
   if (existing) return acceptanceFromRow(existing, true);
 
+  // ─── 4b. temporal sanity (EPIC-244 A2) — after dedupe (ACCEPTED replays
+  // stay idempotent), before any new ACCEPTED write. No re-validation in
+  // the assembler: rows there are temporally valid by construction.
+  const receivedAtDate = deps.now?.() ?? new Date();
+  const temporal = temporalViolation({
+    observedAt: observation.observedAt,
+    receivedAt: receivedAtDate,
+    record: hit.record,
+    maxForwardSkewMs: deps.maxForwardSkewMs,
+  });
+  if (temporal) {
+    return reject({
+      outcome: rejectionOutcome(MEASUREMENT_ERROR.INVALID_TEMPORAL_CLAIM, temporal.message, { field: "observedAt" }),
+      observation,
+      artifactDigest: artifactHash,
+      streamCanonicalDeviceRef: canonicalDeviceRef,
+      temporalVerdict: temporal.verdict,
+    });
+  }
+
   // ─── asset resolution (D-240-Q5) — strict, before sequence ─────
   if (!(await subjectAssetExists(deps.assets, observation.subjectAssetRef, deps.tenant))) {
     return reject({
@@ -215,86 +237,18 @@ export async function ingestMeasurement(
   }
 
   // ─── writes — artifact content first, then CAS-guarded ingest ──
-  try {
-    await deps.artifacts.putArtifact({
-      digest: artifactHash,
-      kind: MEASUREMENT_ARTIFACT_KIND,
-      canonicalJson,
-    });
-  } catch (err) {
-    if ((err as { code?: string }).code !== "ARTIFACT_CONFLICT") throw err;
-    return reject({
-      outcome: rejectionOutcome(
-        MEASUREMENT_ERROR.ARTIFACT_CONFLICT,
-        "artifact digest already exists with different immutable content",
-      ),
-      observation,
-      artifactDigest: artifactHash,
-      streamCanonicalDeviceRef: canonicalDeviceRef,
-    });
-  }
-
-  const receivedAtDate = deps.now?.() ?? new Date();
-  const assessedTrustLevel = assessTrust(observation, hit.record, receivedAtDate);
-  const receivedAt = receivedAtDate.toISOString();
-  try {
-    const row = await deps.measurementIngests.insertMeasurementIngest(
-      {
-        ingestId: `mi_${randomUUID()}`,
-        artifactDigest: artifactHash,
-        tenant: deps.tenant,
-        canonicalDeviceRef,
-        property: observation.property,
-        sequenceNumber: BigInt(observation.sequenceNumber),
-        observedAt: observation.observedAt,
-        receivedAt,
-        declaredTrustLevel: observation.trustLevel,
-        assessedTrustLevel,
-        status: "ACCEPTED",
-        payload: null,
-      },
-      { expectedLatestAcceptedSequence: sequence.latestAccepted },
-    );
-    return acceptanceFromRow(row, false);
-  } catch (err) {
-    const code = (err as { code?: string }).code;
-    if (code === "MEASUREMENT_ARTIFACT_CONFLICT") {
-      const winner = await deps.measurementIngests.findAcceptedByArtifactDigest(
-        artifactHash,
-      );
-      if (winner) return acceptanceFromRow(winner, true);
-      return reject({
-        outcome: rejectionOutcome(
-          MEASUREMENT_ERROR.ARTIFACT_CONFLICT,
-          "conflicting accepted artifact digest",
-        ),
-        observation,
-        artifactDigest: artifactHash,
-        streamCanonicalDeviceRef: canonicalDeviceRef,
-      });
-    }
-    if (code === "MEASUREMENT_SEQUENCE_CONFLICT") {
-      const fresh = await deps.measurementIngests.getLatestAcceptedSequence(sequenceKey);
-      const expected = fresh === null ? 1 : Number(fresh) + 1;
-      return reject({
-        outcome: rejectionOutcome(
-          MEASUREMENT_ERROR.SEQUENCE_GAP,
-          `sequence conflict: a concurrent accepted write landed first; expected sequence is now ${expected}`,
-          { field: "sequenceNumber", expectedSequence: expected },
-        ),
-        observation,
-        artifactDigest: artifactHash,
-        streamCanonicalDeviceRef: canonicalDeviceRef,
-      });
-    }
-    if (code === "MEASUREMENT_INGEST_CONFLICT") {
-      return reject({
-        outcome: rejectionOutcome(MEASUREMENT_ERROR.INGEST_CONFLICT, "ingest id conflict"),
-        observation,
-        artifactDigest: artifactHash,
-        streamCanonicalDeviceRef: canonicalDeviceRef,
-      });
-    }
-    throw err;
-  }
+  return writeAcceptedMeasurement({
+    artifacts: deps.artifacts,
+    measurementIngests: deps.measurementIngests,
+    tenant: deps.tenant,
+    record: hit.record,
+    observation,
+    artifactHash,
+    canonicalJson,
+    canonicalDeviceRef,
+    sequenceKey,
+    latestAccepted: sequence.latestAccepted,
+    receivedAtDate,
+    reject,
+  });
 }

@@ -8,6 +8,11 @@ import type { DeviceTrustRecord } from "./device-trust";
 
 export const DEVICE_REGISTRY: readonly DeviceTrustRecord[] = [
   {
+    deviceClass: "devin-test-synthetic-sensor",
+    // Synthetic dogfood devices submit immediately; they are not a
+    // store-and-forward class and therefore get the strict forward-skew-sized
+    // backward bound rather than a permissive hidden default.
+    maxBackwardSkewMs: 5 * 60 * 1000,
     deviceRef: {
       type: "DEVICE",
       externalReferences: [

@@ -65,6 +65,8 @@ export function measurementDeviceRun(local: boolean): MeasurementDeviceRun {
     return {
       account,
       record: {
+        deviceClass: "devin-test-synthetic-sensor",
+        maxBackwardSkewMs: 5 * 60 * 1000,
         deviceRef,
         note: "ephemeral local DEVIN-TEST measurement device; synthetic/no real hardware",
       },

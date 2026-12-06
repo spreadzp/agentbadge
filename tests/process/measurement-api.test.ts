@@ -83,6 +83,7 @@ function countingMeasurementIngestStore(inner: MeasurementIngestStore) {
       inner.findAcceptedByArtifactDigest(artifactDigest),
     getLatestAcceptedSequence: (key) => inner.getLatestAcceptedSequence(key),
     listBySequenceKey: (key) => inner.listBySequenceKey(key),
+    visibleWatermarkSeq: () => inner.visibleWatermarkSeq(),
   };
   return { store, inserts };
 }

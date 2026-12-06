@@ -173,8 +173,13 @@ async function main() {
   let previousMeasurementHash = streamStart.previousRecordHash;
   const measurementReports: MeasurementReportEntry[] = [];
   const measurementEvidenceByShipment = new Map<string, EvidenceRefWrite[]>();
+  // EPIC-244 A2: ingest validates observedAt against the real receive clock.
+  // These synthetic measurements are generated and submitted immediately, so
+  // their honest observation time is the generation time — small per-sequence
+  // spacing keeps ordering human-readable without crossing the backward bound.
+  const measurementRunStart = Date.now();
   const measurementObservedAt = (sequence: number) =>
-    new Date(Date.UTC(2026, 0, 1, 0, 0, 0) + sequence * 60_000).toISOString();
+    new Date(measurementRunStart + sequence * 1_000).toISOString();
   const ingestDogfoodMeasurement = async (argsIn: {
     shipmentId: string;
     assetRef: ReturnType<typeof shipmentAssetRef>;

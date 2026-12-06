@@ -41,6 +41,7 @@ registerMeasurementParitySuites("audit, hostile-input and race validation", (sto
         getLatestAcceptedSequence: (key) =>
           stores.measurementIngests.getLatestAcceptedSequence(key),
         listBySequenceKey: (key) => stores.measurementIngests.listBySequenceKey(key),
+        visibleWatermarkSeq: () => stores.measurementIngests.visibleWatermarkSeq(),
       };
       const deps = depsFor(stores, fixture, tenant, { measurementIngests: capture });
       const forged = await signMeasurement(
@@ -128,6 +129,7 @@ registerMeasurementParitySuites("audit, hostile-input and race validation", (sto
         getLatestAcceptedSequence: (key) =>
           stores.measurementIngests.getLatestAcceptedSequence(key),
         listBySequenceKey: (key) => stores.measurementIngests.listBySequenceKey(key),
+        visibleWatermarkSeq: () => stores.measurementIngests.visibleWatermarkSeq(),
       };
       const result = await ingestMeasurement(
         { bad: true },
@@ -160,6 +162,7 @@ registerMeasurementParitySuites("audit, hostile-input and race validation", (sto
         getLatestAcceptedSequence: (key) =>
           stores.measurementIngests.getLatestAcceptedSequence(key),
         listBySequenceKey: (key) => stores.measurementIngests.listBySequenceKey(key),
+        visibleWatermarkSeq: () => stores.measurementIngests.visibleWatermarkSeq(),
       };
       const result = await ingestMeasurement(
         first.signed,
@@ -200,6 +203,8 @@ describe("device registry guards", () => {
   it("rejects duplicate signing addresses and refs without exactly one eip155 address", () => {
     expect(() => assertDeviceRegistryValid([base, base])).toThrow(/duplicate signing address/);
     const noAddress: DeviceTrustRecord = {
+      deviceClass: "registry-guard-class",
+      maxBackwardSkewMs: 60_000,
       deviceRef: {
         type: "DEVICE",
         externalReferences: [

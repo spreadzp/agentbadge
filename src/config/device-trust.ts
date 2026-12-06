@@ -46,6 +46,10 @@ export interface DeviceTrustVerification {
 }
 
 export interface DeviceTrustRecord {
+  /** Device class for the mandatory temporal backward-skew bound (A2). */
+  readonly deviceClass: string;
+  /** Max receivedAt-observedAt per class, ms. Mandatory — no hidden default. */
+  readonly maxBackwardSkewMs: number;
   /** ActorRef shape: type DEVICE + externalReferences (see key binding above). */
   readonly deviceRef: {
     readonly type: "DEVICE";
@@ -249,8 +253,22 @@ export function assertDeviceRegistryValid(
   const issues: DeviceRegistryValidationIssue[] = [];
   const addresses = new Set<string>();
   const refKeys = new Set<string>();
+  const classBounds = new Map<string, number>();
   records.forEach((record, index) => {
     validateTrustMetadata(record, index, issues);
+    const cls = record.deviceClass;
+    if (typeof cls !== "string" || cls.trim().length === 0 || cls.length > 128) {
+      issues.push({ index, message: "deviceClass must be a non-empty bounded string" });
+    } else {
+      const prior = classBounds.get(cls);
+      const bad = !Number.isSafeInteger(record.maxBackwardSkewMs) || record.maxBackwardSkewMs < 0;
+      if (bad) {
+        issues.push({ index, message: `maxBackwardSkewMs must be a non-negative safe integer for device class ${cls}` });
+      } else if (prior !== undefined && prior !== record.maxBackwardSkewMs) {
+        issues.push({ index, message: `conflicting maxBackwardSkewMs values for device class ${cls}` });
+      }
+      classBounds.set(cls, record.maxBackwardSkewMs);
+    }
     const address = deriveDeviceSigningAddress(record.deviceRef);
     if (!address) {
       issues.push({

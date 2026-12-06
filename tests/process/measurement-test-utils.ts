@@ -68,6 +68,8 @@ export function measurementFixture(
       ],
     },
     registryRecord: {
+      deviceClass: "measurement-test-sensor",
+      maxBackwardSkewMs: 60_000,
       deviceRef,
       note: "measurement ingest test fixture",
     },

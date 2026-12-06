@@ -90,6 +90,7 @@ export function failingFirstInsert(
     findAcceptedByArtifactDigest: (digest) => store.findAcceptedByArtifactDigest(digest),
     getLatestAcceptedSequence: (key) => store.getLatestAcceptedSequence(key),
     listBySequenceKey: (key) => store.listBySequenceKey(key),
+    visibleWatermarkSeq: () => store.visibleWatermarkSeq(),
   };
 }
 
